@@ -3,6 +3,10 @@
   angler submit --actor ACT-1001 --task T1 proposal.json   (or - for stdin)
   angler replay <decision_id>
   angler integrity [--min-age 60]
+  angler run-agent --actor ACT-1001 --task T1 proposals.jsonl   (one proposal per line)
+
+run-agent starts the trusted service here and the agent in a separate process that is given no
+database path or handle.
 
 The database is --db, else ANGLER_DB_PATH, else var/sandbox.db. actor_id and task_id come from
 these flags (the trusted caller), never from the proposal.
@@ -23,6 +27,8 @@ from anglers_guardrail.config import Settings
 from anglers_guardrail.db.connections import integrity_read_conn
 from anglers_guardrail.pipeline import Pipeline, PipelineError
 from anglers_guardrail.schemas.result import PipelineResult
+from anglers_guardrail.service.launcher import run_agent
+from anglers_guardrail.service.server import Service
 
 
 def _show(result: PipelineResult, out) -> None:
@@ -76,10 +82,31 @@ def main(argv: list[str] | None = None, out=None) -> int:
     p_replay.add_argument("decision_id")
     p_integrity = sub.add_parser("integrity")
     p_integrity.add_argument("--min-age", type=int, default=60, help="seconds")
+    p_agent = sub.add_parser("run-agent")
+    p_agent.add_argument("--actor", required=True)
+    p_agent.add_argument("--task", required=True)
+    p_agent.add_argument("--timeout", type=float, default=300.0)
+    p_agent.add_argument("proposals")
     args = parser.parse_args(argv)
 
     settings = Settings.from_env()
     db = args.db if args.db is not None else settings.db_path
+    if args.command == "run-agent":
+        lines = Path(args.proposals).read_text("utf-8").split("\n")
+        try:
+            pipeline = Pipeline(db, clock=SystemClock(), busy_timeout_s=settings.busy_timeout_s,
+                                hash_chain_enabled=settings.hash_chain_enabled)
+        except PipelineError as exc:
+            out.write(f"refusing to start: {exc}\n")
+            return 2
+        with Service(pipeline) as service:
+            run = run_agent(service, actor_id=args.actor, task_id=args.task,
+                            proposals=[ln for ln in lines if ln.strip()], timeout=args.timeout)
+        out.write(run.stdout)
+        if run.returncode != 0:
+            out.write(f"agent exited with {run.returncode}: {run.stderr.strip()[-500:]}\n")
+            return 1
+        return 0
     if args.command == "submit":
         raw = (sys.stdin.read() if args.proposal == "-"
                else Path(args.proposal).read_text("utf-8"))

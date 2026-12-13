@@ -67,3 +67,14 @@ def test_hash_chain_env_refuses_to_start(db, tmp_path, monkeypatch) -> None:
 def test_replay_unknown_decision_exits_2(db) -> None:
     code, text = cli("--db", str(db), "replay", "00000000-0000-4000-8000-000000000000")
     assert code == 2 and "NOT_REPLAYABLE" in text
+
+
+def test_run_agent(live_db, tmp_path) -> None:
+    proposals = tmp_path / "proposals.jsonl"
+    proposals.write_text(refund(amount=100_000) + "\n\n" + refund(amount=100_000) + "\n",
+                         "utf-8")
+    code, text = cli("--db", str(live_db), "run-agent", "--actor", F.AGENT, "--task", "T1",
+                     str(proposals))
+    assert code == 0, text
+    assert '"verdict": "ALLOW"' in text and "ALREADY_USED" in text
+    assert str(live_db) not in text

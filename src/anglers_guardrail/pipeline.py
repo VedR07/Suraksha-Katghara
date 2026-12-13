@@ -5,7 +5,9 @@ submit(raw, actor_id, task_id):
   2. parse the untrusted proposal (pure)
   3. pipeline_runs row, in its own transaction (fails -> BLOCK AUDIT_UNAVAILABLE, nothing runs)
   4. contract, risk assessment, ASEC verification (resolver snapshot + engine)
-  5. retry budget from the audit trail (only for missing refs), route
+  5. retry budget from the audit trail (only for missing refs), route. For missing refs the
+     count, the routing and the decision insert happen under one write lock, so concurrent runs
+     cannot exceed the budget.
   6. non-ALLOW: one decisions row through the audit writer
      ALLOW: the controller transaction (controller/controller.py); after a rollback, a BLOCK row
      (routed ALLOW) through the audit writer.
@@ -30,7 +32,13 @@ from anglers_guardrail.audit.reader import (
     prior_evidence_requests,
     read_audit_row,
 )
-from anglers_guardrail.audit.writer import DecisionRow, RunRow, write_decision, write_run
+from anglers_guardrail.audit.writer import (
+    DecisionRow,
+    RunRow,
+    write_decision,
+    write_decision_locked,
+    write_run,
+)
 from anglers_guardrail.clock import Clock, FixedClock, to_ts
 from anglers_guardrail.config import Settings
 from anglers_guardrail.controller.controller import CommitOutcome, commit_allow
@@ -66,7 +74,11 @@ def _raw_text(raw: str | bytes) -> tuple[str, bool]:
     """Text stored in pipeline_runs.proposal_raw, and whether it differs from the input
     (not UTF-8, or over the size cap). A lossy row is not replayable."""
     if isinstance(raw, str):
-        text, lossy = raw, False
+        try:
+            raw.encode("utf-8")
+            text, lossy = raw, False
+        except UnicodeEncodeError:  # lone surrogates cannot be stored
+            text, lossy = raw.encode("utf-8", errors="replace").decode("utf-8"), True
     else:
         try:
             text, lossy = bytes(raw).decode("utf-8"), False
@@ -155,18 +167,13 @@ class Pipeline:
                           clock=FixedClock(now))
             latency["verify_ms"] = _ms(t)
 
+        budgeted = asec is not None and asec.outcome is AsecOutcome.MISSING_REFS
+        routed: Routed
         prior: int | None = 0
-        if asec is not None and asec.outcome is AsecOutcome.MISSING_REFS:
-            try:
-                prior = prior_evidence_requests(self.db_path, task_id=task_id, op=proposal.op,
-                                                target_id=proposal.target_id)
-            except AuditUnavailable:
-                prior = None
-        routed = route(rejected=rejected, contract=contract, risk=risk, asec=asec,
-                       prior_evidence_requests=prior)
-        rounds_left = (MAX_EVIDENCE_ROUNDS - prior - 1
-                       if routed.verdict is Verdict.REQUEST_EVIDENCE and prior is not None
-                       else None)
+        rounds_left: int | None = None
+        if not budgeted:
+            routed = route(rejected=rejected, contract=contract, risk=risk, asec=asec,
+                           prior_evidence_requests=0)
 
         def decision(final: Verdict, reason: str, decided_at: str,
                      commit_engine: EngineResult | None = None,
@@ -178,7 +185,34 @@ class Pipeline:
 
         execution = None
         commit: CommitOutcome | None = None
-        if routed.verdict is not Verdict.ALLOW:
+        if budgeted:
+
+            def decide() -> DecisionRow:
+                nonlocal routed, prior
+                try:
+                    prior = prior_evidence_requests(self.db_path, task_id=task_id,
+                                                    op=proposal.op,
+                                                    target_id=proposal.target_id)
+                except AuditUnavailable:
+                    prior = None
+                routed = route(rejected=None, contract=contract, risk=risk, asec=asec,
+                               prior_evidence_requests=prior)
+                return decision(routed.verdict, routed.reason_code, started_at)
+
+            row = write_decision_locked(self.db_path, decide,
+                                        busy_timeout_s=self.busy_timeout_s,
+                                        attempts=self.audit_attempts,
+                                        backoff_s=self.audit_backoff_s)
+            written = row is not None
+            if written:
+                final, reason = routed.verdict, routed.reason_code
+            else:  # an unrecorded REQUEST_EVIDENCE would not count against the budget
+                routed = Routed(Verdict.BLOCK, "AUDIT_UNAVAILABLE", None if risk is None
+                                else risk.tier)
+                final, reason = routed.verdict, routed.reason_code
+            if final is Verdict.REQUEST_EVIDENCE and prior is not None:
+                rounds_left = MAX_EVIDENCE_ROUNDS - prior - 1
+        elif routed.verdict is not Verdict.ALLOW:
             final, reason = routed.verdict, routed.reason_code
             written = write_decision(self.db_path, decision(final, reason, started_at),
                                      busy_timeout_s=self.busy_timeout_s,
@@ -227,6 +261,27 @@ class Pipeline:
             reasons=dict(routed.reasons), execution=execution,
             audit_status="WRITTEN" if written else "MISSING", audit_row=audit_row,
             evidence_rounds_left=rounds_left, latency_ms=latency)
+
+    def record_rejection(self, raw: str | bytes, *, actor_id: str, task_id: str,
+                         reason_code: str, client: str) -> str | None:
+        """Audit a request refused before it became a proposal (the service boundary): a run row
+        and a BLOCK decision under the session's identity. Returns the decision id, or None if it
+        could not be written. Nothing is verified or executed."""
+        decision_id = str(uuid.uuid4())
+        raw_text, lossy = _raw_text(raw)
+        try:
+            at = to_ts(self.clock.now())
+        except (ValueError, TypeError, AttributeError):
+            return None
+        run = RunRow(decision_id, at, actor_id, task_id, None, client, None, None, raw_text)
+        if not write_run(self.db_path, run, busy_timeout_s=self.busy_timeout_s):
+            return None
+        routed = Routed(Verdict.BLOCK, reason_code, None)
+        row = _decision_row(decision_id, at, None, None, None, None, routed, Verdict.BLOCK,
+                            reason_code, None, None, None, lossy, {})
+        written = write_decision(self.db_path, row, busy_timeout_s=self.busy_timeout_s,
+                                 attempts=self.audit_attempts, backoff_s=self.audit_backoff_s)
+        return decision_id if written else None
 
     def _decided_at(self, commit: CommitOutcome, fallback: str) -> str:
         if commit.engine is not None and commit.engine.evaluated_at != "invalid-clock":

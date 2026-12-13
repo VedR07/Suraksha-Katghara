@@ -29,6 +29,7 @@ from anglers_guardrail.router.router import route
 from anglers_guardrail.schemas.evidence import EvidenceBundle
 from anglers_guardrail.schemas.operations import OPERATIONS, OpSpec
 from anglers_guardrail.schemas.proposal import ProposalRejected, parse_proposal
+from anglers_guardrail.service.protocol import BOUNDARY_REASONS, Violation, parse_request
 
 REPRODUCED, MISMATCH, NOT_REPLAYABLE = "REPRODUCED", "MISMATCH", "NOT_REPLAYABLE"
 DATA_DERIVED_FINALS = {"ALL_OBLIGATIONS_PASSED", "STALE_EVIDENCE", "APPROVAL_CONSUMED",
@@ -72,6 +73,13 @@ def replay(db_path: str | Path, decision_id: str, *, contracts: ContractSet | No
     reasons = dec["reasons_json"]
     if reasons.get("raw_lossy"):
         return report.stop("the stored proposal is not the exact input (lossy)")
+
+    if dec["reason_code"] in BOUNDARY_REASONS:  # refused by the service before any parsing
+        parsed = parse_request(run["proposal_raw"].encode("utf-8"))
+        replayed = parsed.reason if isinstance(parsed, Violation) else "ACCEPTED"
+        report.check("boundary_reason", dec["reason_code"], replayed)
+        report.check("final_verdict", dec["final_verdict"], "BLOCK")
+        return report
 
     try:
         proposal = parse_proposal(run["proposal_raw"], registry=registry)

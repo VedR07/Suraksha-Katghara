@@ -100,11 +100,34 @@ Nothing in this document is a guarantee until the code and tests that back it ex
 - **Fail closed.** A locked database, an unreadable audit trail, a bad clock or any controller
   error blocks. If even the run row cannot be written, nothing is verified or executed.
 - **Retry budget** is derived from the audit trail per (task, operation, target); `task_id` comes
-  from the trusted caller. Concurrent runs for one task can exceed it by the number in flight.
+  from the trusted caller. Counting, routing and recording happen under one write lock (M4b).
 - **Replay** re-derives a decision from its audit row alone and reports a mismatch if the row was
   altered (shown by a test that drops the append-only trigger and edits a row). That makes edits
   detectable by replay; it is not tamper-proofing, and the optional hash chain is not built
   (startup refuses `ANGLER_HASH_CHAIN=1`).
-- **Not yet implemented (M4b):** the separate trusted service process. In M4a the pipeline runs
-  in the caller's process, so process separation (X1) and session-bound identity are not yet
-  provided; any code in the same process could call the controller directly.
+- **In-process use.** `angler submit` still runs the pipeline in the caller's process, as an
+  operator tool; process separation is described under M4b.
+
+## Implemented in M4b (process boundary)
+
+- **Separate processes.** The trusted service (pipeline, controller, every database connection)
+  runs apart from the agent. The agent process is given only a session key and the server
+  address, loads no database module (tested in a real child process), and receives only
+  `AgentResponse` fields or a fixed error code.
+- **Authenticated loopback.** Mutual HMAC-SHA256 handshake with a per-session key; the client
+  also verifies the server. Sizes, deadlines and connection and request counts are limited.
+- **Identity** comes from the session, never from a message; a claim is rejected and audited.
+- **Unknown outcomes are reported as unknown.** A service that dies after committing leaves an
+  ALLOW in the audit trail and the agent with `OUTCOME_UNKNOWN`. Retrying a refund is safe
+  because approvals are single-use; operations without that protection need the request
+  idempotency planned for M7.5.
+
+### What the process boundary does not protect against
+
+The boundary means the agent is **given** no database path, handle or credential, and the service
+accepts only proposals. It does **not** contain an agent process that runs arbitrary code. Under
+the same OS user, such code can open the database file directly, drop triggers, rewrite audit
+rows, or read the service's memory, including session keys. It can also import the controller
+from the installed package. Containing it needs a separate OS account and file permissions on the
+database directory, which this project does not set up or test. Loopback traffic is
+authenticated at connection time but not encrypted or signed per message.

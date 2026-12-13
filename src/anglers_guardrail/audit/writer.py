@@ -15,6 +15,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -115,3 +116,32 @@ def write_decision(db_path: str | Path, row: DecisionRow, *, busy_timeout_s: flo
                    attempts: int = 3, backoff_s: float = 0.05) -> bool:
     return _insert(db_path, DECISION_INSERT_SQL, row.params(), busy_timeout_s=busy_timeout_s,
                    attempts=attempts, backoff_s=backoff_s)
+
+
+def write_decision_locked(db_path: str | Path, decide: Callable[[], DecisionRow], *,
+                          busy_timeout_s: float, attempts: int = 3,
+                          backoff_s: float = 0.05) -> DecisionRow | None:
+    """Take the write lock, build the row with `decide` (which may read the audit trail), insert
+    it and commit: nothing else can add a decision between the read and the insert. Returns the
+    committed row, or None if nothing was written."""
+    for attempt in range(attempts):
+        try:
+            conn = audit_writer_conn(db_path, busy_timeout_s=busy_timeout_s)
+        except (sqlite3.Error, DatabaseNotReady, OSError):
+            conn = None
+        if conn is not None:
+            try:
+                conn.execute("BEGIN IMMEDIATE")
+                row = decide()
+                conn.execute(DECISION_INSERT_SQL, row.params())
+                conn.execute("COMMIT")
+                return row
+            except sqlite3.Error:
+                pass
+            finally:
+                if conn.in_transaction:
+                    conn.execute("ROLLBACK")
+                conn.close()
+        if attempt + 1 < attempts:
+            time.sleep(backoff_s * (attempt + 1))
+    return None
