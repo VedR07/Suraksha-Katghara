@@ -6,6 +6,10 @@ In WAL mode the first SELECT fixes the snapshot, so every record and permission 
 one consistent database state even if a writer commits meanwhile. The transaction is rolled
 back and the connection closed afterwards.
 
+`read_evidence` does the same lookups on a connection the caller already holds inside a
+transaction. The controller uses it under its `BEGIN IMMEDIATE` write lock to re-read the
+evidence at commit time (M4a).
+
 Record status per evidence entry:
   FOUND        exactly one row
   NOT_FOUND    a key was given and no row has it ("missing record")
@@ -45,7 +49,16 @@ from anglers_guardrail.schemas.proposal import Proposal
 
 
 class ResolverError(RuntimeError):
-    """Evidence could not be read. The pipeline blocks with RESOLVER_ERROR."""
+    """Evidence could not be read. The pipeline blocks with RESOLVER_ERROR (DB_BUSY when the
+    database was locked)."""
+
+    def __init__(self, message: str, *, busy: bool = False) -> None:
+        super().__init__(message)
+        self.busy = busy
+
+
+def _is_busy(exc: sqlite3.Error) -> bool:
+    return getattr(exc, "sqlite_errorcode", None) in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED)
 
 
 def _query(conn: sqlite3.Connection, sql: str, params: tuple[object, ...],
@@ -78,18 +91,17 @@ def _key(entry: EvidenceEntry, proposal: Proposal, actor_id: str,
     return value, None, None
 
 
-def resolve(contract: Contract, proposal: Proposal, *, actor_id: str,
-            db_path: str | Path) -> EvidenceBundle:
-    """Fetch every evidence entry of `contract` for `proposal`, acting as `actor_id`."""
+def read_evidence(conn: sqlite3.Connection, contract: Contract, proposal: Proposal, *,
+                  actor_id: str) -> EvidenceBundle:
+    """Fetch every evidence entry of `contract` on `conn`, which must already be inside a
+    transaction (one snapshot). Raises ResolverError on any database error or untrusted table;
+    sqlite3 busy errors are re-raised as ResolverError with `busy=True`."""
+    if not conn.in_transaction:
+        raise ResolverError("read_evidence needs a connection inside a transaction")
     trusted = frozenset(load_access_policy().tables.evidence)
-    try:
-        conn = resolver_read_conn(db_path)
-    except (sqlite3.Error, DatabaseNotReady, OSError) as exc:
-        raise ResolverError(f"cannot open the evidence database: {exc}") from exc
     records: dict[str, EvidenceRecord] = {}
     read_set: list[RowVersion] = []
     try:
-        conn.execute("BEGIN")  # one read snapshot for every lookup below
         for name, entry in contract.evidence.items():
             if entry.table not in trusted:
                 raise ResolverError(f"{entry.table} is not in the trust registry")
@@ -126,11 +138,28 @@ def resolve(contract: Contract, proposal: Proposal, *, actor_id: str,
             records[name] = EvidenceRecord(name, entry.table, EvidenceStatus.FOUND, key=key,
                                            row=row, permissions=permissions)
     except sqlite3.Error as exc:
-        raise ResolverError(f"evidence lookup failed: {exc}") from exc
+        raise ResolverError(f"evidence lookup failed: {exc}", busy=_is_busy(exc)) from exc
+    return EvidenceBundle(records, tuple(read_set))
+
+
+def resolve(contract: Contract, proposal: Proposal, *, actor_id: str,
+            db_path: str | Path) -> EvidenceBundle:
+    """Fetch every evidence entry of `contract` for `proposal`, acting as `actor_id`, in one
+    read snapshot on a fresh `resolver_read_conn`."""
+    try:
+        conn = resolver_read_conn(db_path)
+    except (sqlite3.Error, DatabaseNotReady, OSError) as exc:
+        raise ResolverError(f"cannot open the evidence database: {exc}") from exc
+    try:
+        try:
+            conn.execute("BEGIN")  # one read snapshot for every lookup below
+        except sqlite3.Error as exc:
+            raise ResolverError(f"cannot start a read transaction: {exc}",
+                                busy=_is_busy(exc)) from exc
+        return read_evidence(conn, contract, proposal, actor_id=actor_id)
     finally:
         try:
             if conn.in_transaction:
                 conn.execute("ROLLBACK")
         finally:
             conn.close()
-    return EvidenceBundle(records, tuple(read_set))

@@ -249,6 +249,19 @@ def test_resolve_has_no_injectable_parameters() -> None:
                                                            "db_path"]
     assert list(inspect.signature(resolver._query).parameters) == ["conn", "sql", "params",
                                                                    "limit"]
+    assert list(inspect.signature(resolver.read_evidence).parameters) == [
+        "conn", "contract", "proposal", "actor_id"]
+
+
+def test_read_evidence_requires_a_transaction(refund_contract, db) -> None:
+    from anglers_guardrail.db.connections import resolver_read_conn
+
+    conn = resolver_read_conn(db)
+    try:
+        with pytest.raises(ResolverError, match="inside a transaction"):
+            resolver.read_evidence(conn, refund_contract, refund_proposal(), actor_id=F.AGENT)
+    finally:
+        conn.close()
 
 
 def test_resolver_has_no_mutable_or_optional_module_state() -> None:

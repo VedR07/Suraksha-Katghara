@@ -1,0 +1,69 @@
+"""The angler CLI: submit, replay, integrity; and refusal to start with unsupported settings."""
+
+from __future__ import annotations
+
+import io
+import re
+
+import pytest
+from pipeline_support import refund
+
+from anglers_guardrail.cli import main
+from anglers_guardrail.clock import SystemClock
+from anglers_guardrail.db.migrate import migrate
+from anglers_guardrail.db.seed import Fixture as F
+from anglers_guardrail.db.seed import seed_database
+
+
+@pytest.fixture
+def live_db(tmp_path):
+    """The CLI reads the system clock, so seed relative to it."""
+    path = tmp_path / "live.db"
+    migrate(path, clock=SystemClock())
+    seed_database(path, clock=SystemClock(), bulk=False)
+    return path
+
+
+def cli(*args: str) -> tuple[int, str]:
+    out = io.StringIO()
+    code = main(list(args), out=out)
+    return code, out.getvalue()
+
+
+def test_submit_replay_integrity(live_db, tmp_path) -> None:
+    db = live_db
+    good, bad = tmp_path / "good.json", tmp_path / "bad.json"
+    good.write_text(refund(amount=100_000), "utf-8")
+    bad.write_text(refund(amount=1_800_000, approval=F.APPROVAL_A_BY_LEAD), "utf-8")
+    code, text = cli("--db", str(db), "submit", "--actor", F.AGENT, "--task", "T1", str(good))
+    assert code == 0
+    assert "final ALLOW (ALL_OBLIGATIONS_PASSED)" in text
+    assert "risk      tier 1" in text
+    assert "approval_unused" in text and "PASS" in text
+    decision_id = re.search(r"decision  (\S+)", text).group(1)
+
+    code, text = cli("--db", str(db), "submit", "--actor", F.AGENT, "--task", "T1", str(bad))
+    assert "final BLOCK (OBLIGATION_FAILED)" in text
+    assert "1,800,000 > 500,000" in text  # the operator view shows values; the agent view not
+    agent_part = text.split("agent sees", 1)[1]
+    assert "500,000" not in agent_part and "amount_within_approval" in agent_part
+
+    code, text = cli("--db", str(db), "replay", decision_id)
+    assert code == 0 and "REPRODUCED" in text
+
+    code, text = cli("--db", str(db), "integrity", "--min-age", "0")
+    assert code == 0, text
+    assert "invariant violations: 0" in text and "incomplete runs (older than 0s): 0" in text
+
+
+def test_hash_chain_env_refuses_to_start(db, tmp_path, monkeypatch) -> None:
+    monkeypatch.setenv("ANGLER_HASH_CHAIN", "1")
+    p = tmp_path / "p.json"
+    p.write_text(refund(), "utf-8")
+    code, text = cli("--db", str(db), "submit", "--actor", F.AGENT, "--task", "T1", str(p))
+    assert code == 2 and "hash chain" in text
+
+
+def test_replay_unknown_decision_exits_2(db) -> None:
+    code, text = cli("--db", str(db), "replay", "00000000-0000-4000-8000-000000000000")
+    assert code == 2 and "NOT_REPLAYABLE" in text

@@ -203,8 +203,12 @@ irreversible → reversibility 2 → **Tier 2 (ESCALATE)**. Documented in `docs/
 
 ### R3 — Retry budget
 
-At most 2 REQUEST_EVIDENCE rounds per task for the same (op, target); then BLOCK. Configurable. The
-counter lives in trusted pipeline state, not in the agent.
+At most 2 REQUEST_EVIDENCE rounds per task for the same (op, target); then BLOCK. The count is
+derived from the audit trail (amended in M4a): earlier REQUEST_EVIDENCE decisions for the same
+(task_id, op, target_id), read on `audit_read_conn`. `task_id` is assigned by the trusted side
+(CLI flag, session, eval harness) and stored in `pipeline_runs.task_id` (migration
+`002_task_id.sql`); it is never read from a proposal. There is no in-memory counter, so the
+budget survives a restart.
 
 ### R4 — Refund balance (amended by X5)
 
@@ -423,6 +427,42 @@ language). The loader's full rule list (L1–L11) is in `asec/contracts.py`.
   stopped). It goes to the audit row only; the response to the agent is a redacted view (verdict,
   reason, decisive obligation and the operands it already supplied).
 
+### M4a additions (approved during M4a design review)
+
+- **Risk policy** `risk/policy.yaml`: per operation `effect`, `impact`, `reversibility`,
+  `sensitivity` (0–2) and a rationale. Strict loader (duplicate keys, extra keys, non-int or
+  out-of-range levels, read not Tier 0, write at Tier 0, effect differing from the contract's).
+  `assess(policy, op)` sees the operation name only. `policy_hash` is recorded on every decision.
+- **Router** (`router/router.py`, pure): the 11-row table in its docstring, including
+  `AUDIT_UNAVAILABLE` when the retry budget cannot be read and `ROUTER_INVARIANT` for anything
+  unexpected.
+- **Controller** (`controller/controller.py`): the ALLOW transaction C1–C11 with the
+  time-of-check/time-of-commit recheck (re-read under `BEGIN IMMEDIATE`, fresh clock, engine
+  re-run, read_set comparison; `controller/recheck.py` is the pure part, shared with replay).
+  Rollback reasons: `CONTROLLER_UNAVAILABLE`, `DB_BUSY`, `DB_ERROR`, `RECHECK_ERROR`,
+  `APPROVAL_CONSUMED`, `STALE_EVIDENCE`, `EXPIRED_AT_COMMIT`, `EXECUTION_REJECTED`,
+  `AUDIT_WRITE_FAILED`, `COMMIT_FAILED`, `CONTROLLER_ERROR`. After a rollback the audit writer
+  records routed ALLOW / final BLOCK with bounded retries; if that also fails the run is
+  INCOMPLETE.
+- **Executors** never receive the proposal: they get the commit-time evidence and only the
+  fields their `WRITE_SPEC` marks as claims (fields the contract only bounds, e.g. an amount).
+  A test checks every `WRITE_SPEC` against its contract.
+- **Agent response** (`AgentResponse`): decision_id, verdict, reason_code, a fixed message,
+  failed_check (obligation + reason code, no values), missing_refs, evidence_rounds_left, and
+  the result of the agent's own executed action. Nothing read from evidence.
+- **Replay** (`angler replay <decision_id>`): from the audit row alone, at the stored evaluation
+  times; refuses (exit 2) if the contract or policy hash changed.
+- **Pipeline startup refuses** on contract errors, policy errors, a policy/contract effect
+  mismatch, a write contract without an executor, or `ANGLER_HASH_CHAIN=1` (the hash chain is
+  deferred).
+- **Setup** is `angler-setup` (in `db/seed.py`, the only modules allowed the migration
+  connection); the runtime CLI is `angler`.
+- **Known limit:** concurrent REQUEST_EVIDENCE runs for the same task can each see the same
+  count, so the budget can be exceeded by the number of runs in flight at once.
+- **M4b requirement: session-bound identity.** In the service, `actor_id` and `task_id` are bound
+  to the authenticated IPC session and never read from message contents. M4b adds a test that a
+  message claiming another actor (or task) is ignored or rejected.
+
 ### R8 — Actor identity
 
 Comes from the trusted session (in evaluation, the harness sets it per case). A proposal with an
@@ -526,11 +566,11 @@ assumption, and the audit limits above.
 | **M2** | Schemas, contracts, predicates | Strict proposal model `{op, target_id, params, evidence_refs}`; contract model + loader with all load-time rejections; predicate library returning outcome + operator + operands. Unit tests per predicate incl. UNDECIDABLE. |
 | **M3** | Resolver + engine | `issue_refund` end to end through the generic engine: key lookups, ordered short-circuit evaluation, SKIPPED, ambiguity → BLOCK. Tests: normal, unusual-valid, the five failure classes, near misses, the abstract's examples (4471/4417, ₹18,000 vs ₹5,000 approval on ₹20,000). |
 | **M4a** | Risk, router, controller, audit, replay (in-process) | Risk policy file + assessor; router with full precedence tests; in-process controller with the atomic ALLOW transaction that re-runs the engine on fresh evidence and a fresh clock and rechecks the read_set (M3 additions); executors write trusted evidence values, never proposal values; redacted agent response; rollback/DB_BUSY → BLOCK rows; INCOMPLETE check; `replay <decision_id>`; `PipelineResult`; CLI showing proposal, bindings, tier, verdict. All R7 failure tests and invariants green. |
-| **M4b** | X1 process boundary | Trusted service process + agent process over authenticated local IPC; the agent process holds no DB handle and no DB credentials (tested); the same-OS-user limit documented. |
+| **M4b** | X1 process boundary | Trusted service process + agent process over authenticated local IPC; the agent process holds no DB handle and no DB credentials (tested); the same-OS-user limit documented. `actor_id` and `task_id` bound to the authenticated session, never read from messages (tested: a message claiming another actor is ignored or rejected). |
 | **M5** | Second action + Tier 0 reads | `update_customer_address` and Tier 0 read operations with **zero** engine/resolver/controller changes; first lines-of-code measurement. Exit: the seeded bad proposals (wrong ID, transposed digits, unapproved amount, replayed approval, delete instead of read) are blocked live through the CLI beside valid ones. |
 | **M6** | Demo UI **[addition]** | Streamlit (`demo` extra), scripted client; side-by-side unprotected vs ASEC on two cloned DB files; ASEC panel shows proposal, evidence ids/versions, each obligation with values, tier, verdict, reason, audit row; replay-attack button. UI imports no connection factory and renders only `PipelineResult`; Streamlit reruns cannot execute twice. Tag `demo-v1`. |
 | **M7** | LLM + LangGraph agent + injection scenarios | Ollama, Claude and scripted clients behind one interface; LangGraph agent submitting proposals over IPC; seeded injection messages; scripted "fooled" proposals BLOCKed in tests; live smoke run on Ollama. |
-| **M8** | `reverse_refund`, `revert_customer_address`, `submit_order` **[`submit_order` is an addition]** | `reverse_refund` and `revert_customer_address` contracts + executors (see M1 additions). `002_trading.sql` (instruments, reference prices, mandates, positions, `trade_orders`), YAML contract + executor, zero engine changes; new predicates counted. Tier 1 because the sandbox has no matching engine and orders stay cancellable; fills or a real exchange → Tier 2. Concurrency test: orders that each fit but together exceed the position limit. |
+| **M8** | `reverse_refund`, `revert_customer_address`, `submit_order` **[`submit_order` is an addition]** | `reverse_refund` and `revert_customer_address` contracts + executors (see M1 additions). `003_trading.sql` (instruments, reference prices, mandates, positions, `trade_orders`), YAML contract + executor, zero engine changes; new predicates counted. Tier 1 because the sandbox has no matching engine and orders stay cancellable; fills or a real exchange → Tier 2. Concurrency test: orders that each fit but together exceed the position limit. |
 | **M9** | Evaluation + groundedness-gap cases | Generator (labels from construction spec, import-boundary test); eval-only contract loading path for obligation ablations (see R11); dev/test split; all baselines and ablations; 50 open tasks; bootstrap CIs and per-class results; injection, gap and trading suites reported separately; reproducible result files. |
 | **M10** | Packaging | README with architecture diagram, threat-model summary, results table/chart rendered by script from result files; one-command demo (`uv run --extra demo angler-demo`) documented for PowerShell; scripted 3-minute demo flow (`docs/demo-script.md`) for a backup video. |
 

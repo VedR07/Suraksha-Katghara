@@ -55,8 +55,8 @@ Nothing in this document is a guarantee until the code and tests that back it ex
 - **Limits.** The loader checks structure, not intent: a contract author can still write a
   contract that checks the wrong thing (for example, the wrong permission name). Contracts are
   reviewed like code. Text normalization (NFKC, case-fold, whitespace) can make two different
-  strings match. The design is that the controller (M4a, not yet built) writes the trusted
-  evidence value, never the proposal's; until M4a this is a plan, not an implemented control.
+  strings match. Since M4a the controller writes trusted evidence values, never the proposal's,
+  except for fields the contract only bounds (see "Implemented in M4a").
 
 ## Implemented in M3 (resolver and engine)
 
@@ -76,3 +76,35 @@ Nothing in this document is a guarantee until the code and tests that back it ex
   commit time (row versions plus a re-run with a fresh clock, so an approval that expires
   between verification and commit is refused) and the redacted agent response are M4a work.
   Until then the verdict exists only as a test result.
+
+## Implemented in M4a (risk, router, controller, audit, replay; in-process)
+
+- **One write credential, used only after verification.** `controller_conn` is opened only by
+  `controller/controller.py` (tested). Every business write happens inside one
+  `BEGIN IMMEDIATE` transaction that also inserts the ALLOW decision and execution rows, so an
+  ALLOW is recorded if and only if its write commits.
+- **Time of check vs time of commit.** Under the write lock the controller re-reads every
+  evidence row, takes a fresh clock reading and re-runs the engine. It commits only if the
+  re-run passes and every row is at the version verification saw; otherwise it rolls back and
+  blocks (`STALE_EVIDENCE`, `APPROVAL_CONSUMED`, `EXPIRED_AT_COMMIT`). Tested with writes,
+  revocations and clock changes injected between verification and commit, concurrent
+  submissions from 8 threads and 4 processes (exactly one execution), faults at every step, and
+  processes killed at every step.
+- **Trusted values.** Executors never receive the proposal. They write evidence values for every
+  field a contract pins by equality; the one exception is a field the contract only bounds (the
+  refund amount, checked against the approval and the remaining balance at commit time and again
+  by a database trigger).
+- **Redacted agent response.** The agent gets the verdict, a reason code, the failed obligation's
+  name and reason code, missing refs and the result of its own executed action, never values
+  read from evidence. The operator view (CLI) and the audit row hold the full detail.
+- **Fail closed.** A locked database, an unreadable audit trail, a bad clock or any controller
+  error blocks. If even the run row cannot be written, nothing is verified or executed.
+- **Retry budget** is derived from the audit trail per (task, operation, target); `task_id` comes
+  from the trusted caller. Concurrent runs for one task can exceed it by the number in flight.
+- **Replay** re-derives a decision from its audit row alone and reports a mismatch if the row was
+  altered (shown by a test that drops the append-only trigger and edits a row). That makes edits
+  detectable by replay; it is not tamper-proofing, and the optional hash chain is not built
+  (startup refuses `ANGLER_HASH_CHAIN=1`).
+- **Not yet implemented (M4b):** the separate trusted service process. In M4a the pipeline runs
+  in the caller's process, so process separation (X1) and session-bound identity are not yet
+  provided; any code in the same process could call the controller directly.

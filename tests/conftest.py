@@ -34,3 +34,23 @@ def raw(db: Path) -> Iterator:
     conn = migration_conn(db)
     yield conn
     conn.close()
+
+
+@pytest.fixture
+def pipeline(db: Path, clock: FixedClock):
+    from anglers_guardrail.pipeline import Pipeline
+
+    return Pipeline(db, clock=clock, busy_timeout_s=5.0, audit_backoff_s=0.01)
+
+
+@pytest.fixture(autouse=True)
+def _invariants_hold_after_each_pipeline_test(request) -> Iterator[None]:
+    """Every M4a integration test (tests/pipeline) ends with all ledger/audit invariants
+    holding."""
+    check = "pipeline" in request.node.path.parts and "db" in request.fixturenames
+    db_path = request.getfixturevalue("db") if check else None
+    yield
+    if db_path is not None:
+        from pipeline_support import assert_invariants
+
+        assert_invariants(db_path)

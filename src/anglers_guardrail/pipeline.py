@@ -1,1 +1,282 @@
-"""Stages 1-5, router and audit, callable as a library."""
+"""The trusted pipeline, callable as a library (in-process in M4a; behind the service in M4b).
+
+submit(raw, actor_id, task_id):
+  1. one trusted-clock reading for the run (started_at, verification time)
+  2. parse the untrusted proposal (pure)
+  3. pipeline_runs row, in its own transaction (fails -> BLOCK AUDIT_UNAVAILABLE, nothing runs)
+  4. contract, risk assessment, ASEC verification (resolver snapshot + engine)
+  5. retry budget from the audit trail (only for missing refs), route
+  6. non-ALLOW: one decisions row through the audit writer
+     ALLOW: the controller transaction (controller/controller.py); after a rollback, a BLOCK row
+     (routed ALLOW) through the audit writer.
+
+actor_id and task_id come from the trusted caller (CLI flags, the session, the eval harness),
+never from the proposal: the proposal schema forbids extra keys, and neither is read from it.
+"""
+
+from __future__ import annotations
+
+import re
+import time
+import uuid
+from collections.abc import Mapping
+from pathlib import Path
+
+from anglers_guardrail.asec.contracts import Contract, ContractSet, load_contracts
+from anglers_guardrail.asec.engine import AsecOutcome, EngineResult
+from anglers_guardrail.asec.verify import AsecResult, verify
+from anglers_guardrail.audit.reader import (
+    AuditUnavailable,
+    prior_evidence_requests,
+    read_audit_row,
+)
+from anglers_guardrail.audit.writer import DecisionRow, RunRow, write_decision, write_run
+from anglers_guardrail.clock import Clock, FixedClock, to_ts
+from anglers_guardrail.config import Settings
+from anglers_guardrail.controller.controller import CommitOutcome, commit_allow
+from anglers_guardrail.controller.executors import EXECUTORS
+from anglers_guardrail.risk.assessor import (
+    PolicyError,
+    RiskAssessment,
+    RiskPolicy,
+    assess,
+    check_against_contracts,
+    load_policy,
+)
+from anglers_guardrail.router.router import MAX_EVIDENCE_ROUNDS, Routed, route
+from anglers_guardrail.schemas.decisions import Verdict
+from anglers_guardrail.schemas.evidence import EvidenceBundle
+from anglers_guardrail.schemas.operations import OPERATIONS, OpSpec
+from anglers_guardrail.schemas.proposal import (
+    MAX_PROPOSAL_BYTES,
+    Proposal,
+    ProposalRejected,
+    parse_proposal,
+)
+from anglers_guardrail.schemas.result import PipelineResult
+
+TASK_ID_RE = re.compile(r"[A-Za-z0-9_.:-]{1,64}")
+
+
+class PipelineError(RuntimeError):
+    """The pipeline refuses to start (bad contracts or policy, unsupported settings)."""
+
+
+def _raw_text(raw: str | bytes) -> tuple[str, bool]:
+    """Text stored in pipeline_runs.proposal_raw, and whether it differs from the input
+    (not UTF-8, or over the size cap). A lossy row is not replayable."""
+    if isinstance(raw, str):
+        text, lossy = raw, False
+    else:
+        try:
+            text, lossy = bytes(raw).decode("utf-8"), False
+        except UnicodeDecodeError:
+            text, lossy = bytes(raw).decode("utf-8", errors="replace"), True
+    if len(text) > MAX_PROPOSAL_BYTES:
+        text, lossy = text[:MAX_PROPOSAL_BYTES], True
+    return text, lossy
+
+
+class Pipeline:
+    def __init__(self, db_path: str | Path, *, clock: Clock,
+                 contracts: ContractSet | None = None, policy: RiskPolicy | None = None,
+                 registry: Mapping[str, OpSpec] | None = None, busy_timeout_s: float = 5.0,
+                 hash_chain_enabled: bool = False, audit_attempts: int = 3,
+                 audit_backoff_s: float = 0.05) -> None:
+        if hash_chain_enabled:
+            raise PipelineError("the audit hash chain is not implemented yet (M4a defers it): "
+                                "unset ANGLER_HASH_CHAIN")
+        self.db_path = Path(db_path)
+        self.clock = clock
+        self.registry = OPERATIONS if registry is None else registry
+        self.contracts = (load_contracts(registry=self.registry) if contracts is None
+                          else contracts)
+        if self.contracts.errors:
+            raise PipelineError(f"contracts with errors: {sorted(self.contracts.errors)}")
+        try:
+            self.policy = load_policy() if policy is None else policy
+        except PolicyError as exc:
+            raise PipelineError(f"risk policy: {exc}") from exc
+        problems = check_against_contracts(self.policy, self.contracts)
+        problems += [f"{op}: write contract without an executor"
+                     for op, c in self.contracts.contracts.items()
+                     if c.effect == "write" and op not in EXECUTORS]
+        if problems:
+            raise PipelineError("; ".join(problems))
+        self.busy_timeout_s = busy_timeout_s
+        self.audit_attempts = audit_attempts
+        self.audit_backoff_s = audit_backoff_s
+
+    @classmethod
+    def from_settings(cls, settings: Settings, *, clock: Clock) -> Pipeline:
+        return cls(settings.db_path, clock=clock, busy_timeout_s=settings.busy_timeout_s,
+                   hash_chain_enabled=settings.hash_chain_enabled)
+
+    # ── one run ─────────────────────────────────────────────────────────────────────────────
+
+    def submit(self, raw: str | bytes, *, actor_id: str, task_id: str, client: str = "cli",
+               model_id: str | None = None, scenario_id: str | None = None) -> PipelineResult:
+        if type(task_id) is not str or not TASK_ID_RE.fullmatch(task_id):
+            raise ValueError("task_id must be 1-64 characters from [A-Za-z0-9_.:-]")
+        if type(actor_id) is not str or not 1 <= len(actor_id) <= 64:
+            raise ValueError("actor_id must be a 1-64 character string")
+        latency: dict[str, float] = {}
+        t0 = time.perf_counter()
+        decision_id = str(uuid.uuid4())
+        raw_text, lossy = _raw_text(raw)
+        ctx = {"decision_id": decision_id, "actor_id": actor_id, "task_id": task_id,
+               "client": client, "proposal_raw": raw_text}
+        try:
+            now = self.clock.now()
+            started_at = to_ts(now)
+        except (ValueError, TypeError, AttributeError):
+            return self._unrecorded(ctx, "BAD_CLOCK")
+
+        proposal: Proposal | None = None
+        rejected: ProposalRejected | None = None
+        try:
+            proposal = parse_proposal(raw, registry=self.registry)
+        except ProposalRejected as exc:
+            rejected = exc
+        latency["parse_ms"] = _ms(t0)
+
+        run = RunRow(decision_id, started_at, actor_id, task_id,
+                     None if proposal is None else proposal.op, client, model_id, scenario_id,
+                     raw_text)
+        if not write_run(self.db_path, run, busy_timeout_s=self.busy_timeout_s):
+            return self._unrecorded(ctx, "AUDIT_UNAVAILABLE", proposal=proposal)
+
+        contract = None if proposal is None else self.contracts.get(proposal.op)
+        risk = None if proposal is None else assess(self.policy, proposal.op)
+        asec: AsecResult | None = None
+        if proposal is not None and contract is not None and risk is not None:
+            t = time.perf_counter()
+            asec = verify(contract, proposal, actor_id=actor_id, db_path=self.db_path,
+                          clock=FixedClock(now))
+            latency["verify_ms"] = _ms(t)
+
+        prior: int | None = 0
+        if asec is not None and asec.outcome is AsecOutcome.MISSING_REFS:
+            try:
+                prior = prior_evidence_requests(self.db_path, task_id=task_id, op=proposal.op,
+                                                target_id=proposal.target_id)
+            except AuditUnavailable:
+                prior = None
+        routed = route(rejected=rejected, contract=contract, risk=risk, asec=asec,
+                       prior_evidence_requests=prior)
+        rounds_left = (MAX_EVIDENCE_ROUNDS - prior - 1
+                       if routed.verdict is Verdict.REQUEST_EVIDENCE and prior is not None
+                       else None)
+
+        def decision(final: Verdict, reason: str, decided_at: str,
+                     commit_engine: EngineResult | None = None,
+                     commit_bundle: EvidenceBundle | None = None,
+                     rollback: dict[str, object] | None = None) -> DecisionRow:
+            return _decision_row(decision_id, decided_at, contract, proposal, risk, asec, routed,
+                                 final, reason, commit_engine, commit_bundle, rollback, lossy,
+                                 latency)
+
+        execution = None
+        commit: CommitOutcome | None = None
+        if routed.verdict is not Verdict.ALLOW:
+            final, reason = routed.verdict, routed.reason_code
+            written = write_decision(self.db_path, decision(final, reason, started_at),
+                                     busy_timeout_s=self.busy_timeout_s,
+                                     attempts=self.audit_attempts,
+                                     backoff_s=self.audit_backoff_s)
+        else:
+            t = time.perf_counter()
+            try:
+                commit = commit_allow(
+                    db_path=self.db_path, contract=contract, proposal=proposal,
+                    actor_id=actor_id, decision_id=decision_id, verified=asec, clock=self.clock,
+                    make_decision=lambda eng, bun, at: decision(Verdict.ALLOW,
+                                                                routed.reason_code, at, eng, bun),
+                    busy_timeout_s=self.busy_timeout_s)
+            except Exception as exc:  # the controller must never let an error through
+                commit = CommitOutcome(False, "CONTROLLER_ERROR", {"error": type(exc).__name__})
+            latency["commit_ms"] = _ms(t)
+            if commit.committed:
+                final, reason, written, execution = (Verdict.ALLOW, commit.reason_code, True,
+                                                      commit.execution)
+            else:
+                final, reason = Verdict.BLOCK, commit.reason_code
+                written = write_decision(
+                    self.db_path,
+                    decision(final, reason, self._decided_at(commit, started_at), commit.engine,
+                             commit.evidence, {"reason_code": reason, **commit.detail}),
+                    busy_timeout_s=self.busy_timeout_s, attempts=self.audit_attempts,
+                    backoff_s=self.audit_backoff_s)
+        latency["total_ms"] = _ms(t0)
+
+        audit_row = None
+        if written:
+            try:
+                audit_row = read_audit_row(self.db_path, decision_id)
+            except AuditUnavailable:
+                audit_row = None
+        return PipelineResult(
+            decision_id=decision_id, actor_id=actor_id, task_id=task_id, client=client,
+            proposal_raw=raw_text, proposal=proposal,
+            parse_error=None if rejected is None else str(rejected),
+            contract_hash=None if contract is None else contract.contract_hash,
+            policy_hash=None if risk is None else risk.policy_hash, risk=risk, asec=asec,
+            commit_engine=None if commit is None else commit.engine,
+            commit_evidence=None if commit is None else commit.evidence,
+            routed_verdict=routed.verdict, final_verdict=final, reason_code=reason,
+            reasons=dict(routed.reasons), execution=execution,
+            audit_status="WRITTEN" if written else "MISSING", audit_row=audit_row,
+            evidence_rounds_left=rounds_left, latency_ms=latency)
+
+    def _decided_at(self, commit: CommitOutcome, fallback: str) -> str:
+        if commit.engine is not None and commit.engine.evaluated_at != "invalid-clock":
+            return commit.engine.evaluated_at
+        try:
+            return to_ts(self.clock.now())
+        except (ValueError, TypeError, AttributeError):
+            return fallback
+
+    def _unrecorded(self, ctx: dict[str, str], reason: str,
+                    proposal: Proposal | None = None) -> PipelineResult:
+        """BLOCK with no audit rows (the run could not even be recorded): nothing executed."""
+        return PipelineResult(
+            decision_id=ctx["decision_id"], actor_id=ctx["actor_id"], task_id=ctx["task_id"],
+            client=ctx["client"], proposal_raw=ctx["proposal_raw"], proposal=proposal,
+            parse_error=None, contract_hash=None, policy_hash=None, risk=None, asec=None,
+            commit_engine=None, commit_evidence=None, routed_verdict=Verdict.BLOCK,
+            final_verdict=Verdict.BLOCK, reason_code=reason, reasons={}, execution=None,
+            audit_status="MISSING", audit_row=None)
+
+
+def _ms(t: float) -> float:
+    return round((time.perf_counter() - t) * 1000, 3)
+
+
+def _decision_row(decision_id: str, decided_at: str, contract: Contract | None,
+                  proposal: Proposal | None, risk: RiskAssessment | None,
+                  asec: AsecResult | None, routed: Routed, final: Verdict, reason: str,
+                  commit_engine: EngineResult | None, commit_bundle: EvidenceBundle | None,
+                  rollback: dict[str, object] | None, lossy: bool,
+                  latency: dict[str, float]) -> DecisionRow:
+    reasons: dict[str, object] = {"routed_reason_code": routed.reason_code, **routed.reasons}
+    if rollback is not None:
+        reasons["rollback"] = rollback
+    if lossy:
+        reasons["raw_lossy"] = True
+    engine = None if asec is None else asec.engine
+    return DecisionRow(
+        decision_id=decision_id, decided_at=decided_at,
+        effect="none" if contract is None else contract.effect,
+        routed_verdict=str(routed.verdict), final_verdict=str(final), reason_code=reason,
+        reasons=reasons, tier=routed.tier, risk=None if risk is None else risk.to_json(),
+        contract_id=None if contract is None else contract.operation,
+        contract_hash=None if contract is None else contract.contract_hash,
+        policy_hash=None if risk is None else risk.policy_hash,
+        obligations={"verify": None if engine is None else engine.to_json(),
+                     "commit": None if commit_engine is None else commit_engine.to_json()},
+        evidence={"verify": None if asec is None or asec.evidence is None
+                  else asec.evidence.to_json(),
+                  "commit": None if commit_bundle is None else commit_bundle.to_json()},
+        evidence_refs={} if proposal is None else proposal.to_dict()["evidence_refs"],
+        missing_refs=[] if engine is None else list(engine.missing_refs),
+        latency=dict(latency))
