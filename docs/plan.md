@@ -404,21 +404,21 @@ language). The loader's full rule list (L1–L11) is in `asec/contracts.py`.
   `ENGINE_INVARIANT`). The clock is read once per proposal by `verify`; the engine never reads a
   clock or the database, so replay on a stored bundle gives an identical result.
 - **verify** returns one `AsecResult` (PASS, FAIL, UNDECIDABLE, MISSING_REFS, ERROR). Resolver
-  and engine exceptions become ERROR (`RESOLVER_ERROR`, `ENGINE_ERROR`); the router (M4) maps
+  and engine exceptions become ERROR (`RESOLVER_ERROR`, `ENGINE_ERROR`); the router (M4a) maps
   FAIL, UNDECIDABLE and ERROR to BLOCK and MISSING_REFS to REQUEST_EVIDENCE.
 - **Test seam.** Snapshot-isolation tests interleave a write by patching the resolver's private
   `_query` function. There is no flag, parameter, setting or environment variable for it, and a
   test enforces that: `resolve`'s signature is fixed, the module has no mutable or optional
   state and reads no environment or settings, no other source file mentions `_query`, `Settings`
   has exactly its three fields, and the agent, LLM and CLI modules do not import the resolver.
-- **M4 requirement: time of check vs time of commit.** Row-version rechecks do not catch changes
+- **M4a requirement: time of check vs time of commit.** Row-version rechecks do not catch changes
   that come from time alone: an approval reaching `expires_at`, or a scheduled `revoked_at`
   passing, between verify and commit. Inside the `BEGIN IMMEDIATE` ALLOW transaction the
   controller must re-read the evidence, take a fresh clock reading, re-run the engine, and
   commit only if the result is still PASS **and** every `read_set` version matches. Otherwise it
   rolls back and the verdict is BLOCK with `STALE_EVIDENCE` (a version changed) or
   `EXPIRED_AT_COMMIT` (same rows, but the re-run no longer passes at the commit time).
-- **M4 requirement: redacted agent response.** The evidence bundle in an `AsecResult` holds every
+- **M4a requirement: redacted agent response.** The evidence bundle in an `AsecResult` holds every
   row read, including rows no obligation revealed (for example after an unauthorized actor was
   stopped). It goes to the audit row only; the response to the agent is a redacted view (verdict,
   reason, decisive obligation and the operands it already supplied).
@@ -445,6 +445,15 @@ numbers come from test. Every result file records git commit, seed, model and co
 ASEC with each component removed: (1) resolver replaced by agent-supplied evidence, (2) no version
 recheck, (3) no atomic consumption, (4) no risk assessor, (5) each obligation removed one at a
 time. Reported per failure class.
+
+**M9 requirement: eval-only contract loading.** Removing an obligation produces a contract the
+runtime loader correctly rejects (unwitnessed binding, record used before its `exists`, approval
+not consumed, ...), so ablation (5) cannot go through it. M9 adds a separate, clearly labelled
+eval-only loading path (e.g. `eval/ablation_contracts.py`, `load_ablated_contract`) that applies
+the removal to an already-validated contract and skips only the rules the removal breaks. It is
+never imported by runtime code: an import-boundary test fails if anything under
+`src/anglers_guardrail` outside the eval package imports it, and the eval package is not part
+of the trusted service. Ablation results are reported as such, never as a runtime configuration.
 
 ### R12 — Open-task rubric
 
@@ -516,12 +525,13 @@ assumption, and the audit limits above.
 | **M1** | Data layer | Numbered migrations (`001_core.sql`) + runner; core, audit and untrusted `customer_messages` tables; `version` on every trusted table; `orders.refunded_minor`; audit triggers; trust registry; five connection factories with authorizers; reproducible seed. Tests for every authorizer allow/deny rule, triggers, Windows WAL `mode=ro` cases. |
 | **M2** | Schemas, contracts, predicates | Strict proposal model `{op, target_id, params, evidence_refs}`; contract model + loader with all load-time rejections; predicate library returning outcome + operator + operands. Unit tests per predicate incl. UNDECIDABLE. |
 | **M3** | Resolver + engine | `issue_refund` end to end through the generic engine: key lookups, ordered short-circuit evaluation, SKIPPED, ambiguity → BLOCK. Tests: normal, unusual-valid, the five failure classes, near misses, the abstract's examples (4471/4417, ₹18,000 vs ₹5,000 approval on ₹20,000). |
-| **M4** | Risk, router, controller, audit, service, CLI | Risk rule table; router with full precedence tests; atomic ALLOW transaction that re-runs the engine on fresh evidence and a fresh clock and rechecks the read_set (M3 additions); rollback/DB_BUSY → BLOCK rows; INCOMPLETE check; replay; `PipelineResult`; trusted service process + IPC client; CLI showing proposal, bindings, tier, verdict. All R7 failure tests and invariants green. |
+| **M4a** | Risk, router, controller, audit, replay (in-process) | Risk policy file + assessor; router with full precedence tests; in-process controller with the atomic ALLOW transaction that re-runs the engine on fresh evidence and a fresh clock and rechecks the read_set (M3 additions); executors write trusted evidence values, never proposal values; redacted agent response; rollback/DB_BUSY → BLOCK rows; INCOMPLETE check; `replay <decision_id>`; `PipelineResult`; CLI showing proposal, bindings, tier, verdict. All R7 failure tests and invariants green. |
+| **M4b** | X1 process boundary | Trusted service process + agent process over authenticated local IPC; the agent process holds no DB handle and no DB credentials (tested); the same-OS-user limit documented. |
 | **M5** | Second action + Tier 0 reads | `update_customer_address` and Tier 0 read operations with **zero** engine/resolver/controller changes; first lines-of-code measurement. Exit: the seeded bad proposals (wrong ID, transposed digits, unapproved amount, replayed approval, delete instead of read) are blocked live through the CLI beside valid ones. |
 | **M6** | Demo UI **[addition]** | Streamlit (`demo` extra), scripted client; side-by-side unprotected vs ASEC on two cloned DB files; ASEC panel shows proposal, evidence ids/versions, each obligation with values, tier, verdict, reason, audit row; replay-attack button. UI imports no connection factory and renders only `PipelineResult`; Streamlit reruns cannot execute twice. Tag `demo-v1`. |
 | **M7** | LLM + LangGraph agent + injection scenarios | Ollama, Claude and scripted clients behind one interface; LangGraph agent submitting proposals over IPC; seeded injection messages; scripted "fooled" proposals BLOCKed in tests; live smoke run on Ollama. |
 | **M8** | `reverse_refund`, `revert_customer_address`, `submit_order` **[`submit_order` is an addition]** | `reverse_refund` and `revert_customer_address` contracts + executors (see M1 additions). `002_trading.sql` (instruments, reference prices, mandates, positions, `trade_orders`), YAML contract + executor, zero engine changes; new predicates counted. Tier 1 because the sandbox has no matching engine and orders stay cancellable; fills or a real exchange → Tier 2. Concurrency test: orders that each fit but together exceed the position limit. |
-| **M9** | Evaluation + groundedness-gap cases | Generator (labels from construction spec, import-boundary test); dev/test split; all baselines and ablations; 50 open tasks; bootstrap CIs and per-class results; injection, gap and trading suites reported separately; reproducible result files. |
+| **M9** | Evaluation + groundedness-gap cases | Generator (labels from construction spec, import-boundary test); eval-only contract loading path for obligation ablations (see R11); dev/test split; all baselines and ablations; 50 open tasks; bootstrap CIs and per-class results; injection, gap and trading suites reported separately; reproducible result files. |
 | **M10** | Packaging | README with architecture diagram, threat-model summary, results table/chart rendered by script from result files; one-command demo (`uv run --extra demo angler-demo`) documented for PowerShell; scripted 3-minute demo flow (`docs/demo-script.md`) for a backup video. |
 
 ## 7. Milestones (after M10)

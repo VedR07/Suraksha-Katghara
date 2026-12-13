@@ -55,8 +55,8 @@ Nothing in this document is a guarantee until the code and tests that back it ex
 - **Limits.** The loader checks structure, not intent: a contract author can still write a
   contract that checks the wrong thing (for example, the wrong permission name). Contracts are
   reviewed like code. Text normalization (NFKC, case-fold, whitespace) can make two different
-  strings match. The design is that the controller (M4, not yet built) writes the trusted
-  evidence value, never the proposal's; until M4 this is a plan, not an implemented control.
+  strings match. The design is that the controller (M4a, not yet built) writes the trusted
+  evidence value, never the proposal's; until M4a this is a plan, not an implemented control.
 
 ## Implemented in M3 (resolver and engine)
 
@@ -67,12 +67,12 @@ Nothing in this document is a guarantee until the code and tests that back it ex
 - **Fail closed.** A record that is missing, NULL-keyed, ambiguous or of the wrong type makes its
   obligations FAIL or UNDECIDABLE, never PASS. A database error, a missing database, a table
   outside the trust registry, or an exception in the resolver or engine gives ERROR, which the
-  router (M4) will map to BLOCK. A contract with no obligations never passes.
+  router (M4a) will map to BLOCK. A contract with no obligations never passes.
 - **Deterministic.** The engine is pure (import-boundary test) and takes the time from one clock
   reading per proposal; re-evaluating a stored evidence bundle gives an identical result.
 - **No hidden switches.** The resolver has no configurable test hook; the private function
   tests patch is not referenced anywhere else in the package (enforced by tests).
 - **Not yet implemented.** Nothing is executed in M3: the controller, the router, the recheck at
   commit time (row versions plus a re-run with a fresh clock, so an approval that expires
-  between verification and commit is refused) and the redacted agent response are M4 work.
+  between verification and commit is refused) and the redacted agent response are M4a work.
   Until then the verdict exists only as a test result.
