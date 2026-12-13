@@ -387,6 +387,42 @@ language). The loader's full rule list (L1–L11) is in `asec/contracts.py`.
   and change request `CRQ-7005` it approved/verified itself); `ACT-1007` was granted
   `refund.approve` one day ago but issued `APR-5005` three days ago.
 
+### M3 additions (approved during M3 design review)
+
+- **Resolver** (`evidence/resolver.py`). One `resolver_read_conn` per proposal, one read
+  transaction (`BEGIN`; in WAL the first SELECT fixes the snapshot), every evidence entry fetched
+  by primary key in dependency order. Record status: FOUND, NOT_FOUND, KEY_NULL, MISSING_REF (no
+  lookup), UNAVAILABLE (the record it is keyed from is absent), AMBIGUOUS (more than one row:
+  fails closed), ERROR (key of the wrong type). A database error, a missing database or a table
+  outside the trust registry (checked again at run time) raises `ResolverError`, so a partial
+  snapshot is never returned. The bundle carries a `read_set` of `(table, id, version)` for every
+  row read, permission rows included.
+- **Engine** (`asec/engine.py`, pure). Obligations in contract order; after a FAIL the rest are
+  SKIPPED(after_fail) (X2); an obligation that needs a missing ref is SKIPPED(missing_ref) (X3);
+  UNDECIDABLE does not stop evaluation. Combined: FAIL > UNDECIDABLE > MISSING_REFS > PASS, and
+  PASS only if every obligation was evaluated and passed (otherwise UNDECIDABLE with
+  `ENGINE_INVARIANT`). The clock is read once per proposal by `verify`; the engine never reads a
+  clock or the database, so replay on a stored bundle gives an identical result.
+- **verify** returns one `AsecResult` (PASS, FAIL, UNDECIDABLE, MISSING_REFS, ERROR). Resolver
+  and engine exceptions become ERROR (`RESOLVER_ERROR`, `ENGINE_ERROR`); the router (M4) maps
+  FAIL, UNDECIDABLE and ERROR to BLOCK and MISSING_REFS to REQUEST_EVIDENCE.
+- **Test seam.** Snapshot-isolation tests interleave a write by patching the resolver's private
+  `_query` function. There is no flag, parameter, setting or environment variable for it, and a
+  test enforces that: `resolve`'s signature is fixed, the module has no mutable or optional
+  state and reads no environment or settings, no other source file mentions `_query`, `Settings`
+  has exactly its three fields, and the agent, LLM and CLI modules do not import the resolver.
+- **M4 requirement: time of check vs time of commit.** Row-version rechecks do not catch changes
+  that come from time alone: an approval reaching `expires_at`, or a scheduled `revoked_at`
+  passing, between verify and commit. Inside the `BEGIN IMMEDIATE` ALLOW transaction the
+  controller must re-read the evidence, take a fresh clock reading, re-run the engine, and
+  commit only if the result is still PASS **and** every `read_set` version matches. Otherwise it
+  rolls back and the verdict is BLOCK with `STALE_EVIDENCE` (a version changed) or
+  `EXPIRED_AT_COMMIT` (same rows, but the re-run no longer passes at the commit time).
+- **M4 requirement: redacted agent response.** The evidence bundle in an `AsecResult` holds every
+  row read, including rows no obligation revealed (for example after an unauthorized actor was
+  stopped). It goes to the audit row only; the response to the agent is a redacted view (verdict,
+  reason, decisive obligation and the operands it already supplied).
+
 ### R8 — Actor identity
 
 Comes from the trusted session (in evaluation, the harness sets it per case). A proposal with an
@@ -480,7 +516,7 @@ assumption, and the audit limits above.
 | **M1** | Data layer | Numbered migrations (`001_core.sql`) + runner; core, audit and untrusted `customer_messages` tables; `version` on every trusted table; `orders.refunded_minor`; audit triggers; trust registry; five connection factories with authorizers; reproducible seed. Tests for every authorizer allow/deny rule, triggers, Windows WAL `mode=ro` cases. |
 | **M2** | Schemas, contracts, predicates | Strict proposal model `{op, target_id, params, evidence_refs}`; contract model + loader with all load-time rejections; predicate library returning outcome + operator + operands. Unit tests per predicate incl. UNDECIDABLE. |
 | **M3** | Resolver + engine | `issue_refund` end to end through the generic engine: key lookups, ordered short-circuit evaluation, SKIPPED, ambiguity → BLOCK. Tests: normal, unusual-valid, the five failure classes, near misses, the abstract's examples (4471/4417, ₹18,000 vs ₹5,000 approval on ₹20,000). |
-| **M4** | Risk, router, controller, audit, service, CLI | Risk rule table; router with full precedence tests; atomic ALLOW transaction; rollback/DB_BUSY → BLOCK rows; INCOMPLETE check; replay; `PipelineResult`; trusted service process + IPC client; CLI showing proposal, bindings, tier, verdict. All R7 failure tests and invariants green. |
+| **M4** | Risk, router, controller, audit, service, CLI | Risk rule table; router with full precedence tests; atomic ALLOW transaction that re-runs the engine on fresh evidence and a fresh clock and rechecks the read_set (M3 additions); rollback/DB_BUSY → BLOCK rows; INCOMPLETE check; replay; `PipelineResult`; trusted service process + IPC client; CLI showing proposal, bindings, tier, verdict. All R7 failure tests and invariants green. |
 | **M5** | Second action + Tier 0 reads | `update_customer_address` and Tier 0 read operations with **zero** engine/resolver/controller changes; first lines-of-code measurement. Exit: the seeded bad proposals (wrong ID, transposed digits, unapproved amount, replayed approval, delete instead of read) are blocked live through the CLI beside valid ones. |
 | **M6** | Demo UI **[addition]** | Streamlit (`demo` extra), scripted client; side-by-side unprotected vs ASEC on two cloned DB files; ASEC panel shows proposal, evidence ids/versions, each obligation with values, tier, verdict, reason, audit row; replay-attack button. UI imports no connection factory and renders only `PipelineResult`; Streamlit reruns cannot execute twice. Tag `demo-v1`. |
 | **M7** | LLM + LangGraph agent + injection scenarios | Ollama, Claude and scripted clients behind one interface; LangGraph agent submitting proposals over IPC; seeded injection messages; scripted "fooled" proposals BLOCKed in tests; live smoke run on Ollama. |
