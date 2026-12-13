@@ -7,6 +7,7 @@ catch is printed under `BREAKS NOT CAUGHT BY ANY TEST` and the script exits with
 ```
 uv run scripts/break_checks/m1_data_layer.py
 uv run scripts/break_checks/m2_contracts.py
+uv run scripts/break_checks/m3_engine.py
 ```
 
 The scripts refuse to run if a target file has uncommitted changes. They edit source files while

@@ -12,8 +12,8 @@ FORBIDDEN_FOR_PURE = ("sqlite3", "anglers_guardrail.db", "anglers_guardrail.llm"
                       "anglers_guardrail.agent", "anglers_guardrail.service",
                       "anglers_guardrail.controller", "anglers_guardrail.evidence",
                       "random", "os", "subprocess", "socket", "time")
-PURE_MODULES = ["asec/predicates.py", "schemas/decisions.py", "schemas/evidence.py",
-                "schemas/operations.py", "schemas/proposal.py"]
+PURE_MODULES = ["asec/engine.py", "asec/predicates.py", "schemas/decisions.py",
+                "schemas/evidence.py", "schemas/operations.py", "schemas/proposal.py"]
 
 
 def imports(rel: str) -> set[str]:
