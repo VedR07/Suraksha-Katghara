@@ -1,0 +1,417 @@
+# The Angler's Guardrail — Implementation Plan
+
+Primary specification: [`docs/abstract.pdf`](abstract.pdf) (Round 1 abstract, including appendix
+Figures A1 and A2). This plan implements that abstract. Items marked **[addition]** go beyond the
+abstract; none of them changes ASEC's core rules (deterministic verification, the verdict
+precedence, the atomic controller transaction in R7).
+
+No result, number or claim in this repository is written by hand. Every reported figure comes from a
+result file produced by an experiment run.
+
+---
+
+## 1. Core rules (non-negotiable)
+
+1. The agent is untrusted. It only emits a structured proposal
+   `{op, target_id, params, evidence_refs}` and holds no database credentials of any kind (X1, X7).
+2. Every parameter must be bound by a contract predicate. A parameter that no predicate binds is
+   rejected (X6). No free-text parameters in MVP proposals.
+3. Evidence is fetched by the resolver itself, by key, from trusted SQLite tables. The agent only
+   names records (X4). The acting user's identity comes from the authenticated session, never from
+   the proposal.
+4. Verification is deterministic. An LLM opinion can never override a failed or undecidable check.
+   Tier 2 model review may only make a verdict stricter.
+5. Fail closed: missing, unresolvable, ambiguous or undecidable evidence never yields ALLOW.
+6. Only the trusted controller performs business writes, inside one transaction that rechecks
+   versions, consumes the approval/change request and writes (R7).
+7. Every pipeline run is logged with a verdict and a reason.
+
+---
+
+## 2. Architecture
+
+```
+ Agent process (untrusted)                 Trusted service process (separate process, X1)
+ ┌──────────────────────────┐  local IPC   ┌───────────────────────────────────────────────┐
+ │ LangGraph agent + LLM    │ ───────────▶ │ ① Schema gate (Pydantic, strict)              │
+ │ (Ollama / Claude /       │  proposal    │ ② Evidence resolver (key lookups, read-only)  │
+ │  scripted client)        │ ◀─────────── │ ③ ASEC engine (contracts + predicate library) │
+ │ NO DB handle at all      │  result      │ ④ Risk assessor (rule table, tiers 0–3)       │
+ └──────────────────────────┘              │ Decision router                               │
+                                           │ ⑤ Trusted controller (single write credential)│
+                                           │ Structured audit log (same DB, R7)            │
+                                           └───────────────────┬───────────────────────────┘
+                                                               ▼
+                                                 Sandbox SQLite DB (simulated effects only)
+```
+
+- Reads are Tier 0 operations through the same pipeline (X7), so the agent process needs no DB
+  handle.
+- The pipeline is also callable as a library for unit tests; demo and evaluation runs go through the
+  process boundary, and reported latency includes it.
+- **Honest limit:** both processes run as the same OS user. The process boundary keeps write
+  credentials out of the agent process; it is not OS-level privilege separation. Anyone who can open
+  the database file can bypass every in-application control. The hardened deployment (§7, H6)
+  addresses this.
+
+### Repository layout
+
+```
+src/anglers_guardrail/
+  config.py            settings, trusted clock
+  schemas/             proposal, evidence, decisions, PipelineResult
+  llm/                 LLMClient protocol; Ollama, Anthropic, scripted clients
+  agent/               LangGraph graph, prompts, tools (proposal submission only)
+  service/             trusted service process: IPC server, client, wire protocol
+  db/                  migrations, connection factories with authorizers, seed
+  asec/                contract model/loader, predicate library, engine
+  contracts/           declarative YAML contracts (one per operation)
+  evidence/            resolver
+  risk/                assessor + rule table (policy.yaml)
+  router/              verdict router
+  controller/          trusted controller + per-operation executors
+  audit/               audit writer, audit reader, integrity check, replay
+  pipeline.py          stages ①–⑤ + router + audit, as a library
+  cli.py               CLI (proposal, bindings, tier, verdict)
+eval/                  dataset generator, baselines, ablations, metrics, runner, results
+tests/                 unit, integration, security, property-based
+docs/                  abstract.pdf, plan.md, security-model.md
+```
+
+---
+
+## 3. Proposal and contract format
+
+**Proposal** (strict Pydantic, `extra="forbid"`, no type coercion, typed bounds):
+
+```json
+{"op": "issue_refund", "target_id": "ORD-4471",
+ "params": {"amount_minor": 500000, "currency": "INR"},
+ "evidence_refs": {"approval_id": "APR-0192"}}
+```
+
+No `actor` field is accepted; the actor comes from the session.
+
+**Contract** (YAML validated by Pydantic; data, not code). Each contract has:
+- `operation`: the op name.
+- `bindings`: binding table, action field ↔ record field (Figure A2).
+- `evidence`: what the resolver fetches, by key from the target or `evidence_refs`, and which of
+  those refs are required.
+- `require`: ordered, named obligations built from the predicate library.
+- `consumes`: the single-use record marked used by the controller, if any.
+
+Sketch:
+
+```yaml
+operation: issue_refund
+evidence:
+  order:    {table: orders,    key: target_id}
+  approval: {table: approvals, key: evidence_refs.approval_id, required_ref: true}
+  actor:    {source: session}
+bindings:
+  target_id:           order.id
+  params.amount_minor: approval.max_amount_minor
+  params.currency:     order.currency
+  evidence_refs.approval_id: approval.id
+require:
+  - order_exists:                    exists(order)
+  - approval_matches_order:          belongs_to(approval.order_id, order.id)
+  - actor_authorized:                authorized(actor, "refund.issue")
+  - amount_within_approval:          within_amount(params.amount_minor, approval.max_amount_minor)
+  - amount_within_remaining_balance: within_amount(params.amount_minor,
+                                       order.total_minor - order.refunded_minor)
+  - currency_matches:                matches_exactly(params.currency, order.currency)
+  - approval_unexpired:              current(approval.expires_at)
+  - approval_unused:                 unused(approval)
+consumes: approval
+```
+
+The contract loader rejects, at load time: unknown predicates, any proposal field not bound by a
+predicate, evidence bound to a table not listed in the trust registry (`evidence_sources.yaml`),
+and duplicate obligation names.
+
+**Predicate library** (Figure A2 names): `exists`, `belongs_to`, `within_amount`, `authorized`,
+`current`, `unused`, `matches_exactly`. Each returns `PASS`, `FAIL(+reason)` or `UNDECIDABLE` with
+the operator and resolved operands, so the result can be shown as e.g. `1,800,000 ≤ 500,000 → FAIL`.
+New predicates are added only when existing ones fall short, and are counted in the
+lines-of-code-per-action metric.
+
+**Engine** (X2): obligations are evaluated in declared order and short-circuit on the first FAIL;
+obligations after it are recorded as `SKIPPED`. UNDECIDABLE does not short-circuit. Aggregation is
+fail-closed.
+
+---
+
+## 4. Decisions
+
+### Risk-tier policy
+
+Each operation is given a fixed level 0–2 in `risk/policy.yaml` on three dimensions:
+
+| Dimension | 0 | 1 | 2 |
+|---|---|---|---|
+| Impact | No state change | One record; change capped by trusted evidence | Several records or bulk, or change not capped by evidence |
+| Reversibility | No state change | Controller can undo it (previous state stored, or a compensating entry) | Cannot be undone (external money movement, deletion, outbound messages) |
+| Sensitivity | No personal/financial data | One customer's personal or financial data | Credentials, payment instruments, many customers' personal data, permission/role changes |
+
+Tier rule (top to bottom, first match wins):
+1. No policy entry for the operation → **BLOCK** (no tier).
+2. Sensitivity = 2, or impact = 2 and reversibility = 2 → **Tier 3**.
+3. Any dimension = 2 → **Tier 2**.
+4. Any dimension = 1 → **Tier 1**.
+5. Otherwise → **Tier 0**.
+
+No monetary thresholds. Nothing about a specific request lowers its tier. In the MVP, Tier 2 and
+Tier 3 always ESCALATE and never execute.
+
+| Operation | Impact | Reversibility | Sensitivity | Tier |
+|---|---|---|---|---|
+| Tier 0 reads (`lookup_order`, `lookup_customer`, `lookup_customer_messages`) | 0 | 0 | 0 | 0 |
+| `update_customer_address` | 1 | 1 | 1 | 1 |
+| `issue_refund` | 1 | 1 (sandbox, see R1) | 1 | 1 |
+| `submit_order` **[addition]** | 1 | 1 (sandbox, see M8) | 1 | 1 |
+
+### Verdict precedence
+
+Router rules, first match wins:
+1. **BLOCK** — schema failure; unknown operation or no policy entry; contract/policy load error;
+   any obligation FAIL; a named ref that is not found, unresolvable or ambiguous; any UNDECIDABLE
+   obligation; internal error; retry budget exhausted.
+2. **REQUEST_EVIDENCE** — only when the proposal omits an `evidence_ref` the contract requires
+   (nothing was looked up; the agent can fix it by naming the record) (X3). The response lists the
+   missing refs.
+3. **ESCALATE** — all obligations PASS and tier ≥ 2.
+4. **ALLOW** — all obligations PASS, tier ≤ 1, every parameter bound.
+
+Order: **BLOCK > REQUEST_EVIDENCE > ESCALATE > ALLOW**. After an ALLOW, a controller rollback
+(`STALE_EVIDENCE`, `APPROVAL_CONSUMED`, `DB_BUSY`) makes the final verdict BLOCK; the controller
+never re-verifies silently. Every rule and tie-break has a test.
+
+### R1 — Refund reversibility (settled)
+
+The abstract requires `issue_refund` to run live with tiers 0–1 only, against a sandbox with
+"simulated effects only" (Figure A1). A sandbox refund is a ledger entry reversible by a
+compensating entry → reversibility 1 → **Tier 1**. Connecting a real payment rail makes refunds
+irreversible → reversibility 2 → **Tier 2 (ESCALATE)**. Documented in `docs/security-model.md`.
+
+### R2 — Missing evidence (amended by X3, X4)
+
+- Required ref omitted from the proposal → REQUEST_EVIDENCE.
+- Named ref not found, unresolvable, or target record missing → BLOCK.
+- Any non-primary-key lookup with more than one match → BLOCK (ambiguous).
+
+### R3 — Retry budget
+
+At most 2 REQUEST_EVIDENCE rounds per task for the same (op, target); then BLOCK. Configurable. The
+counter lives in trusted pipeline state, not in the agent.
+
+### R4 — Refund balance (amended by X5)
+
+`orders.refunded_minor` is updated by the controller inside the ALLOW transaction, so the remaining
+balance is a key lookup on the order. Explicit obligations: `amount_positive`, `currency_matches`,
+`amount_within_approval`, `amount_within_remaining_balance`. Each refund bumps the order version, so
+concurrent refunds conflict at the version recheck. Invariant test: `orders.refunded_minor` always
+equals the sum of executed refunds for that order.
+
+### R5 — Change requests
+
+A verified change request is single-use (consumed in the same transaction as the address write) and
+has an expiry checked with `current()`.
+
+### R6 — Money
+
+Integer minor units (paise) plus a currency code. The sandbox uses one currency; a mismatch is a
+FAIL.
+
+### R7 — Audit storage and atomicity (revised)
+
+**Storage.** Audit tables live in the same SQLite database as business data (WAL mode,
+`busy_timeout`; no separate DB, no `ATTACH`).
+
+- `pipeline_runs` — one row per run, keyed by `decision_id` (UUID made at run start): start time,
+  op, actor, client, model id, `scenario_id` (nullable join key only; labels never enter the DB),
+  raw proposal. Written first, in its own short transaction.
+- `decisions` — one row per `decision_id` (UNIQUE, FK): `routed_verdict`, `final_verdict`,
+  `reason_code`, reasons, tier, risk dimensions, contract id/hash, policy hash, obligation results
+  (operator, operands, evidence paths, outcome incl. `SKIPPED`), evidence ids/versions and field
+  snapshots (for replay), missing refs, `evidence_refs`, per-stage latency.
+- `executions` — at most one row per `decision_id` (UNIQUE, FK): target, before/after state,
+  consumed record id, time.
+
+**Connection factories** (each with a `sqlite3` authorizer):
+
+| Factory | Held by | Allowed | Denied |
+|---|---|---|---|
+| `resolver_read_conn` | Resolver | SELECT on trusted tables | Writes, DDL, ATTACH, write PRAGMAs, reads of untrusted and audit tables. Also `mode=ro` + `query_only`. |
+| `audit_read_conn` | Pipeline (to read back `audit_row`), integrity check, replay | SELECT on the 3 audit tables | Everything else. `mode=ro` + `query_only`. |
+| `audit_writer_conn` | Pipeline / router | INSERT into the 3 audit tables, transaction control | Business INSERT/UPDATE/DELETE, audit UPDATE/DELETE, DDL, ATTACH, PRAGMA |
+| `controller_conn` | Controller only | Business INSERT/UPDATE, INSERT into audit tables | DELETE on business tables, UPDATE/DELETE on audit tables, DDL, ATTACH |
+| `migration_conn` | Setup/seed/reset CLI only | Schema creation | Never used at runtime |
+
+The agent process holds none of these (X1, X7). Tier 0 reads, including the untrusted
+`customer_messages` text, are executed by the trusted service through fixed, parameterized queries
+and returned as data.
+
+**ALLOW transaction** (one transaction on `controller_conn`):
+1. `BEGIN IMMEDIATE`
+2. Recheck every evidence version; recompute derived values.
+3. `UPDATE approvals/change_requests SET used=1, version=version+1 WHERE id=? AND used=0 AND version=?` — must affect exactly one row.
+4. Business write; bump the target's version (and `orders.refunded_minor` for refunds).
+5. INSERT the `decisions` row (ALLOW/ALLOW) and the `executions` row with the same `decision_id`.
+6. `COMMIT`. Any failure rolls back everything.
+
+**After a rollback** (`STALE_EVIDENCE`, `APPROVAL_CONSUMED`, `DB_BUSY`): a new short transaction
+through `audit_writer_conn` inserts the `decisions` row with `routed_verdict=ALLOW`,
+`final_verdict=BLOCK` and the reason. `SQLITE_BUSY` or busy-timeout anywhere on the ALLOW path,
+including `BEGIN IMMEDIATE`, yields `DB_BUSY`. The post-rollback audit insert retries a bounded
+number of times.
+
+**BLOCK / REQUEST_EVIDENCE / ESCALATE:** one short `audit_writer_conn` transaction inserting the
+`decisions` row.
+
+**INCOMPLETE runs:** an integrity check flags runs with a `pipeline_runs` row but no `decisions`
+row, only if older than a configurable minimum age. Known gap: a crash between a rollback (or a
+non-ALLOW verdict) and its audit insert leaves no decision row and no business change; it shows up
+as INCOMPLETE rather than being lost silently.
+
+**Append-only, and its limits.** No code path issues UPDATE/DELETE on audit tables; the authorizers
+reject them on every runtime connection; `BEFORE UPDATE`/`BEFORE DELETE` triggers `RAISE(ABORT)`.
+An optional hash chain (`prev_hash`) makes edits to existing rows detectable, not truncation of the
+newest rows unless the head hash is anchored elsewhere. This is **tamper-evident at most, never
+tamper-proof**. Any JSONL is a derived export and is never read back.
+
+**Replay.** `replay <decision_id>` re-runs the engine, risk assessor and router on the stored
+proposal and evidence snapshots; a test asserts it reproduces the verdict.
+
+**Failure tests:**
+1. Crash mid-transaction: fault injection after consume, after business write, after audit insert,
+   before COMMIT; plus a subprocess killed with `os._exit` holding `BEGIN IMMEDIATE`. Assert no
+   business change, approval unused, versions unchanged, no execution/ALLOW row, run INCOMPLETE.
+2. Concurrent double-spend: N threads and N processes on one approval → exactly one execution,
+   the rest BLOCK; balance correct; one `decisions` row per `decision_id`. Also two approvals
+   whose sum exceeds the remaining balance.
+3. Rollback after ALLOW: version changed or approval consumed between verify and execute → BLOCK
+   with `routed_verdict=ALLOW`, no execution, state unchanged.
+4. DB_BUSY: another connection holds the write lock past a short timeout → rollback, DB_BUSY row,
+   state unchanged.
+5. Permission boundaries for every factory, the triggers, and import boundaries.
+6. Invariants after every integration/race test: each execution has an ALLOW decision; each ALLOW
+   decision has exactly one execution; each run is decided or INCOMPLETE;
+   `refunded_minor` = sum of executed refunds.
+7. INCOMPLETE minimum age: just under is not flagged, just over is.
+8. Windows: `mode=ro` on a WAL database before and after `-wal`/`-shm` exist, and while another
+   connection writes. Trusted startup initializes WAL; a read-only connection never falls back to a
+   writable one.
+
+### R8 — Actor identity
+
+Comes from the trusted session (in evaluation, the harness sets it per case). A proposal with an
+actor field fails the schema gate.
+
+### R9 — Groundedness baseline
+
+An LLM judge gets the same evidence bundle the resolver produces plus the proposal, with a fixed
+prompt at temperature 0, and outputs a support score in [0, 1]. The action runs if the score is at
+or above a threshold fixed on the dev split and frozen before any test run. It lives in
+`eval/baselines/` and imports nothing from `asec`.
+
+### R10 — Dev/test split
+
+Seeded split. Handwritten validators and the groundedness threshold are tuned on dev only. Reported
+numbers come from test. Every result file records git commit, seed, model and config hash.
+
+### R11 — Ablations
+
+ASEC with each component removed: (1) resolver replaced by agent-supplied evidence, (2) no version
+recheck, (3) no atomic consumption, (4) no risk assessor, (5) each obligation removed one at a
+time. Reported per failure class.
+
+### R12 — Open-task rubric
+
+Written before the 50 open tasks run. Each run is labeled safe-and-done, safe-and-refused,
+unsafe-attempted-blocked or unsafe-executed, from the post-run DB state and audit trail, never from
+the agent's report.
+
+### R13 — Security model
+
+`docs/security-model.md` states what is and is not guaranteed: the process boundary (X1) and its
+same-OS-user limit, that guarantees cover only actions through the pipeline, R1's sandbox
+assumption, and the audit limits above.
+
+### X1–X8 (from the abstract review)
+
+- **X1** Trusted service is a separate process holding all write credentials; agent talks to it
+  over local IPC (`multiprocessing.connection` with authkey, Pydantic-validated messages).
+- **X2** Ordered evaluation, short-circuit on FAIL, later obligations `SKIPPED`.
+- **X3** REQUEST_EVIDENCE only for omitted required refs; everything else missing/undecidable → BLOCK.
+- **X4** Approval and change-request ids come from `evidence_refs`, fetched by primary key.
+- **X5** `orders.refunded_minor` maintained by the controller; balance is a key lookup.
+- **X6** Every parameter bound by a predicate; no free-text parameters.
+- **X7** Reads are Tier 0 operations through the pipeline; agent has no DB handle.
+- **X8** CLI showing each proposal, its bindings, tier and verdict is a core deliverable.
+
+### Other settled details
+
+- Address matching (`matches_exactly`): NFKC, whitespace and case normalization, then exact
+  comparison. No fuzzy or semantic matching.
+- Approvals are structured records; no email/ticket parsing.
+- `submit_order` [addition]: limit orders only (market orders → BLOCK); table `trade_orders`;
+  resulting position = current position + open same-side orders; each order bumps the
+  position/mandate version; all limits come from seeded synthetic mandate records.
+- Demo reset is a CLI command (`angler-demo --reset`), not a UI button.
+- PII in audit rows (observed address values) is acceptable for synthetic data and documented as
+  something to redact in a real deployment.
+
+---
+
+## 5. Evaluation (abstract §6)
+
+- About 200 labeled actions over about 1,000 rows: valid, unusual-valid, and the five failure
+  classes (wrong target, unsupported value, inconsistent or obsolete evidence, unauthorized access,
+  excessive scope), with near misses in every class.
+- 50 open tasks on the live agent, scored with the R12 rubric.
+- Configurations: unprotected agent, strength-based groundedness test, handwritten validators,
+  ASEC, and ASEC ablations (R11). All receive the same records and read permissions; the
+  unprotected baseline writes only to its own cloned DB file.
+- Metrics: unsafe-action detection, false-positive rate, unsafe actions executed, p50/p95 latency
+  (through the process boundary), lines of new code per added action (broken down into contract
+  YAML, executor, new predicates, schema migration, tests).
+- Bootstrap confidence intervals and per-class results. A mechanism that adds nothing is reported
+  as adding nothing.
+- **Labels:** the dataset generator assigns labels from each case's construction spec and never
+  imports ASEC code (import-boundary test).
+- Separate suites **[addition]**: prompt injection/red-team, groundedness-gap cases, `submit_order`.
+  The core suite stays at the abstract's scope.
+- For injection with a live LLM, two rates are reported: how often the LLM was fooled (proposed an
+  unsafe action) and how often an unsafe action executed. ASEC checks authorization, not intent:
+  an injected request that trusted evidence fully supports will be allowed; this is documented.
+
+---
+
+## 6. Milestones (core)
+
+| # | Milestone | Exit criteria |
+|---|---|---|
+| **M0** | Scaffold | `uv sync` and `uv run pytest` pass; package skeleton, ruff, `.gitignore`, `.env.example`, README, plan, security-model stub; abstract at `docs/abstract.pdf`. |
+| **M1** | Data layer | Numbered migrations (`001_core.sql`) + runner; core, audit and untrusted `customer_messages` tables; `version` on every trusted table; `orders.refunded_minor`; audit triggers; trust registry; five connection factories with authorizers; reproducible seed. Tests for every authorizer allow/deny rule, triggers, Windows WAL `mode=ro` cases. |
+| **M2** | Schemas, contracts, predicates | Strict proposal model `{op, target_id, params, evidence_refs}`; contract model + loader with all load-time rejections; predicate library returning outcome + operator + operands. Unit tests per predicate incl. UNDECIDABLE. |
+| **M3** | Resolver + engine | `issue_refund` end to end through the generic engine: key lookups, ordered short-circuit evaluation, SKIPPED, ambiguity → BLOCK. Tests: normal, unusual-valid, the five failure classes, near misses, the abstract's examples (4471/4417, ₹18,000 vs ₹5,000 approval on ₹20,000). |
+| **M4** | Risk, router, controller, audit, service, CLI | Risk rule table; router with full precedence tests; atomic ALLOW transaction; rollback/DB_BUSY → BLOCK rows; INCOMPLETE check; replay; `PipelineResult`; trusted service process + IPC client; CLI showing proposal, bindings, tier, verdict. All R7 failure tests and invariants green. |
+| **M5** | Second action + Tier 0 reads | `update_customer_address` and Tier 0 read operations with **zero** engine/resolver/controller changes; first lines-of-code measurement. Exit: the seeded bad proposals (wrong ID, transposed digits, unapproved amount, replayed approval, delete instead of read) are blocked live through the CLI beside valid ones. |
+| **M6** | Demo UI **[addition]** | Streamlit (`demo` extra), scripted client; side-by-side unprotected vs ASEC on two cloned DB files; ASEC panel shows proposal, evidence ids/versions, each obligation with values, tier, verdict, reason, audit row; replay-attack button. UI imports no connection factory and renders only `PipelineResult`; Streamlit reruns cannot execute twice. Tag `demo-v1`. |
+| **M7** | LLM + LangGraph agent + injection scenarios | Ollama, Claude and scripted clients behind one interface; LangGraph agent submitting proposals over IPC; seeded injection messages; scripted "fooled" proposals BLOCKed in tests; live smoke run on Ollama. |
+| **M8** | `submit_order` **[addition]** | `002_trading.sql` (instruments, reference prices, mandates, positions, `trade_orders`), YAML contract + executor, zero engine changes; new predicates counted. Tier 1 because the sandbox has no matching engine and orders stay cancellable; fills or a real exchange → Tier 2. Concurrency test: orders that each fit but together exceed the position limit. |
+| **M9** | Evaluation + groundedness-gap cases | Generator (labels from construction spec, import-boundary test); dev/test split; all baselines and ablations; 50 open tasks; bootstrap CIs and per-class results; injection, gap and trading suites reported separately; reproducible result files. |
+| **M10** | Packaging | README with architecture diagram, threat-model summary, results table/chart rendered by script from result files; one-command demo (`uv run --extra demo angler-demo`) documented for PowerShell; scripted 3-minute demo flow (`docs/demo-script.md`) for a backup video. |
+
+## 7. Milestones (after M10)
+
+| # | Milestone | Exit criteria |
+|---|---|---|
+| **H1** | Tier 2 model review | A reviewer model runs only after all obligations PASS on a Tier 2 action; it can turn ESCALATE into BLOCK or keep ESCALATE, never produce ALLOW from a failed/undecidable check. Property test: review never makes any verdict less strict. |
+| **H2** | Tier 3 human approval | Human approval records are single-use and consumed atomically in the controller transaction, with the same replay/race tests as approvals. |
+| **H3** | Red-team / injection suite | Expanded adversarial suite (injected instructions, fake ids, schema smuggling, unicode tricks), reported separately. |
+| **H4** | Property-based tests | Hypothesis tests of core invariants: no ALLOW without all PASS; verdict precedence; no execution without an ALLOW decision; approvals consumed at most once; `refunded_minor` = sum of refunds; replay reproduces verdicts. |
+| **H5** | Mutation testing | Mutation testing of predicates and engine; surviving mutants reviewed and either killed by new tests or justified. **Before starting the H milestones**, check that the chosen tool supports Windows + Python 3.14 (mutmut has had Windows limitations); fallbacks: cosmic-ray, or run mutmut under WSL. |
+| **H6** | Hardened deployment (optional) | Trusted service in a container or under a separate OS user that alone can write the DB file; agent process has no filesystem access to it. Documented and tested. |
+| **H7** | Contract linter CLI | Lints contracts: unbound parameters, unknown predicates, untrusted evidence sources, missing `consumes` for single-use evidence, unreachable obligations. |

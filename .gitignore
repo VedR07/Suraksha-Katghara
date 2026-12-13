@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+dist/
+build/
+*.egg-info/
+
+# Tooling caches
+.pytest_cache/
+.ruff_cache/
+.hypothesis/
+.mutmut-cache
+.coverage
+htmlcov/
+
+# Secrets and local config
+.env
+.streamlit/secrets.toml
+
+# SQLite sandbox databases (regenerated from migrations + seed)
+*.db
+*.db-wal
+*.db-shm
+var/
+
+# Evaluation run scratch (published results live in eval/results/)
+eval/runs/
