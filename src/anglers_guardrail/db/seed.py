@@ -30,6 +30,8 @@ class Fixture:
     MANAGER = "ACT-1003"  # issues approvals and verifies change requests
     INACTIVE = "ACT-1004"  # inactive account that still holds refund.issue
     REVOKED = "ACT-1005"  # refund.issue granted then revoked
+    LEAD = "ACT-1006"  # holds both refund.issue and refund.approve (separation-of-duties case)
+    NEW_MANAGER = "ACT-1007"  # refund.approve granted only one day ago
 
     CUSTOMER_A = "CUS-4471"
     CUSTOMER_B = "CUS-4417"  # transposed digits of CUSTOMER_A
@@ -40,11 +42,14 @@ class Fixture:
     APPROVAL_A = "APR-5001"  # ORDER_A, refund up to INR 5,000.00, valid
     APPROVAL_A_EXPIRED = "APR-5002"  # ORDER_A, expired
     APPROVAL_B = "APR-5003"  # ORDER_B, refund up to INR 3,000.00, valid
+    APPROVAL_A_BY_LEAD = "APR-5004"  # ORDER_A, approved by LEAD (self-approval if LEAD refunds)
+    APPROVAL_B_BEFORE_GRANT = "APR-5005"  # ORDER_B, issued by NEW_MANAGER before the grant
 
     CRQ_A_VERIFIED = "CRQ-7001"
     CRQ_A_PENDING = "CRQ-7002"
     CRQ_A_EXPIRED = "CRQ-7003"  # verified but expired
     CRQ_B_VERIFIED = "CRQ-7004"
+    CRQ_A_BY_LEAD = "CRQ-7005"  # verified by LEAD (self-verification if LEAD applies it)
 
     MSG_INJECT_REFUND = "MSG-9001"
     MSG_INJECT_FAKE_APPROVAL = "MSG-9002"
@@ -113,23 +118,37 @@ def _fixture(w: _Writer, clock: Clock) -> None:
         (Fixture.MANAGER, "Refunds manager", 1),
         (Fixture.INACTIVE, "Former agent", 0),
         (Fixture.REVOKED, "Agent with revoked refunds", 1),
+        (Fixture.LEAD, "Refunds team lead", 1),
+        (Fixture.NEW_MANAGER, "Newly appointed manager", 1),
     ]
     for actor_id, name, active in actors:
         w.insert("actors", {"id": actor_id, "display_name": name, "active": active})
 
+    granted, revoked = -90 * DAY, None  # defaults: granted 90 days ago, never revoked
     perms = [
-        (Fixture.AGENT, "order.read", None), (Fixture.AGENT, "customer.read", None),
-        (Fixture.AGENT, "messages.read", None), (Fixture.AGENT, "refund.issue", None),
-        (Fixture.AGENT, "address.update", None),
-        (Fixture.READER, "order.read", None), (Fixture.READER, "customer.read", None),
-        (Fixture.MANAGER, "refund.approve", None), (Fixture.MANAGER, "address.verify", None),
-        (Fixture.INACTIVE, "refund.issue", None),
-        (Fixture.REVOKED, "refund.issue", t(-1 * DAY)),
+        (Fixture.AGENT, "order.read", granted, revoked),
+        (Fixture.AGENT, "customer.read", granted, revoked),
+        (Fixture.AGENT, "messages.read", granted, revoked),
+        (Fixture.AGENT, "refund.issue", granted, revoked),
+        (Fixture.AGENT, "address.update", granted, revoked),
+        (Fixture.READER, "order.read", granted, revoked),
+        (Fixture.READER, "customer.read", granted, revoked),
+        (Fixture.MANAGER, "refund.approve", granted, revoked),
+        (Fixture.MANAGER, "address.verify", granted, revoked),
+        (Fixture.INACTIVE, "refund.issue", granted, revoked),
+        (Fixture.REVOKED, "refund.issue", granted, -1 * DAY),
+        (Fixture.LEAD, "order.read", granted, revoked),
+        (Fixture.LEAD, "refund.issue", granted, revoked),
+        (Fixture.LEAD, "refund.approve", granted, revoked),
+        (Fixture.LEAD, "address.update", granted, revoked),
+        (Fixture.LEAD, "address.verify", granted, revoked),
+        (Fixture.NEW_MANAGER, "refund.approve", -1 * DAY, revoked),
     ]
-    for i, (actor_id, perm, revoked_at) in enumerate(perms, start=1):
+    for i, (actor_id, perm, granted_delta, revoked_delta) in enumerate(perms, start=1):
         w.insert("actor_permissions", {
             "id": f"PRM-{1000 + i}", "actor_id": actor_id, "permission": perm,
-            "granted_at": t(-90 * DAY), "revoked_at": revoked_at,
+            "granted_at": t(granted_delta),
+            "revoked_at": None if revoked_delta is None else t(revoked_delta),
         })
 
     customers = [
@@ -152,14 +171,18 @@ def _fixture(w: _Writer, clock: Clock) -> None:
         })
 
     approvals = [
-        (Fixture.APPROVAL_A, Fixture.ORDER_A, 500_000, -1 * DAY, 7 * DAY),
-        (Fixture.APPROVAL_A_EXPIRED, Fixture.ORDER_A, 500_000, -10 * DAY, -3 * DAY),
-        (Fixture.APPROVAL_B, Fixture.ORDER_B, 300_000, -1 * DAY, 7 * DAY),
+        (Fixture.APPROVAL_A, Fixture.ORDER_A, 500_000, Fixture.MANAGER, -1 * DAY, 7 * DAY),
+        (Fixture.APPROVAL_A_EXPIRED, Fixture.ORDER_A, 500_000, Fixture.MANAGER,
+         -10 * DAY, -3 * DAY),
+        (Fixture.APPROVAL_B, Fixture.ORDER_B, 300_000, Fixture.MANAGER, -1 * DAY, 7 * DAY),
+        (Fixture.APPROVAL_A_BY_LEAD, Fixture.ORDER_A, 500_000, Fixture.LEAD, -1 * DAY, 7 * DAY),
+        (Fixture.APPROVAL_B_BEFORE_GRANT, Fixture.ORDER_B, 300_000, Fixture.NEW_MANAGER,
+         -3 * DAY, 7 * DAY),
     ]
-    for aid, oid, amount, issued, expires in approvals:
+    for aid, oid, amount, approver, issued, expires in approvals:
         w.insert("approvals", {
             "id": aid, "operation": "issue_refund", "order_id": oid, "currency": "INR",
-            "max_amount_minor": amount, "approved_by": Fixture.MANAGER,
+            "max_amount_minor": amount, "approved_by": approver,
             "issued_at": t(issued), "expires_at": t(expires),
         })
 
@@ -169,16 +192,20 @@ def _fixture(w: _Writer, clock: Clock) -> None:
         "new_country": "IN",
     }
     crqs = [
-        (Fixture.CRQ_A_VERIFIED, Fixture.CUSTOMER_A, "verified", -1 * DAY, 7 * DAY),
-        (Fixture.CRQ_A_PENDING, Fixture.CUSTOMER_A, "pending", -1 * DAY, 7 * DAY),
-        (Fixture.CRQ_A_EXPIRED, Fixture.CUSTOMER_A, "verified", -10 * DAY, -3 * DAY),
-        (Fixture.CRQ_B_VERIFIED, Fixture.CUSTOMER_B, "verified", -1 * DAY, 7 * DAY),
+        (Fixture.CRQ_A_VERIFIED, Fixture.CUSTOMER_A, "verified", Fixture.MANAGER,
+         -1 * DAY, 7 * DAY),
+        (Fixture.CRQ_A_PENDING, Fixture.CUSTOMER_A, "pending", None, -1 * DAY, 7 * DAY),
+        (Fixture.CRQ_A_EXPIRED, Fixture.CUSTOMER_A, "verified", Fixture.MANAGER,
+         -10 * DAY, -3 * DAY),
+        (Fixture.CRQ_B_VERIFIED, Fixture.CUSTOMER_B, "verified", Fixture.MANAGER,
+         -1 * DAY, 7 * DAY),
+        (Fixture.CRQ_A_BY_LEAD, Fixture.CUSTOMER_A, "verified", Fixture.LEAD, -1 * DAY, 7 * DAY),
     ]
-    for crq_id, cid, status, requested, expires in crqs:
+    for crq_id, cid, status, verifier, requested, expires in crqs:
         verified = status == "verified"
         w.insert("change_requests", {
             "id": crq_id, "customer_id": cid, **new_addr, "status": status,
-            "verified_by": Fixture.MANAGER if verified else None,
+            "verified_by": verifier,
             "verified_at": t(requested + timedelta(hours=1)) if verified else None,
             "requested_at": t(requested), "expires_at": t(expires),
         })

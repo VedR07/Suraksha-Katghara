@@ -35,3 +35,26 @@ Nothing in this document is a guarantee until the code and tests that back it ex
 - **Audit tables are never evidence.** Address reverts will use the business table
   `customer_address_history`, written in the same transaction as each address change.
 - **No fabricated history.** The seed creates no refunds, used approvals or audit rows.
+
+## Implemented in M2 (proposals, contracts, predicates)
+
+- **Strict proposals.** Raw JSON is limited to 64 KiB and rejected on duplicate keys at any
+  depth, NaN/Infinity or a non-object top level. Every model forbids extra keys (no `actor`)
+  and never coerces a value (`"500"`, `500.0` and `true` are not amounts). Ids are ASCII only.
+- **Contracts are data.** YAML is read with a safe loader that also rejects duplicate keys; no
+  Python tags, no expressions. Contracts are checked against the real schema (built from the
+  migrations in memory) and the trust registry; untrusted and audit tables are rejected.
+- **What the loader guarantees** (tested by one single-change test per rule): every proposal
+  field is bound to trusted evidence and checked by a named obligation; proposal values never
+  fill a trusted argument; nothing reads a record before its existence check; approvals are
+  scoped to the operation and consumed.
+- **Predicates fail closed.** Missing, NULL or mistyped operands, contradictory evidence, a
+  clock without a timezone, unknown predicates, wrong arguments and exceptions all give
+  UNDECIDABLE, never PASS. Predicates are pure (an import-boundary test forbids DB, network,
+  randomness and time imports) and take the time only from the trusted clock.
+- **Limits.** The loader checks structure, not intent: a contract author can still write a
+  contract that checks the wrong thing (for example, the wrong permission name). Contracts are
+  reviewed like code. Text normalization (NFKC, case-fold, whitespace) can make two different
+  strings match. The design is that the controller (M4, not yet built) writes the trusted
+  evidence value, never the proposal's; until M4 this is a plan, not an implemented control.
+
