@@ -1,6 +1,6 @@
 # Security model
 
-Status: stub (M0). Filled in as each milestone lands; see [`plan.md`](plan.md) §4 R13.
+Status: M1 (data layer). Filled in as each milestone lands; see [`plan.md`](plan.md) §4 R13.
 
 Nothing in this document is a guarantee until the code and tests that back it exist.
 
@@ -15,3 +15,23 @@ Nothing in this document is a guarantee until the code and tests that back it ex
   refunds irreversible and move them to Tier 2 (ESCALATE).
 - Audit log: append-only enforced in the application and by triggers; tamper-evident at most
   (with the optional hash chain), never tamper-proof (R7).
+
+## Implemented in M1 (data layer)
+
+- **Per-role connections.** Seven runtime roles, each a default-deny `sqlite3` authorizer built
+  from `db/access_policy.yaml`. Read-only roles are also opened with `mode=ro` and
+  `query_only=ON`, so they cannot write even if their authorizer is removed (tested).
+- **Limits of the authorizer.** It governs SQL only. Code that holds a connection object can call
+  `set_authorizer(None)`, use the backup API, or open the file directly. These are logical
+  controls inside the trusted process, not a hard boundary.
+- **Foreign-key reads.** FK enforcement reads key columns through the authorizer. Writing roles
+  list those id columns explicitly (`fk_read`); the controller can therefore read decision ids
+  (not verdicts) from audit tables. The audit writer has no SELECT.
+- **Triggers** enforce append-only audit and ledger tables, no deletes, version bumps, the
+  single-use lock, the refund-balance equation, and execution-requires-ALLOW. An unrestricted
+  connection (`migration_conn`, setup only) can drop them; a test demonstrates this and that the
+  integrity check still detects the resulting inconsistency. Triggers are a backstop, not a
+  tamper-proof control.
+- **Audit tables are never evidence.** Address reverts will use the business table
+  `customer_address_history`, written in the same transaction as each address change.
+- **No fabricated history.** The seed creates no refunds, used approvals or audit rows.

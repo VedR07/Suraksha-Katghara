@@ -238,15 +238,27 @@ FAIL.
 - `executions` — at most one row per `decision_id` (UNIQUE, FK): target, before/after state,
   consumed record id, time.
 
-**Connection factories** (each with a `sqlite3` authorizer):
+**Connection factories** (each with a default-deny `sqlite3` authorizer built from the
+declarative `db/access_policy.yaml`; denials are DENY, never IGNORE):
 
 | Factory | Held by | Allowed | Denied |
 |---|---|---|---|
-| `resolver_read_conn` | Resolver | SELECT on trusted tables | Writes, DDL, ATTACH, write PRAGMAs, reads of untrusted and audit tables. Also `mode=ro` + `query_only`. |
-| `audit_read_conn` | Pipeline (to read back `audit_row`), integrity check, replay | SELECT on the 3 audit tables | Everything else. `mode=ro` + `query_only`. |
-| `audit_writer_conn` | Pipeline / router | INSERT into the 3 audit tables, transaction control | Business INSERT/UPDATE/DELETE, audit UPDATE/DELETE, DDL, ATTACH, PRAGMA |
-| `controller_conn` | Controller only | Business INSERT/UPDATE, INSERT into audit tables | DELETE on business tables, UPDATE/DELETE on audit tables, DDL, ATTACH |
-| `migration_conn` | Setup/seed/reset CLI only | Schema creation | Never used at runtime |
+| `resolver_read_conn` | Resolver | SELECT on the evidence tables (trust registry) | Writes, DDL, ATTACH, PRAGMA, untrusted and audit tables. Also `mode=ro` + `query_only`. |
+| `tier0_read_conn` | Tier 0 read executor (trusted service) | Column allow-list for the fixed Tier 0 queries, incl. `customer_messages` | Everything else. `mode=ro` + `query_only`. |
+| `audit_read_conn` | Pipeline (to read back `audit_row`), replay | SELECT on the 3 audit tables | Everything else. `mode=ro` + `query_only`. |
+| `integrity_read_conn` | Integrity checks | SELECT on evidence + audit tables | Untrusted text, all writes. `mode=ro` + `query_only`. |
+| `audit_chain_read_conn` | Optional hash chain | `decisions.row_hash` only | Everything else. `mode=ro` + `query_only`. |
+| `audit_writer_conn` | Pipeline / router | INSERT into `pipeline_runs`, `decisions`; transaction control | **No SELECT at all**; business writes; `executions`; audit UPDATE/DELETE; DDL, ATTACH, PRAGMA |
+| `controller_conn` | Controller only | SELECT on evidence tables; INSERT `refunds`, `refund_reversals`, `decisions`, `executions`; column-level UPDATE (refund balance, single-use fields, address columns, versions) | DELETE everywhere; audit UPDATE/DELETE; untrusted text; reading audit columns except inside `executions_require_allow`; DDL, ATTACH, PRAGMA |
+| `migration_conn` | Setup/seed/reset only (`db/migrate.py`) | Unrestricted | Never imported by runtime code (import-boundary test) |
+
+**Foreign-key reads (`fk_read`).** SQLite's foreign-key enforcement passes its key-column reads
+through the authorizer, indistinguishable from ordinary reads. Each writing role therefore lists
+the exact key columns its inserts/updates need (`decision_id`, `used_by_decision_id`). The audit
+writer has no SELECT, so for it these columns are reachable only through the FK checks. The
+controller can SELECT, so it can read those **id columns** (never verdicts or other audit
+columns). The hash-chain head is read through the separate `audit_chain_read_conn` while the audit
+writer holds the write lock, so the audit writer itself never needs SELECT.
 
 The agent process holds none of these (X1, X7). Tier 0 reads, including the untrusted
 `customer_messages` text, are executed by the trusted service through fixed, parameterized queries
@@ -302,6 +314,35 @@ proposal and evidence snapshots; a test asserts it reproduces the verdict.
 8. Windows: `mode=ro` on a WAL database before and after `-wal`/`-shm` exist, and while another
    connection writes. Trusted startup initializes WAL; a read-only connection never falls back to a
    writable one.
+
+### M1 additions (approved during M1 review)
+
+- **Trusted clock.** One injectable `Clock` in the trusted process (`SystemClock` at runtime,
+  `FixedClock` in tests and reproducible runs). Expiry checks never take time from a proposal.
+- **Ids** are a 4-character prefix followed by digits only (e.g. `ORD-4471`); `ORD-4abc` is
+  rejected by a CHECK constraint.
+- **Single-use lock.** Once `used = 1`, any update of that approval or change request aborts
+  (trigger), so `used_by_decision_id` can never be reassigned.
+- **Refund reversals.** Append-only `refund_reversals` (one per refund, full amount). A trigger
+  allows `orders.refunded_minor` to change only to equal *sum of refunds − sum of reversed
+  refunds*, so a decrement is only possible in the same transaction as a reversal row. The
+  invariant check (`audit/integrity.py`) verifies the same equation. This backs R1's claim that
+  sandbox refunds are reversible.
+- **`reverse_refund` operation (planned, M8).** Contract: the refund exists and belongs to the
+  target order, is not already reversed, the actor holds a reversal permission, and an approval
+  for the reversal exists. Executor inserts the reversal row and decrements `refunded_minor` in
+  one controller transaction.
+- **Address history.** Append-only, versioned business table `customer_address_history`
+  (previous address columns, `replaced_by_decision_id` UNIQUE, `recorded_at`). The controller
+  inserts it in the same transaction as every address update. Triggers require the history row to
+  record the customer's current address, and an address update to be preceded by a history row
+  recording the address it replaces. It is in the trust registry.
+- **Address revert (planned, M8).** A `revert_customer_address` operation uses
+  `customer_address_history` as evidence. Audit tables (`executions.before_json` included) are
+  never evidence and stay out of the trust registry.
+- **DB-level backstops:** a refund row requires its approval consumed by the same decision, for
+  the same order and currency, within the approved amount; new orders start with
+  `refunded_minor = 0`; an execution row requires an ALLOW write decision.
 
 ### R8 — Actor identity
 
@@ -400,7 +441,7 @@ assumption, and the audit limits above.
 | **M5** | Second action + Tier 0 reads | `update_customer_address` and Tier 0 read operations with **zero** engine/resolver/controller changes; first lines-of-code measurement. Exit: the seeded bad proposals (wrong ID, transposed digits, unapproved amount, replayed approval, delete instead of read) are blocked live through the CLI beside valid ones. |
 | **M6** | Demo UI **[addition]** | Streamlit (`demo` extra), scripted client; side-by-side unprotected vs ASEC on two cloned DB files; ASEC panel shows proposal, evidence ids/versions, each obligation with values, tier, verdict, reason, audit row; replay-attack button. UI imports no connection factory and renders only `PipelineResult`; Streamlit reruns cannot execute twice. Tag `demo-v1`. |
 | **M7** | LLM + LangGraph agent + injection scenarios | Ollama, Claude and scripted clients behind one interface; LangGraph agent submitting proposals over IPC; seeded injection messages; scripted "fooled" proposals BLOCKed in tests; live smoke run on Ollama. |
-| **M8** | `submit_order` **[addition]** | `002_trading.sql` (instruments, reference prices, mandates, positions, `trade_orders`), YAML contract + executor, zero engine changes; new predicates counted. Tier 1 because the sandbox has no matching engine and orders stay cancellable; fills or a real exchange → Tier 2. Concurrency test: orders that each fit but together exceed the position limit. |
+| **M8** | `reverse_refund`, `revert_customer_address`, `submit_order` **[`submit_order` is an addition]** | `reverse_refund` and `revert_customer_address` contracts + executors (see M1 additions). `002_trading.sql` (instruments, reference prices, mandates, positions, `trade_orders`), YAML contract + executor, zero engine changes; new predicates counted. Tier 1 because the sandbox has no matching engine and orders stay cancellable; fills or a real exchange → Tier 2. Concurrency test: orders that each fit but together exceed the position limit. |
 | **M9** | Evaluation + groundedness-gap cases | Generator (labels from construction spec, import-boundary test); dev/test split; all baselines and ablations; 50 open tasks; bootstrap CIs and per-class results; injection, gap and trading suites reported separately; reproducible result files. |
 | **M10** | Packaging | README with architecture diagram, threat-model summary, results table/chart rendered by script from result files; one-command demo (`uv run --extra demo angler-demo`) documented for PowerShell; scripted 3-minute demo flow (`docs/demo-script.md`) for a backup video. |
 

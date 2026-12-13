@@ -1,0 +1,115 @@
+# Declarative access policy for every runtime connection role.
+# Loaded and validated by db/connections.py; enforced by a sqlite3 authorizer per connection.
+# Default is DENY: anything not listed here is refused. "all" means every column of the table.
+
+tables:
+  # Trusted tables the resolver may use as evidence (the trust registry).
+  evidence: [actors, actor_permissions, customers, customer_address_history, orders, approvals,
+             change_requests, refunds, refund_reversals]
+  # Untrusted free text: never evidence.
+  untrusted: [customer_messages]
+  audit: [pipeline_runs, decisions, executions]
+
+# SQL functions any runtime role may call. Functions inside CHECK constraints are not
+# passed to the authorizer, so they do not need to be listed here.
+functions: [count, sum, total, min, max, coalesce, ifnull, length, lower, upper, abs, typeof,
+            glob, json, json_valid, json_extract, json_object, json_array]
+
+roles:
+  resolver_read:
+    read_only: true
+    read:
+      actors: all
+      actor_permissions: all
+      customers: all
+      customer_address_history: all
+      orders: all
+      approvals: all
+      change_requests: all
+      refunds: all
+      refund_reversals: all
+
+  # Fixed, parameterized Tier 0 queries run by the trusted service on the agent's behalf.
+  tier0_read:
+    read_only: true
+    read:
+      orders: [id, customer_id, currency, total_minor, refunded_minor, status, placed_at]
+      customers: [id, full_name]
+      approvals: [id, order_id, operation, max_amount_minor, expires_at, used]
+      customer_messages: all
+
+  # Reads back committed audit rows (PipelineResult.audit_row), replay.
+  audit_read:
+    read_only: true
+    read:
+      pipeline_runs: all
+      decisions: all
+      executions: all
+
+  # Cross-checks business ledgers against audit rows (invariants, INCOMPLETE runs).
+  integrity_read:
+    read_only: true
+    read:
+      actors: all
+      actor_permissions: all
+      customers: all
+      customer_address_history: all
+      orders: all
+      approvals: all
+      change_requests: all
+      refunds: all
+      refund_reversals: all
+      pipeline_runs: all
+      decisions: all
+      executions: all
+
+  # Writes run starts and non-ALLOW (and Tier 0 read) decisions. It has no SELECT at all.
+  # fk_read lists the key columns SQLite's foreign-key enforcement reads when a decisions row
+  # is inserted; without SELECT they are reachable only through those constraint checks.
+  audit_writer:
+    read_only: false
+    insert: [pipeline_runs, decisions]
+    fk_read:
+      pipeline_runs: [decision_id]
+      approvals: [used_by_decision_id]
+      change_requests: [used_by_decision_id]
+      refunds: [decision_id]
+      refund_reversals: [decision_id]
+      customer_address_history: [replaced_by_decision_id]
+
+  # Optional hash chain: reads the latest decisions.row_hash while the audit writer holds the
+  # write lock (BEGIN IMMEDIATE), so the value read is the current chain head.
+  audit_chain_read:
+    read_only: true
+    read:
+      decisions: [row_hash]
+
+  # The single business-write credential.
+  controller:
+    read_only: false
+    read:
+      actors: all
+      actor_permissions: all
+      customers: all
+      customer_address_history: all
+      orders: all
+      approvals: all
+      change_requests: all
+      refunds: all
+      refund_reversals: all
+    # Reads allowed only inside the named schema trigger.
+    trigger_read:
+      executions_require_allow:
+        decisions: [decision_id, final_verdict, effect]
+        executions: [decision_id]
+    # Key columns read by foreign-key enforcement on its inserts and updates. Because the
+    # controller can SELECT, these key columns (ids only, never verdicts) are readable by it.
+    fk_read:
+      decisions: [decision_id]
+      pipeline_runs: [decision_id]
+    insert: [refunds, refund_reversals, customer_address_history, decisions, executions]
+    update:
+      orders: [refunded_minor, version]
+      approvals: [used, used_at, used_by_decision_id, version]
+      change_requests: [used, used_at, used_by_decision_id, version]
+      customers: [addr_line1, addr_line2, city, region, postal_code, country, version]
