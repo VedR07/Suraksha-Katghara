@@ -127,7 +127,8 @@ consumes: approval
 ```
 
 The contract loader rejects, at load time: unknown predicates, any proposal field not bound by a
-predicate, evidence bound to a table not listed in the trust registry (`evidence_sources.yaml`),
+predicate, evidence bound to a table not listed in the trust registry (`tables.evidence` in
+`db/access_policy.yaml`, the single list of trusted tables),
 and duplicate obligation names.
 
 **Predicate library** (Figure A2 names): `exists`, `belongs_to`, `within_amount`, `authorized`,
@@ -343,6 +344,48 @@ proposal and evidence snapshots; a test asserts it reproduces the verdict.
 - **DB-level backstops:** a refund row requires its approval consumed by the same decision, for
   the same order and currency, within the approved amount; new orders start with
   `refunded_minor = 0`; an execution row requires an ALLOW write decision.
+
+### M2 additions (approved during M2 design review)
+
+The implemented contract format is the structured form, not the sketch above: each obligation is
+`{name, predicate, args}` where an argument is a path string or `{const: ...}` (no expression
+language). The loader's full rule list (L1–L11) is in `asec/contracts.py`.
+
+- **Argument provenance.** Each predicate argument is *claim* (may come from the proposal),
+  *trusted* (evidence, constant or session only) or *const* (contract constant only). The
+  loader rejects a proposal path in a trusted argument, so the agent can never supply both sides
+  of a comparison, its own limit, a timestamp or a permission name.
+- **Bindings are checked.** Every proposal field must be bound, and every binding must be
+  witnessed by an obligation that uses both sides (key bindings by `exists`).
+- **Ordering.** Every evidence entry has an `exists` obligation, and nothing uses a record (or a
+  record it is keyed from) before that `exists`. Actor checks come first, so an unauthorized
+  caller learns nothing about which records exist.
+- **Approval scope.** Evidence from a table with an `operation` column must be checked with
+  `matches_exactly(<record>.operation, {const: <this operation>})` (`approval_for_operation`).
+- **Single-use evidence.** In a write contract, approvals and change requests must be named in
+  `consumes`, which needs `unused` and `current` obligations on that record.
+- **Chained evidence.** An evidence key may be a column of another evidence record
+  (`approval.approved_by`), fetched by primary key in dependency order.
+- **Separation of duties.** New predicate `distinct_from(a, b)` (both trusted; FAIL
+  `SAME_PRINCIPAL`). Obligations `approver_not_actor` (issue_refund) and `verifier_not_actor`
+  (update_customer_address).
+- **Authority at issuance.** `authorized` takes an optional trusted `at`: the permission must
+  also have been granted at or before `at` and not revoked at or before it. Used with
+  `at: approval.issued_at` and `at: change_request.verified_at`. `actors.active` has no history,
+  so it is checked at the current time only.
+- **Positivity** of amounts is a schema rule (`1 ≤ amount_minor ≤ 10¹²`); `within_amount` also
+  fails on `amount ≤ 0` as a second guard.
+- **Null refs.** An omitted or `null` evidence ref is reported as missing (REQUEST_EVIDENCE);
+  obligations that depend on it are known at load time and are skipped, not undecidable.
+- **Text fields** reject control, format (zero-width, bidi), surrogate, private-use and
+  unassigned characters. Known limit: some Indic spellings use ZWJ/ZWNJ (format characters), so
+  such an address must be entered without them.
+- **Staging.** M2 ships the `issue_refund` contract only. `update_customer_address` and the
+  Tier 0 read contracts (designed in M2, kept as a test fixture) ship in M5, where their
+  lines-of-code cost is measured.
+- **Seed.** `ACT-1006` holds both `refund.issue` and `refund.approve` (with approval `APR-5004`
+  and change request `CRQ-7005` it approved/verified itself); `ACT-1007` was granted
+  `refund.approve` one day ago but issued `APR-5005` three days ago.
 
 ### R8 — Actor identity
 

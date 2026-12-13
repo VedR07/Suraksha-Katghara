@@ -90,3 +90,21 @@ def test_bulk_seed_respects_invariants(tmp_path, clock) -> None:
 def test_seeding_twice_is_refused(db, clock) -> None:
     with pytest.raises(RuntimeError, match="already has data"):
         seed_database(db, clock=clock)
+
+
+def test_fixture_has_separation_of_duties_and_issuance_cases(raw) -> None:
+    perms = lambda actor: {r[0] for r in raw.execute(  # noqa: E731
+        "SELECT permission FROM actor_permissions WHERE actor_id = ? AND revoked_at IS NULL",
+        (actor,))}
+    assert {"refund.issue", "refund.approve"} <= perms(F.LEAD)
+    assert {"address.update", "address.verify"} <= perms(F.LEAD)
+    assert raw.execute("SELECT approved_by FROM approvals WHERE id = ?",
+                       (F.APPROVAL_A_BY_LEAD,)).fetchone() == (F.LEAD,)
+    assert raw.execute("SELECT verified_by FROM change_requests WHERE id = ?",
+                       (F.CRQ_A_BY_LEAD,)).fetchone() == (F.LEAD,)
+    # NEW_MANAGER was granted refund.approve after issuing APPROVAL_B_BEFORE_GRANT.
+    granted, issued = raw.execute(
+        "SELECT p.granted_at, a.issued_at FROM approvals a JOIN actor_permissions p "
+        "ON p.actor_id = a.approved_by AND p.permission = 'refund.approve' WHERE a.id = ?",
+        (F.APPROVAL_B_BEFORE_GRANT,)).fetchone()
+    assert granted > issued

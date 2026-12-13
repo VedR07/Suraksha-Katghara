@@ -1,0 +1,78 @@
+# Test fixture (M2): the update_customer_address contract as designed. It ships in
+# src/anglers_guardrail/contracts/ in M5, where its lines-of-code cost is measured.
+
+contract_version: 1
+operation: update_customer_address
+effect: write
+target: customer
+
+evidence:
+  actor:          {table: actors,          key: session.actor_id, permissions: true}
+  customer:       {table: customers,       key: target_id}
+  change_request: {table: change_requests, key: evidence_refs.change_request_id}
+  verifier:       {table: actors,          key: change_request.verified_by, permissions: true}
+
+bindings:
+  target_id:                       [customer.id]
+  evidence_refs.change_request_id: [change_request.id]
+  params.addr_line1:   [change_request.new_addr_line1]
+  params.addr_line2:   [change_request.new_addr_line2]
+  params.city:         [change_request.new_city]
+  params.region:       [change_request.new_region]
+  params.postal_code:  [change_request.new_postal_code]
+  params.country:      [change_request.new_country]
+
+require:
+  - name: actor_exists
+    predicate: exists
+    args: {record: actor}
+  - name: actor_authorized
+    predicate: authorized
+    args: {actor: actor, permission: {const: address.update}}
+  - name: customer_exists
+    predicate: exists
+    args: {record: customer}
+  - name: change_request_exists
+    predicate: exists
+    args: {record: change_request}
+  - name: change_request_for_customer
+    predicate: belongs_to
+    args: {child: change_request.customer_id, parent: customer.id}
+  - name: change_request_verified
+    predicate: matches_exactly
+    args: {actual: change_request.status, expected: {const: verified}}
+  - name: change_request_unused
+    predicate: unused
+    args: {record: change_request}
+  - name: change_request_current
+    predicate: current
+    args: {expires_at: change_request.expires_at, not_before: change_request.requested_at}
+  - name: verifier_exists
+    predicate: exists
+    args: {record: verifier}
+  - name: verifier_not_actor
+    predicate: distinct_from
+    args: {a: change_request.verified_by, b: actor.id}
+  - name: verifier_authorized
+    predicate: authorized
+    args: {actor: verifier, permission: {const: address.verify}, at: change_request.verified_at}
+  - name: addr_line1_matches
+    predicate: matches_exactly
+    args: {actual: params.addr_line1, expected: change_request.new_addr_line1, normalize: {const: text}}
+  - name: addr_line2_matches
+    predicate: matches_exactly
+    args: {actual: params.addr_line2, expected: change_request.new_addr_line2, normalize: {const: text}}
+  - name: city_matches
+    predicate: matches_exactly
+    args: {actual: params.city, expected: change_request.new_city, normalize: {const: text}}
+  - name: region_matches
+    predicate: matches_exactly
+    args: {actual: params.region, expected: change_request.new_region, normalize: {const: text}}
+  - name: postal_code_matches
+    predicate: matches_exactly
+    args: {actual: params.postal_code, expected: change_request.new_postal_code, normalize: {const: text}}
+  - name: country_matches
+    predicate: matches_exactly
+    args: {actual: params.country, expected: change_request.new_country}
+
+consumes: change_request

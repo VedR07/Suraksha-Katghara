@@ -12,6 +12,7 @@ process these are logical controls, not a hard security boundary.
 from __future__ import annotations
 
 import sqlite3
+from dataclasses import dataclass
 from enum import StrEnum
 from functools import cache
 from importlib.resources import files
@@ -20,6 +21,8 @@ from typing import Literal
 
 import yaml
 from pydantic import BaseModel, ConfigDict, model_validator
+
+from anglers_guardrail.db.migration_files import load_migrations, split_statements
 
 ALL: Literal["all"] = "all"
 ColumnSpec = Literal["all"] | list[str]
@@ -211,3 +214,48 @@ def audit_chain_read_conn(db_path: str | Path, **kw) -> sqlite3.Connection:
 
 def controller_conn(db_path: str | Path, **kw) -> sqlite3.Connection:
     return open_connection(Role.CONTROLLER, db_path, **kw)
+
+
+# ─────────────────────────────── Schema catalog ────────────────────────────────────────────
+
+
+@dataclass(frozen=True)
+class ColumnInfo:
+    name: str
+    type: str  # declared type of a STRICT column: INTEGER, TEXT, ...
+    not_null: bool
+    primary_key: bool
+
+
+@dataclass(frozen=True)
+class SchemaCatalog:
+    """Tables and columns of the packaged schema. Data only; holds no connection."""
+
+    tables: dict[str, dict[str, ColumnInfo]]
+
+    def column(self, table: str, column: str) -> ColumnInfo | None:
+        return self.tables.get(table, {}).get(column)
+
+
+@cache
+def schema_catalog() -> SchemaCatalog:
+    """Build the schema from the packaged migrations in a private in-memory database and read
+    its tables and columns. Lets the contract loader check every column it names against the
+    real schema, so contracts cannot drift from the migrations."""
+    conn = sqlite3.connect(":memory:", isolation_level=None)
+    try:
+        for migration in load_migrations():
+            for statement in split_statements(migration.sql):
+                conn.execute(statement)
+        names = [r[0] for r in conn.execute(
+            "SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"
+        )]
+        tables: dict[str, dict[str, ColumnInfo]] = {}
+        for name in names:
+            cols = conn.execute("SELECT name, type, \"notnull\", pk FROM pragma_table_info(?)",
+                                (name,)).fetchall()
+            tables[name] = {c[0]: ColumnInfo(c[0], c[1].upper(), bool(c[2]), bool(c[3]))
+                            for c in cols}
+        return SchemaCatalog(tables)
+    finally:
+        conn.close()
