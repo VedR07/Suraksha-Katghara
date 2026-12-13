@@ -1,0 +1,14 @@
+# Risk-tier policy (docs/plan.md, "Risk-tier policy"). One entry per operation; each dimension
+# is a fixed level 0-2. The tier is computed from these levels only: nothing about a specific
+# request (amount, target, actor) can change it. An operation with no entry is blocked.
+policy_version: 1
+operations:
+  issue_refund:
+    effect: write
+    impact: 1         # one record; the change is capped by trusted evidence (approval, balance)
+    reversibility: 1  # sandbox ledger entry, undone by a compensating reversal (R1)
+    sensitivity: 1    # one customer's financial data
+    rationale: >-
+      Sandbox refund: a ledger entry capped by an approval and the order balance, reversible by
+      refund_reversals. Connecting a real payment rail makes it irreversible (reversibility 2,
+      Tier 2, ESCALATE).

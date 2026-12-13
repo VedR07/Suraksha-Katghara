@@ -1,1 +1,126 @@
-"""Replay a logged decision from its stored evidence snapshots."""
+"""replay <decision_id>: re-derive a stored decision from the audit row alone.
+
+Reads the run and decision on `audit_read_conn` (never the business tables, never the clock),
+then re-runs parsing, the risk assessor, the engine on the stored verify-time evidence at its
+stored evaluation time, and the router. For a routed ALLOW with commit-time evidence it also
+re-runs the commit-time engine and the commit decision (controller/recheck.py). Outcomes that
+depend on the environment rather than the data (DB_BUSY, COMMIT_FAILED, crashes...) are
+reported as environmental.
+
+Status: REPRODUCED (exit 0), MISMATCH (exit 1), NOT_REPLAYABLE (exit 2: no such decision, lossy
+raw proposal, or the contract or policy changed since the decision).
+"""
+
+from __future__ import annotations
+
+from collections.abc import Mapping
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from anglers_guardrail.asec.contracts import ContractSet, load_contracts
+from anglers_guardrail.asec.engine import AsecOutcome, evaluate
+from anglers_guardrail.asec.predicates import EvalContext
+from anglers_guardrail.asec.verify import REASONS, AsecResult
+from anglers_guardrail.audit.reader import read_audit_row
+from anglers_guardrail.clock import from_ts
+from anglers_guardrail.controller.recheck import recheck
+from anglers_guardrail.risk.assessor import RiskPolicy, assess, load_policy
+from anglers_guardrail.router.router import route
+from anglers_guardrail.schemas.evidence import EvidenceBundle
+from anglers_guardrail.schemas.operations import OPERATIONS, OpSpec
+from anglers_guardrail.schemas.proposal import ProposalRejected, parse_proposal
+
+REPRODUCED, MISMATCH, NOT_REPLAYABLE = "REPRODUCED", "MISMATCH", "NOT_REPLAYABLE"
+DATA_DERIVED_FINALS = {"ALL_OBLIGATIONS_PASSED", "STALE_EVIDENCE", "APPROVAL_CONSUMED",
+                       "EXPIRED_AT_COMMIT"}
+
+
+@dataclass
+class ReplayReport:
+    decision_id: str
+    status: str = REPRODUCED
+    checks: list[tuple[str, object, object, bool]] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)
+
+    def check(self, name: str, stored: object, replayed: object) -> None:
+        ok = stored == replayed
+        self.checks.append((name, stored, replayed, ok))
+        if not ok and self.status == REPRODUCED:
+            self.status = MISMATCH
+
+    def stop(self, note: str) -> ReplayReport:
+        self.status = NOT_REPLAYABLE
+        self.notes.append(note)
+        return self
+
+    @property
+    def exit_code(self) -> int:
+        return {REPRODUCED: 0, MISMATCH: 1, NOT_REPLAYABLE: 2}[self.status]
+
+
+def replay(db_path: str | Path, decision_id: str, *, contracts: ContractSet | None = None,
+           policy: RiskPolicy | None = None,
+           registry: Mapping[str, OpSpec] | None = None) -> ReplayReport:
+    report = ReplayReport(decision_id)
+    registry = OPERATIONS if registry is None else registry
+    contracts = load_contracts(registry=registry) if contracts is None else contracts
+    policy = load_policy() if policy is None else policy
+    row = read_audit_row(db_path, decision_id)
+    if row is None or row["decision"] is None:
+        return report.stop("no decision with this id")
+    run, dec = row["run"], row["decision"]
+    reasons = dec["reasons_json"]
+    if reasons.get("raw_lossy"):
+        return report.stop("the stored proposal is not the exact input (lossy)")
+
+    try:
+        proposal = parse_proposal(run["proposal_raw"], registry=registry)
+        rejected = None
+    except ProposalRejected as exc:
+        proposal, rejected = None, exc
+    contract = None if proposal is None else contracts.get(proposal.op)
+    risk = None if proposal is None else assess(policy, proposal.op)
+    if dec["contract_hash"] != (None if contract is None else contract.contract_hash):
+        return report.stop("CONTRACT_CHANGED: the contract differs from the one that decided")
+    if dec["policy_hash"] != (None if risk is None else risk.policy_hash):
+        return report.stop("POLICY_CHANGED: the risk policy differs from the one that decided")
+    report.check("risk", dec["risk_json"], None if risk is None else risk.to_json())
+
+    stored_ob, stored_ev = dec["obligations_json"], dec["evidence_json"]
+    asec = None
+    if stored_ob["verify"] is not None:
+        bundle = EvidenceBundle.from_json(stored_ev["verify"])
+        at = from_ts(stored_ob["verify"]["evaluated_at"])
+        engine = evaluate(contract, proposal, bundle, EvalContext(at))
+        report.check("obligations.verify", stored_ob["verify"], engine.to_json())
+        asec = AsecResult(engine.outcome, REASONS[engine.outcome], engine, bundle)
+    elif contract is not None and risk is not None:
+        report.notes.append("verification ended in an error; its outcome is environmental")
+        asec = AsecResult(AsecOutcome.ERROR, reasons["routed_reason_code"], None, None)
+
+    routed = route(rejected=rejected, contract=contract, risk=risk, asec=asec,
+                   prior_evidence_requests=reasons.get("prior_rounds", 0))
+    report.check("routed_verdict", dec["routed_verdict"], str(routed.verdict))
+    report.check("routed_reason_code", reasons["routed_reason_code"], routed.reason_code)
+    report.check("tier", dec["tier"], routed.tier)
+
+    if dec["routed_verdict"] == "ALLOW":
+        final_reason = dec["reason_code"]
+        if stored_ob["commit"] is not None and stored_ev["commit"] is not None and asec:
+            current = EvidenceBundle.from_json(stored_ev["commit"])
+            at = from_ts(stored_ob["commit"]["evaluated_at"])
+            rerun = evaluate(contract, proposal, current, EvalContext(at))
+            report.check("obligations.commit", stored_ob["commit"], rerun.to_json())
+            reason, _ = recheck(contract, asec.evidence, current, rerun)
+            derived = reason or "ALL_OBLIGATIONS_PASSED"
+            if final_reason in DATA_DERIVED_FINALS or derived != "ALL_OBLIGATIONS_PASSED":
+                report.check("final_reason_code", final_reason, derived)
+            else:
+                report.notes.append(f"final verdict BLOCK/{final_reason} is environmental; "
+                                    "the commit-time data would have allowed it")
+        else:
+            report.notes.append(f"final verdict {dec['final_verdict']}/{final_reason} is "
+                                "environmental (no commit-time evidence was read)")
+    else:
+        report.check("final_verdict", dec["final_verdict"], str(routed.verdict))
+    return report

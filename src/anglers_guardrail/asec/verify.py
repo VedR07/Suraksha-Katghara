@@ -2,6 +2,7 @@
 
 Error handling (every path ends in a result, never an exception):
   - resolver error (DB error, missing DB, untrusted table) -> ERROR / RESOLVER_ERROR
+    (DB_BUSY if the database was locked)
   - any other exception while resolving or evaluating       -> ERROR / RESOLVER_ERROR or
                                                                ENGINE_ERROR
 Predicate exceptions never reach here: call_predicate turns them into UNDECIDABLE.
@@ -48,7 +49,8 @@ def verify(contract: Contract, proposal: Proposal, *, actor_id: str, db_path: st
     try:
         bundle = resolve(contract, proposal, actor_id=actor_id, db_path=db_path)
     except ResolverError as exc:
-        return AsecResult(AsecOutcome.ERROR, "RESOLVER_ERROR", None, None, str(exc))
+        return AsecResult(AsecOutcome.ERROR, "DB_BUSY" if exc.busy else "RESOLVER_ERROR", None,
+                          None, str(exc))
     except Exception as exc:  # a resolver bug must fail closed
         return AsecResult(AsecOutcome.ERROR, "RESOLVER_ERROR", None, None, type(exc).__name__)
     try:

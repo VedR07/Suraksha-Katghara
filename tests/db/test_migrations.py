@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import sqlite3
+
 import pytest
 
 from anglers_guardrail.db import migrate as migrate_mod
@@ -22,14 +24,26 @@ EXPECTED_TABLES = {
 }
 
 
-def test_fresh_migrate_applies_001_in_wal_mode(tmp_path, clock) -> None:
+def test_fresh_migrate_applies_all_in_wal_mode(tmp_path, clock) -> None:
     path = tmp_path / "x.db"
-    assert migrate(path, clock=clock) == [1]
+    assert migrate(path, clock=clock) == [1, 2]
     conn = migration_conn(path)
     assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
-    (version, sha), = conn.execute("SELECT version, sha256 FROM schema_migrations")
-    assert (version, sha) == (1, load_migrations()[0].sha256)
+    applied = conn.execute("SELECT version, sha256 FROM schema_migrations ORDER BY version")
+    assert applied.fetchall() == [(m.version, m.sha256) for m in load_migrations()]
     conn.close()
+
+
+def test_002_adds_a_checked_task_id(raw) -> None:
+    cols = {r[1] for r in raw.execute("PRAGMA table_info(pipeline_runs)")}
+    assert "task_id" in cols
+    base = ("INSERT INTO pipeline_runs (decision_id, started_at, actor_id, client, proposal_raw,"
+            " task_id) VALUES (?, '2026-06-01T12:00:00Z', 'ACT-1001', 'test', '{}', ?)")
+    raw.execute(base, ("00000000-0000-4000-8000-000000000001", "task-1:a.b_C"))
+    raw.execute(base, ("00000000-0000-4000-8000-000000000002", None))
+    for bad in ("", "a b", "x" * 65, "t;DROP"):
+        with pytest.raises(sqlite3.IntegrityError):
+            raw.execute(base, ("00000000-0000-4000-8000-000000000003", bad))
 
 
 def test_migrate_is_idempotent(db, clock) -> None:
