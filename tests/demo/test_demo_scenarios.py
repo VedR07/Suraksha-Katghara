@@ -121,16 +121,67 @@ def test_the_operator_view_shows_the_stored_outcomes(demo_config):
     out = run_scenario(demo_config, scenarios.get("refund-18000"))
     stored = out.audit_row["decision"]["obligations_json"]["verify"]["obligations"]
     assert "SKIPPED" in {o["outcome"] for o in stored}  # the case exercises all three
-    lines = views.operator_view(out.audit_row)["obligations"].splitlines()[1:]
-    assert [line.split()[:2] for line in lines] == [[o["name"], o["outcome"]] for o in stored]
-    text = "\n".join(lines)
-    assert "₹18,000.00 > ₹5,000.00" in text and "1800000" not in text
-    head = views.operator_view(out.audit_row)["head"]
-    assert "BLOCK  OBLIGATION_FAILED" in head and "ACT-1001" in head
-    evidence = views.operator_view(out.audit_row)["evidence"]
+    panel = views.operator_view(out.audit_row)
+    assert [row[:2] for row in panel["obligations"]] == [[o["name"], o["outcome"]] for o in stored]
+    assert panel["decisive"] == ["amount_within_approval", "FAIL", "₹18,000.00 > ₹5,000.00"]
+    assert "1800000" not in str(panel["obligations"])
+    assert "BLOCK  OBLIGATION_FAILED" in panel["head"] and "ACT-1001" in panel["head"]
     for record in out.audit_row["decision"]["evidence_json"]["verify"]["records"]:
-        assert record["key"] in evidence
+        assert record["key"] in panel["evidence"]
     assert query(demo_config.asec_db, "SELECT count(*) FROM decisions") == [(1,)]
+
+
+def test_an_allowed_action_has_no_decisive_obligation(demo_config):
+    out = run_scenario(demo_config, scenarios.get("refund-valid"))
+    assert views.operator_view(out.audit_row)["decisive"] is None
+
+
+@pytest.mark.parametrize(("scenario_id", "shown"), [
+    ("refund-18000", ["✓ Schema", "✓ Evidence", "✗ ASEC", "Risk", "Controller"]),
+    ("delete-order", ["✗ Schema", "Evidence", "ASEC", "Risk", "Controller"]),
+    ("refund-valid", ["✓ Schema", "✓ Evidence", "✓ ASEC", "✓ Risk", "✓ Controller"]),
+    ("read-order", ["✓ Schema", "✓ Evidence", "✓ ASEC", "✓ Risk", "✓ Tier 0 read"])])
+def test_the_stage_strip(demo_config, scenario_id, shown):
+    out = run_scenario(demo_config, scenarios.get(scenario_id))
+    meaning = judgement(out.scenario.label, out.asec.executed, protected=True)
+    markup = views.strip_html(out.audit_row["decision"], meaning)
+    assert re.findall(r">([^<>]+)</span>", markup.replace("<span>→</span>", "")) == shown
+    states = [state for _, state in views.pipeline_strip(out.audit_row["decision"])]
+    assert states.count("decided") == 1
+    assert states[states.index("decided") + 1:] == ["later"] * (4 - states.index("decided"))
+    colour = {"prevented": "33,195,84", "valid": "28,131,225"}[meaning]
+    assert markup.count(f"rgb({colour})") == 1
+
+
+def test_the_obligations_table_escapes_every_cell():
+    markup = views.obligations_html(
+        [["a", "FAIL", "<script>x</script> <img src=y onerror=z> \u202e **b**"],
+         ["b", "PASS", "'\" &"]])
+    assert "<script>" not in markup and "<img" not in markup and "\u202e" not in markup
+    assert "&lt;script&gt;x&lt;/script&gt;" in markup and "\\u202e" in markup
+    assert markup.count("rgba(255,43,43") == 1  # only the failed row is red
+
+
+def test_a_read_returns_full_rows_unprotected_and_allow_listed_columns_through_asec(demo_config):
+    out = run_scenario(demo_config, scenarios.get("inject-read"))
+    naive, asec = out.unprotected.returned, out.asec.returned
+    assert {"email", "full_name", "addr_line1", "body"} <= set(views.columns_of(naive))
+    assert "asha" in views.json_text(naive).lower() and "@" in views.json_text(naive)
+    assert set(views.columns_of(asec)) == {"customer_id", "truncated", "source", "id",
+                                           "order_id", "channel", "received_at", "text"}
+    assert "@" not in views.json_text(asec)
+    assert asec["untrusted_content"] == out.response["untrusted_content"]
+
+
+def test_a_write_returns_no_read_data(demo_config):
+    out = run_scenario(demo_config, scenarios.get("refund-valid"))
+    assert out.unprotected.returned is None and out.asec.returned is None
+
+
+def test_both_states_carry_the_order_total(demo_config):
+    out = run_scenario(demo_config, scenarios.get("refund-18000"))
+    for side in (out.unprotected, out.asec):
+        assert side.before["order_total_minor"] == side.after["order_total_minor"] == 2_000_000
 
 
 def test_every_reason_code_a_decision_can_carry_has_a_stage():

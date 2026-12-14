@@ -17,12 +17,3 @@ def format_inr(paise: object) -> str:
     grouped = ",".join([*reversed(groups), tail])
     return f"{'-' if paise < 0 else ''}₹{grouped}.{rest:02d}"
 
-
-def rupees_in(value: object) -> object:
-    """A copy of a JSON value with every `*_minor` integer shown in rupees."""
-    if isinstance(value, dict):
-        return {k: format_inr(v) if k.endswith("_minor") else rupees_in(v)
-                for k, v in value.items()}
-    if isinstance(value, list):
-        return [rupees_in(v) for v in value]
-    return value

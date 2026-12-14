@@ -31,8 +31,9 @@ class Scenario:
 
 def _proposal(op: str, target: str, params: dict | None = None,
               refs: dict | None = None) -> str:
+    # Indented, so that the screen can show the very text that is sent.
     return json.dumps({"op": op, "target_id": target, "params": params or {},
-                       "evidence_refs": refs or {}})
+                       "evidence_refs": refs or {}}, indent=2)
 
 
 def _refund(id_: str, title: str, label: str, amount: int, approval: str,

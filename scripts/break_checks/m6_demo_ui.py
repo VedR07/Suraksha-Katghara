@@ -58,6 +58,17 @@ BREAKS = [
           "        groups.append(head[-3:])\n        head = head[:-3]\n", tests=TESTS),
     Break("(13) no entry-point guard: a spawned child starts the app", APP,
           'if __name__ == "__main__":\n    main()\n', "main()\n", tests=TESTS),
+    Break("(14) obligation cells not escaped", VIEWS,
+          "html.escape(printable(c))", "printable(c)", tests=TESTS),
+    Break("(15) rupees substituted into the shown JSON", VIEWS,
+          'else f"{line}  ← {format_inr(int(found[1]))}")',
+          "else line.replace(found[1], format_inr(int(found[1]))))", tests=TESTS),
+    Break("(16) the picker does not follow the guided step", APP,
+          "        state.pick = scenario_id if scenario_id in scenarios.SCENARIOS else None"
+          "  # in step\n", "", tests=TESTS),
+    Break("(17) stages after the deciding one are ticked", VIEWS,
+          '"passed" if i < at and ran[stage] else "later"',
+          '"passed" if ran[stage] else "later"', tests=TESTS),
 ]
 
 if __name__ == "__main__":

@@ -180,7 +180,9 @@ The demo adds no decision logic. The service and every write connection to the A
 in the launcher process. The Streamlit process submits through the M4b boundary with sessions
 bound to `ACT-1001` and `ACT-1006`, and reads the audit row and current records on read-only
 connections. The server listens on 127.0.0.1 only. Proposal, record and customer text is
-rendered as plain text with invisible characters escaped.
+rendered as plain text with invisible characters escaped. The one exception is the obligations
+table, which is HTML with every cell escaped (Streamlit also sanitizes it); its values can hold
+proposal and record text.
 
 ### What the demo does not protect against
 
@@ -193,7 +195,9 @@ rendered as plain text with invisible characters escaped.
 - **Run-once holds per browser tab.** A new tab forgets what ran and can submit again. ASEC still
   refuses a consumed approval or change request.
 - **The unprotected side is a strawman by design**: no verification and no database guard
-  triggers. It shows what a proposal does unchecked, not how other defences behave.
+  triggers. It shows what a proposal does unchecked, not how other defences behave. Its lookups
+  return every column, and its message lookup joins the whole customer row (email and address).
+  That was chosen to show what an allow-list prevents; it is not a measured behaviour.
 - **The scoreboard is not an evaluation.** It counts the scripted cases run in that tab, against
   labels written by hand in `demo/scenarios.py`.
 - The demo database holds three rows the fixture does not: `APR-6001`, `CRQ-8001`, `ORD-1003`.

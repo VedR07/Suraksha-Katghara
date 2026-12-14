@@ -1,7 +1,10 @@
+import json
+import re
+
 import pytest
 
-from demo.money import format_inr, rupees_in
-from demo.views import values_text
+from demo.money import format_inr
+from demo.views import annotated_json, values_text
 
 
 @pytest.mark.parametrize(("paise", "shown"), [
@@ -26,13 +29,14 @@ def test_values_that_are_not_integers_are_shown_as_they_are(value):
     assert format_inr(value) == str(value)
 
 
-def test_every_minor_amount_in_a_json_value_is_formatted():
-    value = {"amount_minor": 1_800_000, "rows": [{"total_minor": 18_000_000, "version": 2}],
-             "currency": "INR"}
-    assert rupees_in(value) == {"amount_minor": "₹18,000.00",
-                                "rows": [{"total_minor": "₹1,80,000.00", "version": 2}],
-                                "currency": "INR"}
-    assert value["amount_minor"] == 1_800_000  # formatting only, the source is untouched
+def test_amounts_are_annotated_and_the_json_is_left_alone():
+    text = json.dumps({"amount_minor": 1_800_000, "rows": [{"total_minor": 18_000_000}],
+                       "note": "amount_minor: 5", "version": 2}, indent=2)
+    shown = annotated_json(text)
+    assert '"amount_minor": 1800000,  ← ₹18,000.00' in shown
+    assert '"total_minor": 18000000  ← ₹1,80,000.00' in shown
+    assert shown.count("←") == 2
+    assert re.sub(r"  ← -?₹[\d,.]+$", "", shown, flags=re.M) == text
 
 
 def test_obligation_amounts_are_formatted_from_the_stored_values():

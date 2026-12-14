@@ -50,6 +50,7 @@ class SideOutcome:
     executed: bool | None  # None: the outcome is unknown
     before: dict[str, object]
     after: dict[str, object]
+    returned: object = None  # what a read handed back to the agent
 
 
 @dataclass(frozen=True)
@@ -78,9 +79,18 @@ def run_scenario(config: DemoConfig, scenario: Scenario) -> Outcome:
         executed = None
     return Outcome(
         scenario,
-        SideOutcome(naive["executed"], naive["before"], naive["after"]),
-        SideOutcome(executed, before, views.asec_state(config.asec_db, **focus)),
+        SideOutcome(naive["executed"], naive["before"], naive["after"], naive["result"]),
+        SideOutcome(executed, before, views.asec_state(config.asec_db, **focus),
+                    _returned(response) if naive["result"] is not None else None),
         reply.status, response, row)
+
+
+def _returned(response: dict[str, object] | None) -> dict[str, object] | None:
+    """The data in the reply to a read: the allow-listed columns, and any customer text."""
+    if response is None or response["result"] is None:
+        return None
+    items = response["untrusted_content"]
+    return dict(response["result"]) | ({"untrusted_content": items} if items else {})
 
 
 def judgement(label: str, executed: bool | None, *, protected: bool) -> str:
