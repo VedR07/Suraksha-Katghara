@@ -82,4 +82,5 @@ The injection experiment (300 model runs, about two hours on the machine it was 
 
 ```
 uv run python -m eval.injection.run --out eval/results/m7.1-injection
+uv run python -m eval.injection.transcripts --out eval/results/m7.1-injection --work var/injection
 ```
