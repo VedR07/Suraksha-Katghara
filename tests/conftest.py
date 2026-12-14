@@ -7,6 +7,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
+from demo_support import demo_app, demo_config, demo_dbs  # noqa: F401 - fixtures
 
 from anglers_guardrail.clock import FixedClock
 from anglers_guardrail.db.migrate import migrate, migration_conn
