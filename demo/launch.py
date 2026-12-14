@@ -65,7 +65,9 @@ def streamlit_command(port: int) -> list[str]:
     return [sys.executable, "-m", "streamlit", "run", str(APP),
             "--server.address", "127.0.0.1", "--server.port", str(port),
             "--server.headless", "true", "--server.fileWatcherType", "none",
-            "--browser.gatherUsageStats", "false"]
+            "--browser.gatherUsageStats", "false",
+            "--client.toolbarMode", "minimal",  # no "Deploy" button
+            "--theme.primaryColor", "#4c8bf5"]  # red is kept for harm done
 
 
 def open_config(service: Service, asec_db: Path, unprotected_db: Path) -> DemoConfig:

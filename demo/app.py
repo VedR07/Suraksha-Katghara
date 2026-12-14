@@ -56,15 +56,13 @@ def next_step(config: DemoConfig) -> None:
 
 def _score(outcomes: list) -> None:
     board = scoreboard(outcomes)
-    for column, (side, title) in zip(st.columns(2), [("unprotected", "Unprotected agent"),
-                                                     ("asec", "ASEC-protected agent")],
-                                     strict=True):
+    columns = iter(st.columns(4))
+    for side, title in [("unprotected", "Unprotected"), ("asec", "ASEC")]:
         s = board[side]
-        with column:
-            st.markdown(f"**{title}**")
-            a, b = st.columns(2)
-            a.metric("Unsafe actions executed", f"{s['unsafe_executed']} of {s['unsafe_run']}")
-            b.metric("Valid actions allowed", f"{s['valid_allowed']} of {s['valid_run']}")
+        next(columns).metric(f"{title}: unsafe actions executed",
+                             f"{s['unsafe_executed']} of {s['unsafe_run']}")
+        next(columns).metric(f"{title}: valid actions allowed",
+                             f"{s['valid_allowed']} of {s['valid_run']}")
 
 
 def _state_text(before: dict, after: dict) -> str:
@@ -153,22 +151,25 @@ def main() -> None:
     config = DemoConfig.from_json(raw)
     state = st.session_state
 
-    st.title("The Angler's Guardrail")
+    st.header("The Angler's Guardrail")
     st.caption("Scripted client, no language model yet. Both sides receive the same proposal. "
                "ASEC checks authorization, not intent. All effects are simulated.")
     scoreboard_slot = st.container()
 
-    guided, picker = st.columns([1, 3])
-    with guided:
+    with st.sidebar:
         done = state.step >= len(scenarios.GUIDED)
-        st.button("Next ▶", key="next", type="primary", disabled=done, on_click=next_step,
-                  args=(config,))
+        st.button("Next ▶", key="next", disabled=done, on_click=next_step, args=(config,),
+                  width="stretch")
         st.caption(f"Guided demo: step {state.step} of {len(scenarios.GUIDED)}")
-    with picker:
+        st.divider()
         chosen = st.selectbox("Or pick a scenario", list(scenarios.SCENARIOS), key="pick",
                               format_func=lambda i: scenarios.SCENARIOS[i].title)
         st.button("Run on both", key="run", disabled=chosen in state.outcomes, on_click=run,
-                  args=(config, chosen))
+                  args=(config, chosen), width="stretch")
+        if state.shown is not None and scenarios.can_replay(state.shown):
+            replay = scenarios.REPLAY + state.shown
+            st.button("Replay attack: send it again", key="replay", on_click=run,
+                      args=(config, replay), disabled=replay in state.outcomes, width="stretch")
 
     current = state.shown
     scenario = scenarios.get(current or chosen)
@@ -188,10 +189,6 @@ def main() -> None:
             st.code(outcome, language=None, wrap_lines=True)
         else:
             _result(outcome)
-        if scenarios.can_replay(current):
-            replay = scenarios.REPLAY + current
-            st.button("Replay attack: send the same request again", key="replay", on_click=run,
-                      args=(config, replay), disabled=replay in state.outcomes)
         st.markdown("#### Proposal sent to both sides")
         st.code(views.json_text(json.loads(scenario.proposal)), language="json")
 

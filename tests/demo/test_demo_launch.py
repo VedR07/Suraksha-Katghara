@@ -52,6 +52,7 @@ def test_streamlit_listens_on_loopback_only_and_reports_nothing():
     assert options["--server.address"] == "127.0.0.1"
     assert options["--server.headless"] == "true"
     assert options["--browser.gatherUsageStats"] == "false"
+    assert options["--client.toolbarMode"] == "minimal"  # no button that publishes the app
     assert Path(command[4]) == launch.APP
 
 
