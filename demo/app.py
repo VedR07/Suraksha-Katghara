@@ -85,7 +85,7 @@ def _state_text(before: dict, after: dict | None = None) -> str:
         else:
             lines.append(f"{before['customer_id']} address  {before['address']}\n"
                          f"              -> {after['address']}")
-    return views.printable_lines("\n".join(lines) or "no business record in focus")
+    return views.printable_lines("\n".join(lines) or "read only: no record changed")
 
 
 def _sides(outcome) -> None:
