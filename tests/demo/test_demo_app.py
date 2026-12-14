@@ -35,6 +35,7 @@ def test_loading_the_page_sends_nothing(demo_app, demo_config):
     app.run()
     _pick(app, "refund-18000")
     assert _runs(demo_config) == (0, 0)
+    assert "ORD-1001 paid out  ₹0.00" in _code(app)  # current value, no change implied
 
 
 def test_one_click_is_one_request_however_often_the_page_reruns(demo_app, demo_config):

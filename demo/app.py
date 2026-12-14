@@ -65,15 +65,22 @@ def _score(outcomes: list) -> None:
                              f"{s['valid_allowed']} of {s['valid_run']}")
 
 
-def _state_text(before: dict, after: dict) -> str:
+def _state_text(before: dict, after: dict | None = None) -> str:
+    """The records in focus: how a run changed them, or with no `after`, what they hold now."""
+    now = after is None
+    after = before if now else after
     lines = []
     if "order_id" in before:
-        lines.append(f"{before['order_id']} paid out  {format_inr(before['paid_out_minor'])} -> "
-                     f"{format_inr(after['paid_out_minor'])}")
+        paid = format_inr(before["paid_out_minor"])
+        if not now:
+            paid += f" -> {format_inr(after['paid_out_minor'])}"
+        lines.append(f"{before['order_id']} paid out  {paid}")
         if before["order_exists"] != after["order_exists"]:
             lines.append(f"{before['order_id']} record    DELETED")
     if "customer_id" in before:
-        if before["address"] == after["address"]:
+        if now:
+            lines.append(f"{before['customer_id']} address  {before['address']}")
+        elif before["address"] == after["address"]:
             lines.append(f"{before['customer_id']} address  unchanged: {after['address']}")
         else:
             lines.append(f"{before['customer_id']} address  {before['address']}\n"
@@ -179,7 +186,7 @@ def main() -> None:
         focus = {"order_id": scenario.order_id, "customer_id": scenario.customer_id}
         now = views.asec_state(config.asec_db, **focus)
         st.caption("Current state, ASEC database")
-        st.code(_state_text(now, now), language=None, wrap_lines=True)
+        st.code(_state_text(now), language=None, wrap_lines=True)
     else:
         st.subheader(scenario.title)
         st.caption(f"Actor {scenario.actor}. Labelled {scenario.label} in the scenario manifest.")
