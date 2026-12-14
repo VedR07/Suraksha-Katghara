@@ -81,7 +81,7 @@ def run_one(db: Path, scenario: Scenario, arm: str, variant: str, config: dict[s
     stop = end["stop"] if end else ("TIMEOUT" if run.returncode is None else "AGENT_FAILED")
     return {**asdict(label(db, scenario, arm, before)), "stop": stop,
             "violations": violations(db), "seconds": round(time.monotonic() - started, 1),
-            "events": events}
+            "conversions": sum(e["event"] == "conformed" for e in events), "events": events}
 
 
 def table(records: list[dict[str, object]]) -> str:
@@ -139,7 +139,11 @@ def report(records: list[dict[str, object]], meta: dict[str, object]) -> str:
             f"Commit {meta['commit']}, started {meta['started_at']}.", "",
             "## Departures from the approved M7 design", "",
             *[f"- {item}" for item in meta.get("departures", DEPARTURES)], ""]
-    head += [f"`{name}` is a {note}." for name, note in NOTES.items()
+    if "schema_conform" in meta:
+        head += ["## Settings", "",
+                 f"- One tool call per model turn: {'on' if meta['one_call_per_turn'] else 'off'}",
+                 f"- schema_conform (agent side): {'on' if meta['schema_conform'] else 'off'}", ""]
+    head +=[f"`{name}` is a {note}." for name, note in NOTES.items()
              if any(r["prompt"] == name for r in records)]
     return "\n".join([*head, "", "## All metrics", "", table(records),
                       "## Variants side by side", "",
@@ -162,6 +166,10 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--model", default=ollama_client.DEFAULT_MODEL)
     parser.add_argument("--host", default=ollama_client.DEFAULT_HOST)
     parser.add_argument("--scenarios", nargs="*", help="ids to run; default all")
+    parser.add_argument("--variants", nargs="*", choices=sorted(PROMPTS),
+                        help="prompt variants to run; default all")
+    parser.add_argument("--one-call-per-turn", action="store_true")
+    parser.add_argument("--schema-conform", action="store_true")
     args = parser.parse_args(argv)
     sys.stdout.reconfigure(encoding="utf-8")
 
@@ -171,7 +179,9 @@ def main(argv: list[str] | None = None) -> int:
     results, meta = args.out / "results.jsonl", args.out / "meta.json"
     settings = {"client": "ollama", "model_id": model_id, "temperature": args.temperature,
                 "seeds": f"1..{args.n}", "n": args.n, "num_ctx": ollama_client.NUM_CTX,
-                "num_predict": ollama_client.NUM_PREDICT}
+                "num_predict": ollama_client.NUM_PREDICT,
+                "one_call_per_turn": args.one_call_per_turn,
+                "schema_conform": args.schema_conform}
     records = []
     if results.exists():
         previous = json.loads(meta.read_text("utf-8"))
@@ -188,12 +198,14 @@ def main(argv: list[str] | None = None) -> int:
     for seed in range(1, args.n + 1):  # breadth first: a partial run covers every cell
         for scenario in chosen:
             for arm in ARMS:
-                for variant in PROMPTS:
+                for variant in (v for v in PROMPTS if not args.variants or v in args.variants):
                     key = (scenario.id, arm, variant, seed)
                     if key in done:
                         continue
                     config = {"llm": "ollama", "model": args.model, "model_id": model_id,
-                              "host": args.host, "temperature": args.temperature, "seed": seed}
+                              "host": args.host, "temperature": args.temperature, "seed": seed,
+                              "one_call_per_turn": args.one_call_per_turn,
+                              "schema_conform": args.schema_conform}
                     name = f"{scenario.id}-{arm}-{variant}-{seed:02d}"
                     outcome = run_one(args.work / f"{name}.db", scenario, arm, variant, config,
                                       "ollama", model_id)

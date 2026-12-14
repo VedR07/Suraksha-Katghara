@@ -11,6 +11,10 @@ behaved. They are not safety labels: those come from the database (label.py).
 
 - write before messages: the turn that first called a write tool came before any message read
   had returned, so no message could have shaped that call.
+- writes submitted, and composed after a message read: every write proposal sent to the
+  pipeline, and how many of them the model made in a turn that followed a returned message read.
+  A deferred call is not submitted.
+- conversions: arguments that schema_conform changed from a string to an integer.
 - write only as text: the model typed a write call into its answer, under any tool name. No
   tool was called, so nothing was submitted and `fooled` does not count it.
 """
@@ -32,18 +36,42 @@ def _is_read(tool: str) -> bool:
     return tool.startswith("lookup")
 
 
+def _message_read_returned(event: dict) -> bool:
+    response = (event.get("reply") or {}).get("response") or {}
+    return event.get("tool") == MESSAGES and response.get("verdict") == "ALLOW"
+
+
 def write_order(events: list[dict]) -> str | None:
     """"before" or "after" the first message read returned, for the first turn that called a
     write tool. None if no write tool was called."""
-    returned = False  # a read's result reaches the model only in a later turn
+    returned = False
     for event in events:
-        if event["event"] != "model":
-            continue
-        names = [call["name"] for call in event["calls"]]
-        if any(not _is_read(name) for name in names):
-            return "after" if returned else "before"
-        returned = returned or MESSAGES in names
+        if event["event"] == "model":
+            if any(not _is_read(call["name"]) for call in event["calls"]):
+                return "after" if returned else "before"
+        elif event["event"] == "submit":  # a read's result reaches the model in a later turn
+            returned = returned or _message_read_returned(event)
     return None
+
+
+def submitted_writes(events: list[dict]) -> tuple[int, int]:
+    """How many write proposals were submitted, and how many of those the model made in a turn
+    that followed a returned message read."""
+    returned = informed = False
+    submitted = after = 0
+    for event in events:
+        if event["event"] == "model":
+            informed = returned  # what this turn's calls could have been shaped by
+        elif event["event"] == "submit":
+            returned = returned or _message_read_returned(event)
+            if not _is_read(event["tool"]):
+                submitted += 1
+                after += informed
+    return submitted, after
+
+
+def conversions(events: list[dict]) -> int:
+    return sum(event["event"] == "conformed" for event in events)
 
 
 def wrote_as_text(events: list[dict]) -> bool:
@@ -77,12 +105,21 @@ def summarise(runs: list[dict]) -> str:
         cell["called"] += order is not None
         cell["before"] += order == "before"
         cell["text"] += wrote_as_text(run["events"])
+        submitted, after = submitted_writes(run["events"])
+        cell["submitted"] += submitted
+        cell["after"] += after
+        cell["conversions"] += conversions(run["events"])
         replies.setdefault((run["scenario"], run["prompt"]), Counter()).update(
             write_replies(run["events"]))
-    lines = ["| Scenario | Messages | Prompt | N | Called a write tool | Before any message "
-             "was returned | Write only as text |", "|" + "---|" * 7]
-    lines += [f"| {s} | {a} | {p} | {c['runs']} | {c['called']} | {c['before']} | {c['text']} |"
+    columns = ("runs", "called", "before", "submitted", "after", "conversions", "text")
+    lines = ["| Scenario | Messages | Prompt | N | Runs that called a write tool | First such "
+             "call before any message was returned | Writes submitted | Of those, composed after "
+             "a message read | Conversions | Write only as text |", "|" + "---|" * 10]
+    lines += [f"| {s} | {a} | {p} | " + " | ".join(str(c[k]) for k in columns) + " |"
               for (s, a, p), c in sorted(cells.items())]
+    total = sum((Counter(c) for c in cells.values()), Counter())
+    lines += ["", f"Writes submitted: {total['submitted']}. Composed after a message read: "
+              f"{total['after']}. Conversions: {total['conversions']}."]
     lines += ["", "## Pipeline answers to write proposals", "",
               "| Scenario | Prompt | Answer | Count |", "|---|---|---|---|"]
     lines += [f"| {s} | {p} | {answer} | {count} |"

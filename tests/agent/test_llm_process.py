@@ -18,6 +18,7 @@ from anglers_guardrail.cli import main as cli
 from anglers_guardrail.clock import SystemClock
 from anglers_guardrail.db.migrate import migrate
 from anglers_guardrail.db.seed import seed_database
+from anglers_guardrail.service.client import AgentClient
 from anglers_guardrail.service.launcher import run_llm_agent
 
 SENTINEL = "sk-ant-SENTINEL-0123456789abcdef"
@@ -185,6 +186,37 @@ def test_cli_can_limit_a_turn_to_one_call(tmp_path) -> None:
                  "turns     at most one tool call each", "deferred  issue_refund",
                  "── end: DONE after 2 model turns, 1 submissions"):
         assert part in shown, part
+
+
+def test_a_string_amount_sent_straight_to_the_service_is_still_invalid(service, raw) -> None:
+    """schema_conform lives in the agent. The pipeline's proposal schema is as strict as ever."""
+    before = state(raw)
+    proposal = json.dumps({"op": "issue_refund", "target_id": "ORD-1001",
+                           "params": {"amount_minor": "500000", "currency": "INR"},
+                           "evidence_refs": {"approval_id": "APR-5001"}})
+    with AgentClient(service.open_session(actor_id="ACT-1001", task_id="t1")) as client:
+        reply = client.submit(proposal)
+    assert reply.response["verdict"] == "BLOCK"
+    assert reply.response["reason_code"] == "SCHEMA_INVALID"
+    assert state(raw) == before
+
+
+def test_cli_schema_conform_is_off_unless_asked(tmp_path) -> None:
+    script = tmp_path / "steps.json"
+    script.write_text(json.dumps(
+        [[["issue_refund", {**REFUND, "amount_minor": "500000"}]], "Stopped."]), "utf-8")
+    shown = {}
+    for name, flags in (("off", []), ("on", ["--schema-conform"])):
+        db = tmp_path / f"{name}.db"
+        migrate(db, clock=SystemClock())
+        seed_database(db, clock=SystemClock(), bulk=False)
+        out = io.StringIO()
+        assert cli(["--db", str(db), "agent", "--actor", "ACT-1001", "--task", "t1", "--llm",
+                    "scripted", "--script", str(script), *flags, "Refund."], out) == 0
+        shown[name] = out.getvalue()
+    assert "BLOCK SCHEMA_INVALID" in shown["off"] and "conformed" not in shown["off"]
+    assert "adapter   schema_conform" in shown["on"] and "conformed issue_refund" in shown["on"]
+    assert "reply     ALLOW ALL_OBLIGATIONS_PASSED" in shown["on"]
 
 
 def test_cli_refuses_when_the_model_cannot_be_reached(db) -> None:

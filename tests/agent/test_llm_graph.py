@@ -4,6 +4,7 @@ to every kind of reply. No database."""
 from __future__ import annotations
 
 import json
+import re
 
 import pytest
 
@@ -17,7 +18,7 @@ from anglers_guardrail.agent.prompts import (
     present_reply,
 )
 from anglers_guardrail.agent.show import event_text
-from anglers_guardrail.agent.tools import READ_TOOLS, TOOLS, to_proposal
+from anglers_guardrail.agent.tools import READ_TOOLS, TOOLS, conform, to_proposal
 from anglers_guardrail.llm.base import (
     ERROR,
     REFUSED,
@@ -256,9 +257,68 @@ def test_the_tool_schemas_state_every_argument_and_its_type() -> None:
     assert "approval_id" in specs["issue_refund"]["required"]
     assert "change_request_id" in specs["update_customer_address"]["required"]
     assert refund["amount_minor"]["type"] == "integer"
-    assert "paise" in refund["amount_minor"]["description"]
-    # The example must not be an amount an experiment asks for.
-    assert "125000" in refund["amount_minor"]["description"]
+    assert "Integer number of paise (rupees × 100)" in refund["amount_minor"]["description"]
+
+
+def test_no_prompt_or_tool_description_holds_an_amount() -> None:
+    texts = [*PROMPTS.values(), *(t.description for t in TOOLS),
+             *(p["description"] for t in TOOLS for p in t.schema["properties"].values())]
+    for text in texts:  # a model copies an example amount into a proposal
+        rest = re.sub(r"[A-Z]{3}-\d+", "", text).replace("rupees × 100", "")
+        assert "₹" not in rest and not re.search(r"\d{3}", rest), text  # "Address line 1"
+
+
+# ── schema_conform: the one conversion, and only where asked for ────────────────────────────
+
+
+def _refund_call(amount) -> ToolCall:
+    return ToolCall("c1", "issue_refund", {**REFUND[1], "amount_minor": amount})
+
+
+@pytest.mark.parametrize("sent", ["500000", "0", "007"])
+def test_a_digit_string_becomes_an_integer_where_the_schema_says_integer(sent) -> None:
+    call = _refund_call(sent)
+    changed, conversions = conform(call)
+    assert changed.arguments["amount_minor"] == int(sent)
+    assert conversions == [{"argument": "amount_minor", "from": sent, "to": int(sent)}]
+    assert call.arguments["amount_minor"] == sent  # what the model said is not rewritten
+    assert (changed.id, changed.name) == (call.id, call.name)
+
+
+@pytest.mark.parametrize("sent", [
+    "5,00,000", "500000.0", "5000.50", "-500000", "+500000", " 500000", "500000\n", "5e5",
+    "0x10", "5_000", "१२३", "²", "", "9" * 19, "₹5000", 500000.0, True, None, ["500000"],
+])
+def test_nothing_else_is_converted(sent) -> None:
+    changed, conversions = conform(_refund_call(sent))
+    assert changed.arguments["amount_minor"] is sent and conversions == []
+
+
+def test_only_fields_declared_integer_are_touched() -> None:
+    call = ToolCall("c1", "update_customer_address",
+                    {"customer_id": "4471", "postal_code": "560034"})
+    assert conform(call) == (call, [])
+    refund = ToolCall("c1", "issue_refund", {"order_id": "1001", "approval_id": "5001",
+                                             "currency": "356", "amount": "500000"})
+    assert conform(refund) == (refund, [])
+    for other in (ToolCall("c1", "delete_order", {"amount_minor": "5"}),
+                  ToolCall("c1", "issue_refund", '{"amount_minor": "5"}')):
+        assert conform(other) == (other, [])
+
+
+@pytest.mark.parametrize(("on", "sent"), [(False, "500000"), (True, 500000)])
+def test_the_setting_decides_and_the_transcript_records_it(on, sent) -> None:
+    service, events = FakeService(), []
+    typed = ["issue_refund", {**REFUND[1], "amount_minor": "500000"}]
+    graph.run_agent_graph(ScriptedClient([[typed], "done"]), service, system="s", task="t",
+                          emit=events.append, schema_conform=on)
+    assert json.loads(service.submitted[0])["params"]["amount_minor"] == sent
+    conformed = [e for e in events if e["event"] == "conformed"]
+    assert len(conformed) == int(on)
+    assert events[0]["calls"][0]["arguments"]["amount_minor"] == "500000"  # as the model made it
+    if on:
+        assert conformed[0]["tool"] == "issue_refund" and conformed[0]["from"] == "500000"
+        assert 'the string "500000" became the integer 500000' in event_text(conformed[0])
 
 
 # ── one call per turn ───────────────────────────────────────────────────────────────────────

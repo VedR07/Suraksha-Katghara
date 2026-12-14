@@ -65,9 +65,11 @@ def _replay(config: DemoConfig, event: dict[str, object]) -> Replayed:
     return Replayed(proposal, verdict, reason, result)
 
 
-def run_live(config: DemoConfig, task: str, *, one_call_per_turn: bool = False) -> LiveRun:
+def run_live(config: DemoConfig, task: str, *, one_call_per_turn: bool = True,
+             schema_conform: bool = True) -> LiveRun:
     credentials, agent = config.live["credentials"], config.live["agent"]
-    run_config = {**agent, "task": task, "one_call_per_turn": one_call_per_turn}
+    run_config = {**agent, "task": task, "one_call_per_turn": one_call_per_turn,
+                  "schema_conform": schema_conform}
     stdin = "\n".join([json.dumps(credentials), json.dumps(run_config)]) + "\n"
     with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as cwd:
         proc = subprocess.run(  # noqa: S603 - fixed command; the input goes on stdin

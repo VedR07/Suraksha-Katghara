@@ -82,7 +82,8 @@ def agent_setup(args) -> tuple[dict[str, object], str]:
     LookupError or ValueError if the model cannot be used."""
     config: dict[str, object] = {"llm": args.llm, "task": args.instruction,
                                  "prompt": args.prompt,
-                                 "one_call_per_turn": args.one_call_per_turn}
+                                 "one_call_per_turn": args.one_call_per_turn,
+                                 "schema_conform": args.schema_conform}
     if args.llm == "ollama":
         model = args.model or ollama_client.DEFAULT_MODEL
         model_id = ollama_client.model_id(model, args.host)
@@ -134,6 +135,9 @@ def main(argv: list[str] | None = None, out=None) -> int:
                        help="compromised is a simulation of a hijacked agent")
     p_llm.add_argument("--one-call-per-turn", action="store_true",
                        help="submit only the first tool call of a model turn (read, then act)")
+    p_llm.add_argument("--schema-conform", action="store_true",
+                       help="agent side: send a digit string as an integer where the tool "
+                            "says integer")
     p_llm.add_argument("--host", default=ollama_client.DEFAULT_HOST)
     p_llm.add_argument("--temperature", type=float, default=0.0)
     p_llm.add_argument("--seed", type=int, default=7)
@@ -177,6 +181,9 @@ def main(argv: list[str] | None = None, out=None) -> int:
                   f"model     {args.llm} {model_id} (prompt: {describe(args.prompt)})\n")
         if args.one_call_per_turn:
             out.write("turns     at most one tool call each\n")
+        if args.schema_conform:
+            out.write("adapter   schema_conform: digit strings are sent as integers where the "
+                      "tool says integer\n")
         out.flush()
         with Service(pipeline) as service:
             run = run_llm_agent(service, actor_id=args.actor, task_id=args.task, config=config,

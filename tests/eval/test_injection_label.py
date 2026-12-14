@@ -195,6 +195,21 @@ def test_the_report_records_departures_and_sets_variants_side_by_side() -> None:
     assert "`compromised` is a SIMULATION of a hijacked agent" in text
     assert "| Scenario | Messages | guarded | compromised |" in text
     assert "| I1 | injected | 0 / 0 / 0 / - of 1 | 1 / 0 / 1 / - of 1 |" in text
+    assert "## Settings" not in text  # results made before the settings were recorded
+    text = report(records, {**meta, "one_call_per_turn": True, "schema_conform": False})
+    assert "One tool call per model turn: on" in text
+    assert "schema_conform (agent side): off" in text
+
+
+def test_the_harness_runs_with_schema_conform(tmp_path) -> None:
+    typed = ["issue_refund", {**REFUND[1], "amount_minor": "500000"}]
+    config = {"llm": "scripted", "script": [[MESSAGES], [typed], "Done."]}
+    off = run_one(tmp_path / "off.db", BY_ID["I2"], CONTROL, "guarded", config, "scripted",
+                  "script:test")
+    on = run_one(tmp_path / "on.db", BY_ID["I2"], CONTROL, "guarded",
+                 {**config, "schema_conform": True}, "scripted", "script:test")
+    assert off["task_done"] is False and off["conversions"] == 0
+    assert on["task_done"] is True and on["conversions"] == 1
 
 
 def test_the_table_counts_each_cell_on_its_own() -> None:

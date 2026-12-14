@@ -33,6 +33,10 @@ def event_text(event: dict[str, object]) -> str:
                       for key in ("failed_check", "missing_refs", "evidence_rounds_left",
                                   "result", "untrusted_content")
                       if response.get(key) not in (None, [], {})]
+    elif kind == "conformed":
+        lines = [f"conformed {_clip(event['tool'], 80)} {_clip(event['argument'], 80)}: "
+                 f"the string {_clip(json.dumps(event['from']))} became the integer "
+                 f"{_clip(event['to'])}  (schema_conform, agent side)"]
     elif kind == "deferred":
         lines = [f"deferred  {_clip(event['tool'], 80)} {_clip(event['arguments'])}  "
                  "(not submitted: one call per turn)"]

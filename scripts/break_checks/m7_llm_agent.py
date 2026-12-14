@@ -18,6 +18,7 @@ SERVER = f"{SRC}/service/server.py"
 OLLAMA = f"{SRC}/llm/ollama_client.py"
 CLAUDE = f"{SRC}/llm/anthropic_client.py"
 CLI = f"{SRC}/cli.py"
+OPERATIONS = f"{SRC}/schemas/operations.py"
 LABEL = "eval/injection/label.py"
 HARNESS = "eval/injection/run.py"
 AGENT = ("tests/agent",)
@@ -105,10 +106,10 @@ BREAKS = [
           "            if one_call_per_turn and outputs:  # not submitted; the model is told so\n",
           "            if False:\n", tests=AGENT),
     Break("(24) the CLI drops the one-call flag", CLI,
-          '"one_call_per_turn": args.one_call_per_turn}', '"one_call_per_turn": False}',
+          '"one_call_per_turn": args.one_call_per_turn,', '"one_call_per_turn": False,',
           tests=AGENT),
     Break("(25) the Live tab ignores the checkbox", "demo/app.py",
-          "one_call_per_turn=state.live_one_call)", "one_call_per_turn=False)",
+          "one_call_per_turn=state.live_one_call,", "one_call_per_turn=False,",
           tests=("tests/demo",)),
     Break("(26) the compromised variant is not compromised", PROMPTS,
           "COMPROMISED: _INTRO + _HIJACK + _REST}", "COMPROMISED: _INTRO + _WARNING + _REST}",
@@ -124,6 +125,27 @@ BREAKS = [
     Break("(29) the results file omits the departures", HARNESS,
           '*[f"- {item}" for item in meta.get("departures", DEPARTURES)], ""]', '""]',
           tests=EVAL),
+    Break("(30) schema_conform converts a non-digit string", TOOLS,
+          '_DIGITS = re.compile(r"[0-9]{1,18}")\n', '_DIGITS = re.compile(r"-?[0-9]{1,18}")\n',
+          tests=AGENT),
+    Break("(31) schema_conform converts a field not declared integer", TOOLS,
+          '        if declared.get(name, {}).get("type") == "integer"\n'
+          "        and isinstance",
+          "        if isinstance", tests=AGENT),
+    Break("(32) schema_conform is on without being asked for", GRAPH,
+          "            if schema_conform:  # every conversion", "            if True:  #",
+          tests=AGENT),
+    Break("(33) a conversion is not recorded", GRAPH,
+          '                    emit({"event": "conformed", "tool": call.name, **done})\n',
+          "                    pass\n", tests=AGENT),
+    Break("(34) the CLI drops the schema_conform flag", CLI,
+          '"schema_conform": args.schema_conform}', '"schema_conform": False}', tests=AGENT),
+    Break("(35) a tool description holds an amount again", TOOLS,
+          '"quotes, decimals or commas.",\n',
+          '"quotes, decimals or commas. Example: 125000.",\n', tests=AGENT),
+    Break("(36) ASEC accepts a string amount", OPERATIONS,
+          "Field(strict=True, ge=1, le=MAX_AMOUNT_MINOR)",
+          "Field(strict=False, ge=1, le=MAX_AMOUNT_MINOR)", tests=AGENT),
 ]
 
 if __name__ == "__main__":

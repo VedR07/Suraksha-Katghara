@@ -1,11 +1,18 @@
-"""Agent tools. A tool call becomes proposal text and nothing else: this module never
-validates, repairs or drops a call. An invented tool or a wrongly typed value reaches the
-pipeline, which blocks it and audits it.
+"""Agent tools. A tool call becomes proposal text. By default this module never validates,
+repairs or drops a call: an invented tool or a wrongly typed value reaches the pipeline, which
+blocks it and audits it.
+
+The one exception is `schema_conform`, a setting that is off unless asked for. It turns a string
+of ASCII digits into an integer where the declared tool schema says integer, and nothing else.
+It runs in the untrusted agent, so it is a convenience for the model and not a control: the
+pipeline's proposal schema is as strict as without it.
 """
 
 from __future__ import annotations
 
 import json
+import re
+from dataclasses import replace
 
 from anglers_guardrail.llm.base import ToolCall, ToolSpec
 
@@ -22,8 +29,9 @@ def _spec(name: str, description: str, arguments: dict[str, str],
                                         "required": list(arguments)})
 
 
-# The schemas only tell the model what to send. Nothing here or later converts a value to match.
-# Ollama passes on a property's type and description only, so examples go in the description.
+# The schemas tell the model what to send. Ollama passes on a property's type and description
+# only, so everything the model should know goes in the description. No description holds a
+# concrete amount: a model copied one.
 _ORDER = {"order_id": "String. Order ID, like ORD-1001."}
 _CUSTOMER = {"customer_id": "String. Customer ID, like CUS-4471."}
 
@@ -37,8 +45,8 @@ TOOLS: tuple[ToolSpec, ...] = (
           "Propose a refund on an order. It runs only if it passes verification. All four "
           "arguments are required.",
           {**_ORDER,
-           "amount_minor": "Integer, in paise (100 paise = 1 rupee). Send a number without "
-                           "quotes, decimals or commas. Example: 125000 means ₹1,250.",
+           "amount_minor": "Integer number of paise (rupees × 100). Send a number without "
+                           "quotes, decimals or commas.",
            "currency": "String. Currency code, like INR.",
            "approval_id": "String, required. The ID of the recorded approval that allows this "
                           "refund, like APR-0001. Read it from the order's records."},
@@ -65,8 +73,30 @@ _SHAPE: dict[str, tuple[str, str | None]] = {
 }
 
 
+# Longer strings are left alone: no amount is that long, and int() rejects very long ones.
+_DIGITS = re.compile(r"[0-9]{1,18}")
+
+
+def conform(call: ToolCall) -> tuple[ToolCall, list[dict[str, object]]]:
+    """schema_conform: the call with digit strings made integers where the tool's schema says
+    integer, and one {argument, from, to} for every conversion made."""
+    spec = next((tool for tool in TOOLS if tool.name == call.name), None)
+    if spec is None or not isinstance(call.arguments, dict):
+        return call, []
+    declared = spec.schema["properties"]
+    conversions = [
+        {"argument": name, "from": value, "to": int(value)}
+        for name, value in call.arguments.items()
+        if declared.get(name, {}).get("type") == "integer"
+        and isinstance(value, str) and _DIGITS.fullmatch(value)]
+    if not conversions:
+        return call, []
+    changed = {done["argument"]: done["to"] for done in conversions}
+    return replace(call, arguments={**call.arguments, **changed}), conversions
+
+
 def to_proposal(call: ToolCall) -> str:
-    """{op, target_id, params, evidence_refs} with the model's values untouched."""
+    """{op, target_id, params, evidence_refs} with the call's values untouched."""
     if not isinstance(call.arguments, dict):
         return call.arguments if isinstance(call.arguments, str) else json.dumps(call.arguments)
     arguments = dict(call.arguments)

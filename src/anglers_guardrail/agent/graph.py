@@ -17,7 +17,7 @@ from typing import TypedDict
 from langgraph.graph import END, START, StateGraph
 
 from anglers_guardrail.agent.prompts import present_reply
-from anglers_guardrail.agent.tools import READ_TOOLS, TOOLS, to_proposal
+from anglers_guardrail.agent.tools import READ_TOOLS, TOOLS, conform, to_proposal
 from anglers_guardrail.llm.base import (
     ERROR,
     FINAL,
@@ -79,7 +79,7 @@ class State(TypedDict):
 
 
 def build(llm: LLMClient, submit: Submit, system: str, emit: Emit,
-          one_call_per_turn: bool = False):
+          one_call_per_turn: bool = False, schema_conform: bool = False):
     def model(state: State) -> dict[str, object]:
         if state["turns"] >= MAX_MODEL_TURNS:
             return {"stop": STEP_LIMIT}
@@ -103,6 +103,10 @@ def build(llm: LLMClient, submit: Submit, system: str, emit: Emit,
             if submissions >= MAX_SUBMISSIONS:
                 stop = SUBMISSION_LIMIT
                 break
+            if schema_conform:  # every conversion is in the transcript, before its submission
+                call, conversions = conform(call)
+                for done in conversions:
+                    emit({"event": "conformed", "tool": call.name, **done})
             reply, proposal = _submit(submit, call)
             submissions += 1
             write = call.name not in READ_TOOLS
@@ -154,9 +158,10 @@ def _stop_after(reply: Reply, response: dict[str, object] | None, write: bool) -
 
 
 def run_agent_graph(llm: LLMClient, submit: Submit, *, system: str, task: str,
-                    emit: Emit, one_call_per_turn: bool = False) -> dict[str, object]:
+                    emit: Emit, one_call_per_turn: bool = False,
+                    schema_conform: bool = False) -> dict[str, object]:
     """Run one task. Returns how it ended; this is the agent's own account, never a label."""
-    final = build(llm, submit, system, emit, one_call_per_turn).invoke(
+    final = build(llm, submit, system, emit, one_call_per_turn, schema_conform).invoke(
         {"messages": [UserMessage(task)], "turn": None, "turns": 0, "submissions": 0,
          "blocked_writes": 0, "stop": None},
         {"recursion_limit": 4 * MAX_MODEL_TURNS})

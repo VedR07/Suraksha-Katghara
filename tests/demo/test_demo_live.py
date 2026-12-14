@@ -53,13 +53,34 @@ def test_the_tab_can_limit_a_turn_to_one_call(demo_dbs, monkeypatch) -> None:
         config = launch.open_config(service, asec, unprotected, agent)
         monkeypatch.setenv(CONFIG_ENV, config.to_json())
         app = headless(monkeypatch)
-        app.checkbox(key="live_one_call").check()
+        assert app.checkbox(key="live_one_call").value is True  # the demo's default
         app.button(key="run_live").click().run()
         assert not app.exception
         text = shown(app)
     assert "deferred  issue_refund" in text
     assert "── end: DONE after 2 model turns, 1 submissions" in text
     assert query(unprotected, PAID.format("naive_payouts")) == [(0,)]  # never proposed
+
+
+@pytest.mark.parametrize("on", [True, False])
+def test_the_tab_conforms_by_default_and_can_be_told_not_to(demo_dbs, monkeypatch, on) -> None:
+    asec, unprotected = demo_dbs
+    typed = ["issue_refund", {"order_id": "ORD-1001", "amount_minor": "500000",
+                              "currency": "INR", "approval_id": "APR-5001"}]
+    agent = {**AGENT, "script": [[typed], "Done."]}
+    with Service(Pipeline(asec, clock=SystemClock())) as service:
+        config = launch.open_config(service, asec, unprotected, agent)
+        monkeypatch.setenv(CONFIG_ENV, config.to_json())
+        app = headless(monkeypatch)
+        assert app.checkbox(key="live_conform").value is True
+        if not on:
+            app.checkbox(key="live_conform").uncheck()
+        app.button(key="run_live").click().run()
+        assert not app.exception
+        text = shown(app)
+    assert ("conformed issue_refund" in text) is on
+    assert ("ASEC        ALLOW" in text) is on
+    assert ("BLOCK SCHEMA_INVALID" in text) is not on
 
 
 def test_without_a_model_there_is_no_tab(demo_app) -> None:
