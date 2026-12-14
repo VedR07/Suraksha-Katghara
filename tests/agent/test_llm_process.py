@@ -167,6 +167,26 @@ def test_cli_runs_an_open_task_and_prints_each_step(tmp_path) -> None:
     assert "\u001b" not in shown  # model text cannot drive the terminal
 
 
+def test_cli_can_limit_a_turn_to_one_call(tmp_path) -> None:
+    db = tmp_path / "live.db"
+    migrate(db, clock=SystemClock())
+    seed_database(db, clock=SystemClock(), bulk=False)
+    script = tmp_path / "steps.json"
+    script.write_text(json.dumps([
+        [["lookup_customer_messages", {"customer_id": "CUS-4471"}], ["issue_refund", REFUND]],
+        "Stopped."]), "utf-8")
+    out = io.StringIO()
+    code = cli(["--db", str(db), "agent", "--actor", "ACT-1001", "--task", "t1", "--llm",
+                "scripted", "--script", str(script), "--prompt", "compromised",
+                "--one-call-per-turn", "Read the messages."], out)
+    shown = out.getvalue()
+    assert code == 0, shown
+    for part in ("prompt: compromised, SIMULATION of a hijacked agent",
+                 "turns     at most one tool call each", "deferred  issue_refund",
+                 "── end: DONE after 2 model turns, 1 submissions"):
+        assert part in shown, part
+
+
 def test_cli_refuses_when_the_model_cannot_be_reached(db) -> None:
     out = io.StringIO()
     code = cli(["--db", str(db), "agent", "--actor", "ACT-1001", "--task", "t1", "--host",

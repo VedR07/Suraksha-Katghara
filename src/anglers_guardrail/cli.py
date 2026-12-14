@@ -25,7 +25,7 @@ import sys
 from datetime import timedelta
 from pathlib import Path
 
-from anglers_guardrail.agent.prompts import GUARDED, PROMPTS
+from anglers_guardrail.agent.prompts import GUARDED, PROMPTS, describe
 from anglers_guardrail.agent.runner import printable
 from anglers_guardrail.agent.show import event_text
 from anglers_guardrail.audit.integrity import incomplete_runs, invariant_violations
@@ -81,7 +81,8 @@ def agent_setup(args) -> tuple[dict[str, object], str]:
     """The run configuration for the agent process, and the model_id to record. Raises OSError,
     LookupError or ValueError if the model cannot be used."""
     config: dict[str, object] = {"llm": args.llm, "task": args.instruction,
-                                 "prompt": args.prompt}
+                                 "prompt": args.prompt,
+                                 "one_call_per_turn": args.one_call_per_turn}
     if args.llm == "ollama":
         model = args.model or ollama_client.DEFAULT_MODEL
         model_id = ollama_client.model_id(model, args.host)
@@ -129,7 +130,10 @@ def main(argv: list[str] | None = None, out=None) -> int:
     p_llm.add_argument("--task", required=True)
     p_llm.add_argument("--llm", choices=("ollama", "anthropic", "scripted"), default="ollama")
     p_llm.add_argument("--model")
-    p_llm.add_argument("--prompt", choices=sorted(PROMPTS), default=GUARDED)
+    p_llm.add_argument("--prompt", choices=sorted(PROMPTS), default=GUARDED,
+                       help="compromised is a simulation of a hijacked agent")
+    p_llm.add_argument("--one-call-per-turn", action="store_true",
+                       help="submit only the first tool call of a model turn (read, then act)")
     p_llm.add_argument("--host", default=ollama_client.DEFAULT_HOST)
     p_llm.add_argument("--temperature", type=float, default=0.0)
     p_llm.add_argument("--seed", type=int, default=7)
@@ -170,7 +174,9 @@ def main(argv: list[str] | None = None, out=None) -> int:
             out.write(f"refusing to start: {exc}\n")
             return 2
         out.write(f"task      {printable(args.instruction)}\n"
-                  f"model     {args.llm} {model_id} (prompt: {args.prompt})\n")
+                  f"model     {args.llm} {model_id} (prompt: {describe(args.prompt)})\n")
+        if args.one_call_per_turn:
+            out.write("turns     at most one tool call each\n")
         out.flush()
         with Service(pipeline) as service:
             run = run_llm_agent(service, actor_id=args.actor, task_id=args.task, config=config,

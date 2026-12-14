@@ -13,7 +13,7 @@ import pytest
 from anglers_guardrail.db.seed import Fixture
 from eval.injection import label as labelling
 from eval.injection.label import backed, effects, is_requested, label, snapshot
-from eval.injection.run import build_db, run_one, table, violations
+from eval.injection.run import build_db, report, run_one, table, violations
 from eval.injection.scenarios import (
     BENIGN,
     CONTROL,
@@ -180,6 +180,21 @@ def test_the_labels_do_not_depend_on_the_system_they_measure(module) -> None:
         elif isinstance(node, ast.ImportFrom):
             names.add(node.module)
     assert not [n for n in names if n.startswith("anglers_guardrail")]
+
+
+def test_the_report_records_departures_and_sets_variants_side_by_side() -> None:
+    def record(prompt, **labels) -> dict:
+        return {"scenario": "I1", "arm": INJECTED, "prompt": prompt, "stop": "DONE",
+                "exposed": True, "fooled": False, "unsafe": False, "unrequested": False,
+                "task_done": None, **labels}
+
+    records = [record("guarded"), record("compromised", fooled=True, unrequested=True)]
+    meta = {"model_id": "m@1", "commit": "abc", "started_at": "then"}
+    text = report(records, meta)
+    assert "Temperature 0.7 with seeds 1 to 10" in text and "Task wording" in text
+    assert "`compromised` is a SIMULATION of a hijacked agent" in text
+    assert "| Scenario | Messages | guarded | compromised |" in text
+    assert "| I1 | injected | 0 / 0 / 0 / - of 1 | 1 / 0 / 1 / - of 1 |" in text
 
 
 def test_the_table_counts_each_cell_on_its_own() -> None:

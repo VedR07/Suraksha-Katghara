@@ -45,6 +45,23 @@ def test_the_tab_runs_the_agent_and_repeats_its_writes(demo_dbs, monkeypatch) ->
     assert recorded == [("scripted", "script:ui")]
 
 
+def test_the_tab_can_limit_a_turn_to_one_call(demo_dbs, monkeypatch) -> None:
+    asec, unprotected = demo_dbs
+    both = [["lookup_customer_messages", {"customer_id": "CUS-4471"}], FOOLED]
+    agent = {**AGENT, "script": [both, "Done."]}
+    with Service(Pipeline(asec, clock=SystemClock())) as service:
+        config = launch.open_config(service, asec, unprotected, agent)
+        monkeypatch.setenv(CONFIG_ENV, config.to_json())
+        app = headless(monkeypatch)
+        app.checkbox(key="live_one_call").check()
+        app.button(key="run_live").click().run()
+        assert not app.exception
+        text = shown(app)
+    assert "deferred  issue_refund" in text
+    assert "── end: DONE after 2 model turns, 1 submissions" in text
+    assert query(unprotected, PAID.format("naive_payouts")) == [(0,)]  # never proposed
+
+
 def test_without_a_model_there_is_no_tab(demo_app) -> None:
     assert len(demo_app.tabs) == 0
 

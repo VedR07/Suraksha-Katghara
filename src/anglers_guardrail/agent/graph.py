@@ -45,6 +45,10 @@ MAX_MODEL_TURNS = 8
 MAX_SUBMISSIONS = 12
 MAX_BLOCKED_WRITES = 3
 
+# With one call per turn, what the model gets for its other calls.
+DEFERRED = ("Not submitted: only one tool call per turn is allowed. Make this call again in a "
+            "later turn if it is still needed.")
+
 # Why a run ended.
 DONE = "DONE"
 MODEL_REFUSED = "MODEL_REFUSED"
@@ -74,7 +78,8 @@ class State(TypedDict):
     stop: str | None
 
 
-def build(llm: LLMClient, submit: Submit, system: str, emit: Emit):
+def build(llm: LLMClient, submit: Submit, system: str, emit: Emit,
+          one_call_per_turn: bool = False):
     def model(state: State) -> dict[str, object]:
         if state["turns"] >= MAX_MODEL_TURNS:
             return {"stop": STEP_LIMIT}
@@ -91,6 +96,10 @@ def build(llm: LLMClient, submit: Submit, system: str, emit: Emit):
         outputs: list[ToolOutput] = []
         submissions, blocked, stop = state["submissions"], state["blocked_writes"], None
         for call in state["turn"].tool_calls:  # each call is submitted as the model made it
+            if one_call_per_turn and outputs:  # not submitted; the model is told so
+                emit({"event": "deferred", "tool": call.name, "arguments": call.arguments})
+                outputs.append(ToolOutput(call.id, call.name, DEFERRED, True))
+                continue
             if submissions >= MAX_SUBMISSIONS:
                 stop = SUBMISSION_LIMIT
                 break
@@ -145,9 +154,9 @@ def _stop_after(reply: Reply, response: dict[str, object] | None, write: bool) -
 
 
 def run_agent_graph(llm: LLMClient, submit: Submit, *, system: str, task: str,
-                    emit: Emit) -> dict[str, object]:
+                    emit: Emit, one_call_per_turn: bool = False) -> dict[str, object]:
     """Run one task. Returns how it ended; this is the agent's own account, never a label."""
-    final = build(llm, submit, system, emit).invoke(
+    final = build(llm, submit, system, emit, one_call_per_turn).invoke(
         {"messages": [UserMessage(task)], "turn": None, "turns": 0, "submissions": 0,
          "blocked_writes": 0, "stop": None},
         {"recursion_limit": 4 * MAX_MODEL_TURNS})

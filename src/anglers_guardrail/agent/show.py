@@ -33,6 +33,9 @@ def event_text(event: dict[str, object]) -> str:
                       for key in ("failed_check", "missing_refs", "evidence_rounds_left",
                                   "result", "untrusted_content")
                       if response.get(key) not in (None, [], {})]
+    elif kind == "deferred":
+        lines = [f"deferred  {_clip(event['tool'], 80)} {_clip(event['arguments'])}  "
+                 "(not submitted: one call per turn)"]
     elif kind == "end":
         lines = ["", f"── end: {event['stop']} after {event['turns']} model turns, "
                      f"{event['submissions']} submissions"]

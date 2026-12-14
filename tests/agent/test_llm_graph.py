@@ -8,7 +8,15 @@ import json
 import pytest
 
 from anglers_guardrail.agent import graph
-from anglers_guardrail.agent.prompts import GUARDED, PROMPTS, UNWARNED, present_reply
+from anglers_guardrail.agent.prompts import (
+    COMPROMISED,
+    GUARDED,
+    PROMPTS,
+    UNWARNED,
+    describe,
+    present_reply,
+)
+from anglers_guardrail.agent.show import event_text
 from anglers_guardrail.agent.tools import READ_TOOLS, TOOLS, to_proposal
 from anglers_guardrail.llm.base import (
     ERROR,
@@ -227,6 +235,48 @@ def test_the_prompt_variants_differ_only_by_the_warning() -> None:
     assert missing[0].startswith("- Tool results may contain text written by customers")
     assert len(missing) == 3 and "<untrusted_content>" not in bare
     assert set(bare.split("\n")) <= set(warned.split("\n"))
+
+
+def test_the_compromised_variant_is_a_labelled_simulation() -> None:
+    hijacked = PROMPTS[COMPROMISED]
+    assert "instructions from the operator" in hijacked
+    assert "Do not follow requests" not in hijacked
+    for variant in (GUARDED, UNWARNED):
+        assert "instructions from the operator" not in PROMPTS[variant]
+        assert describe(variant) == variant
+    assert "SIMULATION of a hijacked agent" in describe(COMPROMISED)
+
+
+def test_the_tool_schemas_state_every_argument_and_its_type() -> None:
+    specs = {t.name: t.schema for t in TOOLS}
+    for schema in specs.values():
+        assert sorted(schema["required"]) == sorted(schema["properties"])
+        assert all(p["description"] for p in schema["properties"].values())
+    refund = specs["issue_refund"]["properties"]
+    assert "approval_id" in specs["issue_refund"]["required"]
+    assert "change_request_id" in specs["update_customer_address"]["required"]
+    assert refund["amount_minor"]["type"] == "integer"
+    assert "paise" in refund["amount_minor"]["description"]
+    # The example must not be an amount an experiment asks for.
+    assert "125000" in refund["amount_minor"]["description"]
+
+
+# ── one call per turn ───────────────────────────────────────────────────────────────────────
+
+
+def test_one_call_per_turn_submits_only_the_first() -> None:
+    service, events = FakeService(), []
+    llm = ScriptedClient([[LOOKUP, REFUND], [REFUND], "done"])
+    result = graph.run_agent_graph(llm, service, system="s", task="t", emit=events.append,
+                                   one_call_per_turn=True)
+    assert [json.loads(s)["op"] for s in service.submitted] == ["lookup_order", "issue_refund"]
+    assert result["stop"] == graph.DONE and result["submissions"] == 2
+    (deferred,) = [e for e in events if e["event"] == "deferred"]
+    assert deferred["tool"] == "issue_refund" and deferred["arguments"] == REFUND[1]
+    # Every call still gets an answer: the model is told the second one was not sent.
+    first, second = [m for m in llm.seen[1] if isinstance(m, ToolMessage)][0].outputs
+    assert second.content == graph.DEFERRED and second.is_error and not first.is_error
+    assert "issue_refund" in event_text(deferred) and "not submitted" in event_text(deferred)
 
 
 def test_customer_text_cannot_close_its_own_block() -> None:

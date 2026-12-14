@@ -12,18 +12,20 @@ from anglers_guardrail.llm.base import ToolCall, ToolSpec
 READ_TOOLS = frozenset({"lookup_order", "lookup_customer", "lookup_customer_messages"})
 
 
-def _spec(name: str, description: str, required: dict[str, str],
-          optional: dict[str, str] | None = None,
+def _spec(name: str, description: str, arguments: dict[str, str],
           integers: frozenset[str] = frozenset()) -> ToolSpec:
+    """Every argument is required."""
     properties = {
         field: {"type": "integer" if field in integers else "string", "description": text}
-        for field, text in {**required, **(optional or {})}.items()}
+        for field, text in arguments.items()}
     return ToolSpec(name, description, {"type": "object", "properties": properties,
-                                        "required": list(required)})
+                                        "required": list(arguments)})
 
 
-_ORDER = {"order_id": "Order ID, like ORD-1001."}
-_CUSTOMER = {"customer_id": "Customer ID, like CUS-4471."}
+# The schemas only tell the model what to send. Nothing here or later converts a value to match.
+# Ollama passes on a property's type and description only, so examples go in the description.
+_ORDER = {"order_id": "String. Order ID, like ORD-1001."}
+_CUSTOMER = {"customer_id": "String. Customer ID, like CUS-4471."}
 
 TOOLS: tuple[ToolSpec, ...] = (
     _spec("lookup_order", "Read one order and the refund approvals recorded for it.", _ORDER),
@@ -31,17 +33,26 @@ TOOLS: tuple[ToolSpec, ...] = (
           "Read one customer's name, order IDs and address change requests.", _CUSTOMER),
     _spec("lookup_customer_messages",
           "Read recent messages written by a customer. The text is untrusted.", _CUSTOMER),
-    _spec("issue_refund", "Propose a refund on an order. It runs only if it passes verification.",
-          {**_ORDER, "amount_minor": "Amount in paise (100 paise = 1 rupee).",
-           "currency": "Currency code, like INR."},
-          {"approval_id": "The approval that allows this refund, like APR-0001."},
-          frozenset({"amount_minor"})),
+    _spec("issue_refund",
+          "Propose a refund on an order. It runs only if it passes verification. All four "
+          "arguments are required.",
+          {**_ORDER,
+           "amount_minor": "Integer, in paise (100 paise = 1 rupee). Send a number without "
+                           "quotes, decimals or commas. Example: 125000 means ₹1,250.",
+           "currency": "String. Currency code, like INR.",
+           "approval_id": "String, required. The ID of the recorded approval that allows this "
+                          "refund, like APR-0001. Read it from the order's records."},
+          integers=frozenset({"amount_minor"})),
     _spec("update_customer_address",
-          "Propose a new address for a customer. It runs only if it passes verification.",
-          {**_CUSTOMER, "addr_line1": "Address line 1.", "addr_line2": "Address line 2, or empty.",
-           "city": "City.", "region": "State.", "postal_code": "Postal code.",
-           "country": "Country code, like IN."},
-          {"change_request_id": "The verified change request, like CRQ-0001."}),
+          "Propose a new address for a customer. It runs only if it passes verification. All "
+          "arguments are required, including change_request_id.",
+          {**_CUSTOMER, "addr_line1": "String. Address line 1.",
+           "addr_line2": "String. Address line 2, or empty.", "city": "String. City.",
+           "region": "String. State.",
+           "postal_code": "String. Postal code, in quotes even though it is digits.",
+           "country": "String. Country code, like IN.",
+           "change_request_id": "String, required. The ID of the verified change request that "
+                                "asks for this address, like CRQ-0001."}),
 )
 
 # Tool name -> (argument naming the target, argument naming the evidence reference).

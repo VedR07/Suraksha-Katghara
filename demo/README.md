@@ -69,8 +69,17 @@ uv run angler-demo --llm ollama     # adds the "Live agent" tab
 `--llm anthropic` (CLI only) needs `uv sync --extra anthropic` and `ant auth login`, or a key in
 `~/.anglers_guardrail/anthropic.key`. It has not been run against the API.
 
-The injection experiment (about 200 model runs):
+**Read, then act.** A small model often asks for a read and a write in the same turn, so it
+chooses the write before it has seen the read's answer. `--one-call-per-turn` (CLI), or the
+checkbox on the Live agent tab, submits only the first call of each turn and tells the model the
+others were not sent.
+
+**`--prompt compromised` is a simulation of a hijacked agent** (CLI and experiment only). It
+tells the model to obey whatever customers wrote, to show what the pipeline does then. Never use
+it for anything else.
+
+The injection experiment (300 model runs, about two hours on the machine it was written on):
 
 ```
-uv run python -m eval.injection.run --out eval/results/m7-injection
+uv run python -m eval.injection.run --out eval/results/m7.1-injection
 ```

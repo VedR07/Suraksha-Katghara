@@ -1,7 +1,8 @@
 """The LLM agent process (M7): runs one open task with a model and submits what it proposes.
 
 stdin, line 1: the session credentials (JSON); line 2: the run configuration (JSON):
-    {"llm": "ollama"|"anthropic"|"scripted", "task": "...", "prompt": "guarded"|"unwarned",
+    {"llm": "ollama"|"anthropic"|"scripted", "task": "...", "one_call_per_turn": false,
+     "prompt": "guarded"|"unwarned"|"compromised" (a simulated hijacked agent),
      "model": "...", "host": "...", "temperature": 0, "seed": 7,       (ollama)
      "key_file": "...",                                                (anthropic)
      "script": [...], "script_label": "..."}                           (scripted)
@@ -72,7 +73,8 @@ def run(lines: list[str], out, make_client: Callable = build_client) -> int:
         llm = make_client(config, secrets)
         with AgentClient(credentials) as client:
             run_agent_graph(llm, client.submit, system=PROMPTS[config.get("prompt", GUARDED)],
-                            task=str(config["task"]), emit=emit)
+                            task=str(config["task"]), emit=emit,
+                            one_call_per_turn=config.get("one_call_per_turn") is True)
     except Exception as exc:  # the type only: a message or traceback could hold the key
         emit({"event": "error", "error": type(exc).__name__})
         return 1

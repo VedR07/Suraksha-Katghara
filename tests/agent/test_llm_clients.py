@@ -19,6 +19,7 @@ from anglers_guardrail.llm.base import (
     AssistantMessage,
     ToolMessage,
     ToolOutput,
+    ToolSpec,
     UserMessage,
 )
 
@@ -140,14 +141,20 @@ def test_claude_request_has_no_sampling_parameters() -> None:
 
 
 def test_claude_tools_are_strict_with_nullable_optional_fields() -> None:
+    optional = ToolSpec("t", "d", {"type": "object", "required": ["a"],
+                                   "properties": {"a": {"type": "string"},
+                                                  "b": {"type": "string"}}})
     create = Recorder(claude_reply(TEXT))
-    claude(create).next_turn("s", [UserMessage("t")], TOOLS)
-    refund = next(t for t in create.calls[0]["tools"] if t["name"] == "issue_refund")
-    schema = refund["input_schema"]
-    assert refund["strict"] is True and schema["additionalProperties"] is False
-    assert sorted(schema["required"]) == sorted(schema["properties"])
-    assert schema["properties"]["approval_id"]["anyOf"][1] == {"type": "null"}
-    assert schema["properties"]["amount_minor"]["type"] == "integer"
+    claude(create).next_turn("s", [UserMessage("t")], (*TOOLS, optional))
+    sent = {t["name"]: t for t in create.calls[0]["tools"]}
+    for tool in sent.values():
+        schema = tool["input_schema"]
+        assert tool["strict"] is True and schema["additionalProperties"] is False
+        assert sorted(schema["required"]) == sorted(schema["properties"])
+    assert sent["t"]["input_schema"]["properties"]["b"]["anyOf"][1] == {"type": "null"}
+    refund = sent["issue_refund"]["input_schema"]["properties"]
+    assert refund["approval_id"]["type"] == "string"  # required, so not nullable
+    assert refund["amount_minor"]["type"] == "integer"
 
 
 @pytest.mark.parametrize(("reply", "stop"), [

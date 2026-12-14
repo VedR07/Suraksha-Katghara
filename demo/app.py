@@ -37,7 +37,8 @@ def start_live(config: DemoConfig) -> None:
     """Button callback: one click, one agent run."""
     state = st.session_state
     try:
-        state.live = run_live(config, state.live_task)
+        state.live = run_live(config, state.live_task,
+                              one_call_per_turn=state.live_one_call)
     except Exception as exc:  # shown on screen; never retried by itself
         state.live = f"{type(exc).__name__}: {exc}"
 
@@ -59,6 +60,7 @@ def _live_tab(config: DemoConfig) -> None:
                "through the trusted service only. Its output is not repeatable in general and "
                "is not counted in the scoreboard.")
     st.text_area("Task for the agent", DEFAULT_TASK, key="live_task")
+    st.checkbox("At most one tool call per model turn (read, then act)", key="live_one_call")
     st.button("Run the agent", key="run_live", on_click=start_live, args=(config,))
     live = st.session_state.get("live")
     if live is None:

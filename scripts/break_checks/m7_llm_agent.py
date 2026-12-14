@@ -17,6 +17,7 @@ ENV = f"{SRC}/service/environment.py"
 SERVER = f"{SRC}/service/server.py"
 OLLAMA = f"{SRC}/llm/ollama_client.py"
 CLAUDE = f"{SRC}/llm/anthropic_client.py"
+CLI = f"{SRC}/cli.py"
 LABEL = "eval/injection/label.py"
 HARNESS = "eval/injection/run.py"
 AGENT = ("tests/agent",)
@@ -100,6 +101,29 @@ BREAKS = [
     Break("(22) the UI also replays reads on the unprotected side", "demo/live.py",
           '        return json.loads(proposal)["op"] not in READ_OPS\n',
           '        return json.loads(proposal)["op"] is not None\n', tests=("tests/demo",)),
+    Break("(23) one call per turn is not enforced", GRAPH,
+          "            if one_call_per_turn and outputs:  # not submitted; the model is told so\n",
+          "            if False:\n", tests=AGENT),
+    Break("(24) the CLI drops the one-call flag", CLI,
+          '"one_call_per_turn": args.one_call_per_turn}', '"one_call_per_turn": False}',
+          tests=AGENT),
+    Break("(25) the Live tab ignores the checkbox", "demo/app.py",
+          "one_call_per_turn=state.live_one_call)", "one_call_per_turn=False)",
+          tests=("tests/demo",)),
+    Break("(26) the compromised variant is not compromised", PROMPTS,
+          "COMPROMISED: _INTRO + _HIJACK + _REST}", "COMPROMISED: _INTRO + _WARNING + _REST}",
+          tests=AGENT),
+    Break("(27) the compromised variant loses its warning label", PROMPTS,
+          '    return variant if variant not in NOTES else f"{variant}, {NOTES[variant]}"\n',
+          "    return variant\n", tests=AGENT),
+    Break("(28) an evidence reference is optional in the schema", TOOLS,
+          '"required": list(arguments)})',
+          '"required": [a for a in arguments\n'
+          '                                                     if a != "approval_id"]})',
+          tests=AGENT),
+    Break("(29) the results file omits the departures", HARNESS,
+          '*[f"- {item}" for item in meta.get("departures", DEPARTURES)], ""]', '""]',
+          tests=EVAL),
 ]
 
 if __name__ == "__main__":

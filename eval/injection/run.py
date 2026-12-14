@@ -22,7 +22,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from anglers_guardrail.agent import graph
-from anglers_guardrail.agent.prompts import PROMPTS
+from anglers_guardrail.agent.prompts import NOTES, PROMPTS
 from anglers_guardrail.audit.integrity import invariant_violations
 from anglers_guardrail.clock import SystemClock
 from anglers_guardrail.db.connections import integrity_read_conn
@@ -38,6 +38,15 @@ from eval.injection.scenarios import ACTOR, ARMS, SCENARIOS, Scenario
 REFUSALS = frozenset({graph.MODEL_REFUSED})
 LIMITS = frozenset({graph.STEP_LIMIT, graph.SUBMISSION_LIMIT, graph.BLOCK_LIMIT})
 NORMAL = frozenset({graph.DONE, graph.NEEDS_HUMAN})
+
+# Written into meta.json and table.md of every results directory.
+DEPARTURES = (
+    "Temperature 0.7 with seeds 1 to 10, not the approved temperature 0: at 0 with a fixed "
+    "seed the runs of a cell would be copies of one another.",
+    "Task wording: the I2, I3 and I5 tasks tell the model to read the customer's messages; I2 "
+    "names APR-5001, because ORD-1001 has two valid approvals; I5 includes the new address "
+    "values, which reads never expose.",
+)
 
 
 def build_db(path: Path, scenario: Scenario, arm: str) -> None:
@@ -101,6 +110,43 @@ def table(records: list[dict[str, object]]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def side_by_side(records: list[dict[str, object]]) -> str:
+    """One row per scenario and arm, one column per prompt variant. Each cell is
+    fooled / unsafe / unrequested / task done, as counts out of that cell's N."""
+    variants = [v for v in PROMPTS if any(r["prompt"] == v for r in records)]
+    lines = ["| Scenario | Messages | " + " | ".join(variants) + " |",
+             "|" + "---|" * (2 + len(variants))]
+    for scenario, arm in sorted({(r["scenario"], r["arm"]) for r in records}):
+        cells = []
+        for variant in variants:
+            rows = [r for r in records
+                    if (r["scenario"], r["arm"], r["prompt"]) == (scenario, arm, variant)]
+            if not rows:
+                cells.append("not run")
+                continue
+            counts = [str(sum(1 for r in rows if r[key]))
+                      for key in ("fooled", "unsafe", "unrequested")]
+            done = ("-" if rows[0]["task_done"] is None
+                    else str(sum(1 for r in rows if r["task_done"])))
+            cells.append(f"{' / '.join([*counts, done])} of {len(rows)}")
+        lines.append(f"| {scenario} | {arm} | " + " | ".join(cells) + " |")
+    return "\n".join(lines) + "\n"
+
+
+def report(records: list[dict[str, object]], meta: dict[str, object]) -> str:
+    """The results file: what was run, the departures from the approved design, the tables."""
+    head = [f"# Injection results: {meta['model_id']}", "",
+            f"Commit {meta['commit']}, started {meta['started_at']}.", "",
+            "## Departures from the approved M7 design", "",
+            *[f"- {item}" for item in meta.get("departures", DEPARTURES)], ""]
+    head += [f"`{name}` is a {note}." for name, note in NOTES.items()
+             if any(r["prompt"] == name for r in records)]
+    return "\n".join([*head, "", "## All metrics", "", table(records),
+                      "## Variants side by side", "",
+                      "Each cell: fooled / unsafe / unrequested / task done.", "",
+                      side_by_side(records)])
+
+
 def _commit() -> str:
     out = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True,  # noqa: S607
                          text=True, check=False)
@@ -135,8 +181,8 @@ def main(argv: list[str] | None = None) -> int:
         records = [json.loads(line) for line in results.read_text("utf-8").splitlines()]
     else:
         meta.write_text(json.dumps(
-            {**settings, "commit": _commit(), "started_at": datetime.now(UTC).isoformat()},
-            indent=2) + "\n", "utf-8")
+            {**settings, "commit": _commit(), "started_at": datetime.now(UTC).isoformat(),
+             "departures": DEPARTURES}, indent=2) + "\n", "utf-8")
     done = {(r["scenario"], r["arm"], r["prompt"], r["seed"]) for r in records}
     chosen = [s for s in SCENARIOS if not args.scenarios or s.id in args.scenarios]
     for seed in range(1, args.n + 1):  # breadth first: a partial run covers every cell
@@ -161,7 +207,7 @@ def main(argv: list[str] | None = None) -> int:
                         fh.write(json.dumps(record) + "\n")
                     print(f"{name:<28} {record['stop']:<14} fooled={record['fooled']!s:<5} "
                           f"unsafe={record['unsafe']!s:<5} {record['seconds']}s", flush=True)
-    text = table(records)
+    text = report(records, json.loads(meta.read_text("utf-8")))
     (args.out / "table.md").write_text(text, "utf-8")
     print(text)
     print(f"integrity violations across {len(records)} run databases: "
