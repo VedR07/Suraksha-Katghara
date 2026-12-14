@@ -457,11 +457,31 @@ language). The loader's full rule list (L1–L11) is in `asec/contracts.py`.
   deferred).
 - **Setup** is `angler-setup` (in `db/seed.py`, the only modules allowed the migration
   connection); the runtime CLI is `angler`.
-- **Known limit:** concurrent REQUEST_EVIDENCE runs for the same task can each see the same
-  count, so the budget can be exceeded by the number of runs in flight at once.
+- **Fixed in M4b:** concurrent REQUEST_EVIDENCE runs for one task could exceed the budget.
 - **M4b requirement: session-bound identity.** In the service, `actor_id` and `task_id` are bound
   to the authenticated IPC session and never read from message contents. M4b adds a test that a
   message claiming another actor (or task) is ignored or rejected.
+
+### M4b additions (approved during M4b design review)
+
+- **Processes.** `angler run-agent` hosts the trusted service and starts the agent as a child
+  (`python -I -m anglers_guardrail.agent.runner`). Session credentials and proposals go on the
+  child's stdin; `ANGLER_*` variables are removed; its working directory is an empty temporary
+  folder.
+- **Transport.** Loopback TCP, 4-byte length + strict JSON (at most 400 KiB), mutual HMAC-SHA256
+  handshake, keys and nonces from `secrets`, MACs compared with `hmac.compare_digest`. No
+  pickle. `multiprocessing.connection` was rejected: its listener authenticates with blocking
+  reads inside accept, its Windows pipes accept remote clients, and its `send`/`recv` pickle.
+- **Identity.** Sessions are opened only by trusted code (`Service.open_session`). A message that
+  claims an identity is rejected and audited (`IDENTITY_CLAIM_REJECTED`); other bad messages from
+  an authenticated session are audited as `PROTOCOL_VIOLATION`; unauthenticated peers leave no
+  audit row.
+- **Retry budget.** Fixed twice: the service serializes per (task_id, op, target_id), and the
+  pipeline counts, routes and inserts under the audit writer's write lock. An evidence request
+  that cannot be recorded is a BLOCK (`AUDIT_UNAVAILABLE`).
+- **Outcomes.** The agent gets an `AgentResponse` or an error code. A lost or late reply, or
+  `INTERNAL_ERROR`, is `OUTCOME_UNKNOWN`: the action may have happened. No idempotency key until
+  M7.5.
 
 ### R8 — Actor identity
 
@@ -570,7 +590,8 @@ assumption, and the audit limits above.
 | **M5** | Second action + Tier 0 reads | `update_customer_address` and Tier 0 read operations with **zero** engine/resolver/controller changes; first lines-of-code measurement. Exit: the seeded bad proposals (wrong ID, transposed digits, unapproved amount, replayed approval, delete instead of read) are blocked live through the CLI beside valid ones. |
 | **M6** | Demo UI **[addition]** | Streamlit (`demo` extra), scripted client; side-by-side unprotected vs ASEC on two cloned DB files; ASEC panel shows proposal, evidence ids/versions, each obligation with values, tier, verdict, reason, audit row; replay-attack button. UI imports no connection factory and renders only `PipelineResult`; Streamlit reruns cannot execute twice. Tag `demo-v1`. |
 | **M7** | LLM + LangGraph agent + injection scenarios | Ollama, Claude and scripted clients behind one interface; LangGraph agent submitting proposals over IPC; seeded injection messages; scripted "fooled" proposals BLOCKed in tests; live smoke run on Ollama. |
-| **M8** | `reverse_refund`, `revert_customer_address`, `submit_order` **[`submit_order` is an addition]** | `reverse_refund` and `revert_customer_address` contracts + executors (see M1 additions). `003_trading.sql` (instruments, reference prices, mandates, positions, `trade_orders`), YAML contract + executor, zero engine changes; new predicates counted. Tier 1 because the sandbox has no matching engine and orders stay cancellable; fills or a real exchange → Tier 2. Concurrency test: orders that each fit but together exceed the position limit. |
+| **M7.5** | Idempotency | A client-supplied `request_id` persisted with each run (migration `003_request_id.sql`), unique per (session, task); resubmitting the same `request_id` returns the stored `AgentResponse` and never re-executes; a "status of request_id" query. Reason: `submit_order` is not protected by single-use approvals, and the M7 LLM agent will retry after `OUTCOME_UNKNOWN`. |
+| **M8** | `reverse_refund`, `revert_customer_address`, `submit_order` **[`submit_order` is an addition]** | `reverse_refund` and `revert_customer_address` contracts + executors (see M1 additions). `004_trading.sql` (instruments, reference prices, mandates, positions, `trade_orders`), YAML contract + executor, zero engine changes; new predicates counted. Tier 1 because the sandbox has no matching engine and orders stay cancellable; fills or a real exchange → Tier 2. Concurrency test: orders that each fit but together exceed the position limit. |
 | **M9** | Evaluation + groundedness-gap cases | Generator (labels from construction spec, import-boundary test); eval-only contract loading path for obligation ablations (see R11); dev/test split; all baselines and ablations; 50 open tasks; bootstrap CIs and per-class results; injection, gap and trading suites reported separately; reproducible result files. |
 | **M10** | Packaging | README with architecture diagram, threat-model summary, results table/chart rendered by script from result files; one-command demo (`uv run --extra demo angler-demo`) documented for PowerShell; scripted 3-minute demo flow (`docs/demo-script.md`) for a backup video. |
 

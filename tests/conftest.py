@@ -45,12 +45,21 @@ def pipeline(db: Path, clock: FixedClock):
 
 @pytest.fixture(autouse=True)
 def _invariants_hold_after_each_pipeline_test(request) -> Iterator[None]:
-    """Every M4a integration test (tests/pipeline) ends with all ledger/audit invariants
-    holding."""
-    check = "pipeline" in request.node.path.parts and "db" in request.fixturenames
+    """Every integration test (tests/pipeline, tests/service) ends with all ledger/audit
+    invariants holding."""
+    check = bool({"pipeline", "service"} & set(request.node.path.parts)) \
+        and "db" in request.fixturenames
     db_path = request.getfixturevalue("db") if check else None
     yield
     if db_path is not None:
         from pipeline_support import assert_invariants
 
         assert_invariants(db_path)
+
+
+@pytest.fixture
+def service(pipeline):
+    from anglers_guardrail.service.server import Service
+
+    with Service(pipeline) as running:
+        yield running

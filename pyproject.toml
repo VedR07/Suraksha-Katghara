@@ -34,7 +34,7 @@ packages = ["src/anglers_guardrail"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["tests"]
+pythonpath = ["tests", "tests/pipeline", "tests/service"]
 addopts = "-ra --strict-markers --strict-config"
 xfail_strict = true
 
