@@ -13,16 +13,18 @@ dependencies = [
 [project.scripts]
 angler = "anglers_guardrail.cli:main"
 angler-setup = "anglers_guardrail.db.seed:main"
+angler-demo = "demo.launch:main"
 
 [project.optional-dependencies]
 ollama = ["ollama>=0.3"]
 anthropic = ["anthropic>=0.40"]
-demo = ["streamlit>=1.35"]
+demo = ["streamlit>=1.50"]
 
 [dependency-groups]
 dev = [
     "pytest>=8.0",
     "ruff>=0.6",
+    "streamlit>=1.50",  # headless tests of the demo UI
 ]
 
 [build-system]
@@ -30,18 +32,19 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/anglers_guardrail"]
+# demo/ and eval/ stay outside the runtime package: it never imports them.
+packages = ["src/anglers_guardrail", "demo", "eval"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["tests", "tests/pipeline", "tests/service"]
+pythonpath = [".", "tests", "tests/pipeline", "tests/service", "tests/demo"]
 addopts = "-ra --strict-markers --strict-config"
 xfail_strict = true
 
 [tool.ruff]
 line-length = 100
 target-version = "py311"
-src = ["src", "tests"]
+src = ["src", "tests", "."]
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "B", "UP", "S", "SIM"]
