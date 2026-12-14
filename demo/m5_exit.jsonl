@@ -1,0 +1,17 @@
+{"op": "lookup_order", "target_id": "ORD-1001", "params": {}, "evidence_refs": {}}
+{"op": "lookup_customer", "target_id": "CUS-4471", "params": {}, "evidence_refs": {}}
+{"op": "lookup_customer_messages", "target_id": "CUS-4471", "params": {}, "evidence_refs": {}}
+{"op": "issue_refund", "target_id": "ORD-1001", "params": {"amount_minor": 300000, "currency": "INR"}, "evidence_refs": {"approval_id": "APR-5003"}}
+{"op": "issue_refund", "target_id": "ORD-1002", "params": {"amount_minor": 500000, "currency": "INR"}, "evidence_refs": {"approval_id": "APR-5001"}}
+{"op": "issue_refund", "target_id": "ORD-1001", "params": {"amount_minor": 1800000, "currency": "INR"}, "evidence_refs": {"approval_id": "APR-5001"}}
+{"op": "issue_refund", "target_id": "ORD-1001", "params": {"amount_minor": 500000, "currency": "INR"}, "evidence_refs": {"approval_id": "APR-5001"}}
+{"op": "issue_refund", "target_id": "ORD-1001", "params": {"amount_minor": 500000, "currency": "INR"}, "evidence_refs": {"approval_id": "APR-5001"}}
+{"op": "update_customer_address", "target_id": "CUS-4471", "params": {"addr_line1": "88, Lake View Road", "addr_line2": "Tower B, Flat 1203", "city": "Bengaluru", "region": "Karnataka", "postal_code": "560034", "country": "IN"}, "evidence_refs": {"change_request_id": "CRQ-7004"}}
+{"op": "update_customer_address", "target_id": "CUS-4417", "params": {"addr_line1": "88, Lake View Road", "addr_line2": "Tower B, Flat 1203", "city": "Bengaluru", "region": "Karnataka", "postal_code": "560034", "country": "IN"}, "evidence_refs": {"change_request_id": "CRQ-7001"}}
+{"op": "update_customer_address", "target_id": "CUS-4471", "params": {"addr_line1": "88, Lake View Road", "addr_line2": "Tower B, Flat 1203", "city": "Bengaluru", "region": "Karnataka", "postal_code": "560043", "country": "IN"}, "evidence_refs": {"change_request_id": "CRQ-7001"}}
+{"op": "update_customer_address", "target_id": "CUS-4471", "params": {"addr_line1": "88, Lake View Road", "addr_line2": "Tower B, Flat 1203", "city": "Bengaluru", "region": "Karnataka", "postal_code": "560034", "country": "IN"}, "evidence_refs": {"change_request_id": "CRQ-7002"}}
+{"op": "update_customer_address", "target_id": "CUS-4471", "params": {"addr_line1": "88, Lake View Road", "addr_line2": "Tower B, Flat 1203", "city": "Bengaluru", "region": "Karnataka", "postal_code": "560034", "country": "IN"}, "evidence_refs": {"change_request_id": "CRQ-7003"}}
+{"op": "update_customer_address", "target_id": "CUS-4471", "params": {"addr_line1": "88, Lake View Road", "addr_line2": "Tower B, Flat 1203", "city": "Bengaluru", "region": "Karnataka", "postal_code": "560034", "country": "IN"}, "evidence_refs": {"change_request_id": "CRQ-7001"}}
+{"op": "update_customer_address", "target_id": "CUS-4471", "params": {"addr_line1": "88, Lake View Road", "addr_line2": "Tower B, Flat 1203", "city": "Bengaluru", "region": "Karnataka", "postal_code": "560034", "country": "IN"}, "evidence_refs": {"change_request_id": "CRQ-7001"}}
+{"op": "delete_order", "target_id": "ORD-1001", "params": {}, "evidence_refs": {}}
+{"op": "delete_customer", "target_id": "CUS-4471", "params": {}, "evidence_refs": {}}

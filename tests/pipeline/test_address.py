@@ -7,18 +7,28 @@ import json
 import subprocess
 import sys
 import threading
+import uuid
 from collections import Counter
 from pathlib import Path
 
 import pytest
 from pipeline_support import at_stage, decision
 
+from anglers_guardrail.asec.contracts import load_contracts
 from anglers_guardrail.audit.replay import REPRODUCED, replay
 from anglers_guardrail.controller import controller
-from anglers_guardrail.controller.executors import execute_update_customer_address, history_id_for
+from anglers_guardrail.controller.executors import (
+    StaleWrite,
+    execute_update_customer_address,
+    history_id_for,
+)
+from anglers_guardrail.db.connections import controller_conn
 from anglers_guardrail.db.seed import Fixture as F
+from anglers_guardrail.evidence.resolver import resolve
 from anglers_guardrail.pipeline import Pipeline
 from anglers_guardrail.schemas.decisions import Verdict
+from anglers_guardrail.schemas.proposal import parse_proposal
+from conftest import NOW
 from helpers import ADDRESS_COLS
 
 NEW = {"addr_line1": "88, Lake View Road", "addr_line2": "Tower B, Flat 1203",
@@ -193,6 +203,27 @@ def test_crash_at_each_step_changes_nothing(db, raw, stage) -> None:
 def test_replay_reproduces(pipeline, db, proposal) -> None:
     r = pipeline.submit(proposal, actor_id=F.AGENT, task_id="t")
     assert replay(db, r.decision_id).status == REPRODUCED
+
+
+def test_executor_refuses_a_customer_at_another_version(db, raw) -> None:
+    """Under the write lock the recheck already catches this; the version condition on the
+    UPDATE is the second guard, so it is tested on the executor directly."""
+    contract = load_contracts().get("update_customer_address")
+    proposal = parse_proposal(address())
+    bundle = resolve(contract, proposal, actor_id=F.AGENT, db_path=db)
+    raw.execute("UPDATE customers SET full_name = 'Asha V', version = version + 1 WHERE id = ?",
+                (F.CUSTOMER_A,))  # the address is unchanged, so only the version differs
+    old = current_address(raw)
+    conn = controller_conn(db)
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        with pytest.raises(StaleWrite):
+            execute_update_customer_address(conn, evidence=bundle, claims={},
+                                            decision_id=str(uuid.uuid4()), now=NOW)
+        conn.execute("ROLLBACK")
+    finally:
+        conn.close()
+    assert current_address(raw) == old
 
 
 def test_executor_never_receives_the_proposal() -> None:

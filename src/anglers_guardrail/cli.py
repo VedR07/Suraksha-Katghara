@@ -69,7 +69,12 @@ def _short(value: object) -> str:
 
 
 def main(argv: list[str] | None = None, out=None) -> int:
-    out = sys.stdout if out is None else out
+    if out is None:
+        # Redirected streams on Windows default to the ANSI code page, which cannot encode the
+        # text a reply or proposal may hold.
+        for stream in (sys.stdin, sys.stdout):
+            stream.reconfigure(encoding="utf-8")
+        out = sys.stdout
     parser = argparse.ArgumentParser(prog="angler")
     parser.add_argument("--db", type=Path, default=None)
     sub = parser.add_subparsers(dest="command", required=True)

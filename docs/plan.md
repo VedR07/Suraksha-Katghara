@@ -147,13 +147,16 @@ fail-closed.
 
 ### Risk-tier policy
 
-Each operation is given a fixed level 0–2 in `risk/policy.yaml` on three dimensions:
+Each operation is given a fixed level 0–2 in `risk/policy.yaml` on three dimensions. The
+dimensions rate the harm a **change of state** can do, so a read is 0 on all three. What a read
+may disclose is controlled by permissions and the `tier0_read` column allow-list, not by the tier
+(amended in M5):
 
 | Dimension | 0 | 1 | 2 |
 |---|---|---|---|
 | Impact | No state change | One record; change capped by trusted evidence | Several records or bulk, or change not capped by evidence |
 | Reversibility | No state change | Controller can undo it (previous state stored, or a compensating entry) | Cannot be undone (external money movement, deletion, outbound messages) |
-| Sensitivity | No personal/financial data | One customer's personal or financial data | Credentials, payment instruments, many customers' personal data, permission/role changes |
+| Sensitivity | No personal/financial data changed | Changes one customer's personal or financial data | Credentials, payment instruments, many customers' personal data, permission/role changes |
 
 Tier rule (top to bottom, first match wins):
 1. No policy entry for the operation → **BLOCK** (no tier).
@@ -482,6 +485,20 @@ language). The loader's full rule list (L1–L11) is in `asec/contracts.py`.
 - **Outcomes.** The agent gets an `AgentResponse` or an error code. A lost or late reply, or
   `INTERNAL_ERROR`, is `OUTCOME_UNKNOWN`: the action may have happened. No idempotency key until
   M7.5.
+
+### M5 additions (approved during M5 design review)
+
+- **`update_customer_address`** writes only the verified change request's values and records
+  `customer_address_history` in the same transaction. No new database trigger; two integrity
+  invariants instead.
+- **Tier 0 reads** `lookup_order`, `lookup_customer`, `lookup_customer_messages` are contracts
+  like any other (actor, permission, target). Their fixed queries are in `reads/tier0.py`.
+  Customer message text is returned apart from trusted results, in `untrusted_content`.
+- **One-time infrastructure for reads:** one router row, a pipeline branch, one response field.
+  The engine, resolver, contract loader, controller transaction, recheck and schema are unchanged.
+- `tier0_read` also selects `change_requests` (`id`, `customer_id`, `status`, `expires_at`,
+  `used`), never the new address, so an agent can find the request to cite.
+- **Cost per action** is measured by `scripts/measure_action_cost.py` from the M5 commits.
 
 ### R8 — Actor identity
 

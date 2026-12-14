@@ -3,7 +3,11 @@
 from __future__ import annotations
 
 import io
+import json
+import os
 import re
+import subprocess
+import sys
 
 import pytest
 from pipeline_support import refund
@@ -78,3 +82,16 @@ def test_run_agent(live_db, tmp_path) -> None:
     assert code == 0, text
     assert '"verdict": "ALLOW"' in text and "ALREADY_USED" in text
     assert str(live_db) not in text
+
+
+def test_run_agent_prints_any_text_to_a_cp1252_stream(live_db, tmp_path) -> None:
+    proposals = tmp_path / "proposals.jsonl"
+    proposals.write_text(json.dumps({"op": "lookup_customer_messages", "target_id": F.CUSTOMER_A,
+                                     "params": {}, "evidence_refs": {}}) + "\n", "utf-8")
+    proc = subprocess.run(  # noqa: S603 - fixed arguments, no shell
+        [sys.executable, "-c", "from anglers_guardrail.cli import main; raise SystemExit(main())",
+         "--db", str(live_db), "run-agent", "--actor", F.AGENT, "--task", "T1", str(proposals)],
+        capture_output=True, timeout=120, check=False,
+        env={**os.environ, "PYTHONIOENCODING": "cp1252"})
+    assert proc.returncode == 0, proc.stderr.decode("utf-8", errors="replace")
+    assert "\u20b9" in proc.stdout.decode("utf-8")  # the rupee sign in a customer message

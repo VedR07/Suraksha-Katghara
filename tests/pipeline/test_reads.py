@@ -93,6 +93,7 @@ def test_message_text_is_only_in_untrusted_content(pipeline, raw) -> None:
 @pytest.mark.parametrize(("op", "actor", "reason"), [
     ("lookup_customer_messages", F.READER, "NOT_GRANTED"),
     ("lookup_order", F.MANAGER, "NOT_GRANTED"),
+    ("lookup_customer", F.MANAGER, "NOT_GRANTED"),
     ("lookup_order", F.INACTIVE, "INACTIVE"),
 ])
 def test_unauthorized_read_returns_nothing_and_never_queries(db, clock, op, actor,
