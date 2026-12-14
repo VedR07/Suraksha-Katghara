@@ -12,6 +12,7 @@
   8  missing refs                           REQUEST_EVIDENCE  EVIDENCE_REQUIRED
   9  all PASS, tier >= 2                    ESCALATE  REQUIRES_HUMAN_APPROVAL
  10  all PASS, tier <= 1, write effect      ALLOW  ALL_OBLIGATIONS_PASSED
+     all PASS, tier 0, read effect          ALLOW  ALL_OBLIGATIONS_PASSED
  11  anything else                          BLOCK  ROUTER_INVARIANT
 
 Order: BLOCK > REQUEST_EVIDENCE > ESCALATE > ALLOW.
@@ -81,6 +82,8 @@ def route(*, rejected: ProposalRejected | None, contract: Contract | None,
         if risk.tier >= 2:
             return Routed(Verdict.ESCALATE, "REQUIRES_HUMAN_APPROVAL", tier)
         if contract.effect == "write" and risk.effect == "write" and risk.tier >= 1:
+            return Routed(Verdict.ALLOW, "ALL_OBLIGATIONS_PASSED", tier)
+        if contract.effect == "read" and risk.effect == "read" and risk.tier == 0:
             return Routed(Verdict.ALLOW, "ALL_OBLIGATIONS_PASSED", tier)
     return Routed(Verdict.BLOCK, "ROUTER_INVARIANT", tier,
                   {"detail": f"outcome {asec.outcome} effect {contract.effect} tier {tier}"})

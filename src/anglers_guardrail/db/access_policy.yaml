@@ -37,6 +37,8 @@ roles:
       customers: [id, full_name]
       approvals: [id, order_id, operation, max_amount_minor, expires_at, used]
       customer_messages: all
+      # So the agent can find the change request to cite. Never the new address values.
+      change_requests: [id, customer_id, status, expires_at, used]
 
   # Reads back committed audit rows (PipelineResult.audit_row), replay.
   audit_read:

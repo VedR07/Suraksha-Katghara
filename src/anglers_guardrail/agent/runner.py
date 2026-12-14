@@ -9,8 +9,23 @@ from __future__ import annotations
 
 import json
 import sys
+import unicodedata
 
 from anglers_guardrail.service.client import AgentClient, Credentials
+
+
+def printable(text: str) -> str:
+    """Escape control, bidi and other invisible characters before they reach a terminal: the
+    proposal and the reply can carry customer-written text."""
+    out = []
+    for ch in text:
+        if unicodedata.category(ch) in {"Cc", "Cf", "Cs", "Co", "Cn", "Zl", "Zp"}:
+            units = ch.encode("utf-16-be", errors="surrogatepass")
+            out.extend(f"\\u{int.from_bytes(units[i:i + 2], 'big'):04x}"
+                       for i in range(0, len(units), 2))
+        else:
+            out.append(ch)
+    return "".join(out)
 
 
 def run(lines: list[str], out) -> int:
@@ -18,8 +33,9 @@ def run(lines: list[str], out) -> int:
     with AgentClient(credentials) as client:
         for n, proposal in enumerate((ln for ln in lines[1:] if ln.strip()), 1):
             reply = client.submit(proposal)
-            out.write(f"[{n}] proposal: {proposal}\n")
-            out.write(f"    reply:    {json.dumps(reply.to_json(), ensure_ascii=False)}\n")
+            out.write(f"[{n}] proposal: {printable(proposal)}\n")
+            shown = printable(json.dumps(reply.to_json(), ensure_ascii=False))
+            out.write(f"    reply:    {shown}\n")
             out.flush()
     return 0
 

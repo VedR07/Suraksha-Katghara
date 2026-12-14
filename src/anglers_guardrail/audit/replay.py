@@ -112,7 +112,13 @@ def replay(db_path: str | Path, decision_id: str, *, contracts: ContractSet | No
     report.check("routed_reason_code", reasons["routed_reason_code"], routed.reason_code)
     report.check("tier", dec["tier"], routed.tier)
 
-    if dec["routed_verdict"] == "ALLOW":
+    if dec["routed_verdict"] == "ALLOW" and contract is not None and contract.effect == "read":
+        if dec["final_verdict"] == "ALLOW":
+            report.check("final_reason_code", dec["reason_code"], "ALL_OBLIGATIONS_PASSED")
+        else:
+            report.notes.append(f"final verdict BLOCK/{dec['reason_code']} is environmental "
+                                "(the read or its audit write failed)")
+    elif dec["routed_verdict"] == "ALLOW":
         final_reason = dec["reason_code"]
         if stored_ob["commit"] is not None and stored_ev["commit"] is not None and asec:
             current = EvidenceBundle.from_json(stored_ev["commit"])

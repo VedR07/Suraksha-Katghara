@@ -30,7 +30,7 @@ import time
 from dataclasses import dataclass
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, JsonValue, ValidationError
 
 MAX_FRAME_BYTES = 400 * 1024  # a 64 KiB proposal can grow about 6x when JSON-escaped
 MAX_HANDSHAKE_BYTES = 1024
@@ -101,6 +101,17 @@ class SubmitDoc(_Doc):
     proposal: str
 
 
+class UntrustedItemDoc(_Doc):
+    """One piece of customer-written text. Data, never instructions."""
+
+    source: str
+    id: str
+    order_id: str | None
+    channel: str
+    received_at: str
+    text: str
+
+
 class AgentResponseDoc(_Doc):
     """Exactly the fields of schemas.result.AgentResponse (checked by a test)."""
 
@@ -111,7 +122,8 @@ class AgentResponseDoc(_Doc):
     failed_check: dict[str, str] | None
     missing_refs: list[str]
     evidence_rounds_left: int | None
-    result: dict[str, str | int] | None
+    result: dict[str, JsonValue] | None
+    untrusted_content: list[UntrustedItemDoc]
 
 
 class ResponseDoc(_Doc):

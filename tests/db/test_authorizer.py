@@ -212,7 +212,9 @@ def test_tier0_reads_only_listed_columns(db) -> None:
     conn.execute("SELECT id, order_id, operation, max_amount_minor, expires_at, used "
                  "FROM approvals").fetchall()
     conn.execute("SELECT * FROM customer_messages").fetchall()
-    for sql in ("SELECT email FROM customers", "SELECT * FROM customers",
+    conn.execute("SELECT id, customer_id, status, expires_at, used FROM change_requests").fetchall()
+    for sql in ("SELECT new_city FROM change_requests", "SELECT verified_by FROM change_requests",
+                "SELECT email FROM customers", "SELECT * FROM customers",
                 "SELECT addr_line1 FROM customers", "SELECT approved_by FROM approvals",
                 "SELECT version FROM orders", "SELECT * FROM change_requests",
                 "SELECT * FROM refunds", "SELECT * FROM actor_permissions",

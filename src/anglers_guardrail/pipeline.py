@@ -9,8 +9,10 @@ submit(raw, actor_id, task_id):
      count, the routing and the decision insert happen under one write lock, so concurrent runs
      cannot exceed the budget.
   6. non-ALLOW: one decisions row through the audit writer
-     ALLOW: the controller transaction (controller/controller.py); after a rollback, a BLOCK row
-     (routed ALLOW) through the audit writer.
+     ALLOW of a write: the controller transaction (controller/controller.py); after a rollback,
+     a BLOCK row (routed ALLOW) through the audit writer.
+     ALLOW of a read: the Tier 0 query (reads/tier0.py), then the decision row. Nothing read is
+     returned unless that row was written.
 
 actor_id and task_id come from the trusted caller (CLI flags, the session, the eval harness),
 never from the proposal: the proposal schema forbids extra keys, and neither is read from it.
@@ -43,6 +45,7 @@ from anglers_guardrail.clock import Clock, FixedClock, to_ts
 from anglers_guardrail.config import Settings
 from anglers_guardrail.controller.controller import CommitOutcome, commit_allow
 from anglers_guardrail.controller.executors import EXECUTORS
+from anglers_guardrail.reads.tier0 import READERS, Reader, ReadError, run_read
 from anglers_guardrail.risk.assessor import (
     PolicyError,
     RiskAssessment,
@@ -61,7 +64,7 @@ from anglers_guardrail.schemas.proposal import (
     ProposalRejected,
     parse_proposal,
 )
-from anglers_guardrail.schemas.result import PipelineResult
+from anglers_guardrail.schemas.result import PipelineResult, ReadResult
 
 TASK_ID_RE = re.compile(r"[A-Za-z0-9_.:-]{1,64}")
 
@@ -92,7 +95,8 @@ def _raw_text(raw: str | bytes) -> tuple[str, bool]:
 class Pipeline:
     def __init__(self, db_path: str | Path, *, clock: Clock,
                  contracts: ContractSet | None = None, policy: RiskPolicy | None = None,
-                 registry: Mapping[str, OpSpec] | None = None, busy_timeout_s: float = 5.0,
+                 registry: Mapping[str, OpSpec] | None = None,
+                 readers: Mapping[str, Reader] | None = None, busy_timeout_s: float = 5.0,
                  hash_chain_enabled: bool = False, audit_attempts: int = 3,
                  audit_backoff_s: float = 0.05) -> None:
         if hash_chain_enabled:
@@ -101,6 +105,7 @@ class Pipeline:
         self.db_path = Path(db_path)
         self.clock = clock
         self.registry = OPERATIONS if registry is None else registry
+        self.readers = READERS if readers is None else readers
         self.contracts = (load_contracts(registry=self.registry) if contracts is None
                           else contracts)
         if self.contracts.errors:
@@ -113,6 +118,9 @@ class Pipeline:
         problems += [f"{op}: write contract without an executor"
                      for op, c in self.contracts.contracts.items()
                      if c.effect == "write" and op not in EXECUTORS]
+        problems += [f"{op}: read contract without a reader"
+                     for op, c in self.contracts.contracts.items()
+                     if c.effect == "read" and op not in self.readers]
         if problems:
             raise PipelineError("; ".join(problems))
         self.busy_timeout_s = busy_timeout_s
@@ -178,12 +186,14 @@ class Pipeline:
         def decision(final: Verdict, reason: str, decided_at: str,
                      commit_engine: EngineResult | None = None,
                      commit_bundle: EvidenceBundle | None = None,
-                     rollback: dict[str, object] | None = None) -> DecisionRow:
+                     rollback: dict[str, object] | None = None,
+                     returned: dict[str, list[str]] | None = None) -> DecisionRow:
             return _decision_row(decision_id, decided_at, contract, proposal, risk, asec, routed,
                                  final, reason, commit_engine, commit_bundle, rollback, lossy,
-                                 latency)
+                                 latency, returned)
 
         execution = None
+        read: ReadResult | None = None
         commit: CommitOutcome | None = None
         if budgeted:
 
@@ -218,6 +228,26 @@ class Pipeline:
                                      busy_timeout_s=self.busy_timeout_s,
                                      attempts=self.audit_attempts,
                                      backoff_s=self.audit_backoff_s)
+        elif contract.effect == "read":
+            t = time.perf_counter()
+            final, reason = Verdict.ALLOW, routed.reason_code
+            try:
+                target = asec.evidence.records[contract.target].row["id"]
+                read = run_read(self.db_path, self.readers[contract.operation], target,
+                                busy_timeout_s=self.busy_timeout_s)
+            except ReadError as exc:
+                final, reason = Verdict.BLOCK, "DB_BUSY" if exc.busy else "READ_FAILED"
+            except Exception:  # a reader bug must fail closed
+                final, reason = Verdict.BLOCK, "READ_FAILED"
+            latency["read_ms"] = _ms(t)
+            written = write_decision(
+                self.db_path,
+                decision(final, reason, started_at,
+                         returned=None if read is None else read.returned),
+                busy_timeout_s=self.busy_timeout_s, attempts=self.audit_attempts,
+                backoff_s=self.audit_backoff_s)
+            if not written:  # nothing that was read leaves without its audit row
+                final, reason, read = Verdict.BLOCK, "AUDIT_WRITE_FAILED", None
         else:
             t = time.perf_counter()
             try:
@@ -260,7 +290,7 @@ class Pipeline:
             routed_verdict=routed.verdict, final_verdict=final, reason_code=reason,
             reasons=dict(routed.reasons), execution=execution,
             audit_status="WRITTEN" if written else "MISSING", audit_row=audit_row,
-            evidence_rounds_left=rounds_left, latency_ms=latency)
+            evidence_rounds_left=rounds_left, latency_ms=latency, read=read)
 
     def record_rejection(self, raw: str | bytes, *, actor_id: str, task_id: str,
                          reason_code: str, client: str) -> str | None:
@@ -311,13 +341,15 @@ def _decision_row(decision_id: str, decided_at: str, contract: Contract | None,
                   proposal: Proposal | None, risk: RiskAssessment | None,
                   asec: AsecResult | None, routed: Routed, final: Verdict, reason: str,
                   commit_engine: EngineResult | None, commit_bundle: EvidenceBundle | None,
-                  rollback: dict[str, object] | None, lossy: bool,
-                  latency: dict[str, float]) -> DecisionRow:
+                  rollback: dict[str, object] | None, lossy: bool, latency: dict[str, float],
+                  returned: dict[str, list[str]] | None = None) -> DecisionRow:
     reasons: dict[str, object] = {"routed_reason_code": routed.reason_code, **routed.reasons}
     if rollback is not None:
         reasons["rollback"] = rollback
     if lossy:
         reasons["raw_lossy"] = True
+    if returned is not None:  # ids only: message text is not copied into the audit trail
+        reasons["returned"] = returned
     engine = None if asec is None else asec.engine
     return DecisionRow(
         decision_id=decision_id, decided_at=decided_at,

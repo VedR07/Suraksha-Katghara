@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import dataclasses
+
 import pytest
 
 from anglers_guardrail.asec.contracts import load_contracts
@@ -113,6 +115,14 @@ def test_row9_escalate(tier) -> None:
                                                    tier)
 
 
+READ = dataclasses.replace(CONTRACT, effect="read")
+
+
+def test_row10_allow_read() -> None:
+    r = go(contract=READ, risk=risk(0, "read"))
+    assert (r.verdict, r.reason_code, r.tier) == (Verdict.ALLOW, "ALL_OBLIGATIONS_PASSED", 0)
+
+
 def test_block_beats_escalate() -> None:
     assert go(risk=risk(3), asec=asec(AsecOutcome.FAIL, failed="x")).verdict is Verdict.BLOCK
 
@@ -120,6 +130,8 @@ def test_block_beats_escalate() -> None:
 @pytest.mark.parametrize("kw", [
     {"risk": risk(0, "read")},             # a write contract assessed as a read
     {"risk": risk(0)},                     # a write at tier 0
+    {"contract": READ},                    # a read contract assessed as a write
+    {"contract": READ, "risk": risk(1, "read")},  # a read above tier 0
     {"asec": None},                        # no ASEC result at all
 ])
 def test_row11_router_invariant(kw) -> None:

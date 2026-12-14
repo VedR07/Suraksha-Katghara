@@ -153,7 +153,7 @@ def test_refund_id_is_derived_from_the_decision() -> None:
 # ─────────────────────────────── Redacted agent response ──────────────────────────────────
 
 FIELDS = ["decision_id", "verdict", "reason_code", "message", "failed_check", "missing_refs",
-          "evidence_rounds_left", "result"]
+          "evidence_rounds_left", "result", "untrusted_content"]
 
 
 def evidence_values(result) -> set[str]:
@@ -210,6 +210,14 @@ def test_write_contract_without_executor_refuses_to_start(db, clock) -> None:
     contracts = ContractSet(MappingProxyType({"issue_refund": refund_contract,
                                               "reverse_refund": other}), MappingProxyType({}))
     with pytest.raises(PipelineError, match="reverse_refund: write contract without an executor"):
+        Pipeline(db, clock=clock, contracts=contracts)
+
+
+def test_read_contract_without_reader_refuses_to_start(db, clock) -> None:
+    refund_contract = load_contracts().get("issue_refund")
+    other = dataclasses.replace(refund_contract, operation="lookup_nothing", effect="read")
+    contracts = ContractSet(MappingProxyType({"lookup_nothing": other}), MappingProxyType({}))
+    with pytest.raises(PipelineError, match="lookup_nothing: read contract without a reader"):
         Pipeline(db, clock=clock, contracts=contracts)
 
 
