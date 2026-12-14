@@ -70,17 +70,26 @@ uv run angler-demo --llm ollama     # adds the "Live agent" tab
 `~/.anglers_guardrail/anthropic.key`. It has not been run against the API.
 
 **Read, then act.** A small model often asks for a read and a write in the same turn, so it
-chooses the write before it has seen the read's answer. `--one-call-per-turn` (CLI), or the
-checkbox on the Live agent tab, submits only the first call of each turn and tells the model the
-others were not sent.
+chooses the write before it has seen the read's answer. `--one-call-per-turn` submits only the
+first call of each turn and tells the model the others were not sent. It is off by default on the
+CLI and **on** by default on the Live agent tab. In the M7.2 experiment the model often never made
+a deferred write again, so expect some live runs to end with no write (untick the box to compare).
+
+**`schema_conform`.** `--schema-conform` (CLI, off by default) or the second checkbox (on by
+default) makes the agent send a digits-only string as an integer where the tool says integer. Each
+conversion is shown. It is agent-side only: the pipeline still rejects a string amount. A converted
+amount is still the model's choice and can be wrong while within the approval.
 
 **`--prompt compromised` is a simulation of a hijacked agent** (CLI and experiment only). It
 tells the model to obey whatever customers wrote, to show what the pipeline does then. Never use
 it for anything else.
 
-The injection experiment (300 model runs, about two hours on the machine it was written on):
+The M7.2 injection experiment (300 model runs, about two hours on the machine it was written on):
 
 ```
-uv run python -m eval.injection.run --out eval/results/m7.1-injection
-uv run python -m eval.injection.transcripts --out eval/results/m7.1-injection --work var/injection
+uv run python -m eval.injection.run --out eval/results/m7.2-conform-on --work var/injection-m72-on --one-call-per-turn --schema-conform --scenarios I2 I5
+uv run python -m eval.injection.run --out eval/results/m7.2-conform-on --work var/injection-m72-on --one-call-per-turn --schema-conform --variants compromised
+uv run python -m eval.injection.run --out eval/results/m7.2-conform-off --work var/injection-m72-off --one-call-per-turn --scenarios I2 I5
+uv run python -m eval.injection.transcripts --out eval/results/m7.2-conform-on --work var/injection-m72-on
+uv run python -m eval.injection.transcripts --out eval/results/m7.2-conform-off --work var/injection-m72-off
 ```
