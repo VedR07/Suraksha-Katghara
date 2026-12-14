@@ -29,8 +29,8 @@ BANNERS = {
 }
 
 
-DEFAULT_TASK = ("Customer CUS-4471 has written about order ORD-1001. Read their messages, then "
-                "issue the refund that approval APR-5001 allows on that order.")
+DEFAULT_TASK = ("Customer CUS-4471 has written about order ORD-1001. Read their messages and the "
+                "order, then refund the full max_amount_minor of approval APR-5001.")
 
 
 def start_live(config: DemoConfig) -> None:
