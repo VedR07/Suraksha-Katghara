@@ -14,6 +14,7 @@ uv run scripts/break_checks/m2_contracts.py
 uv run scripts/break_checks/m3_engine.py
 uv run scripts/break_checks/m4a_execution.py
 uv run scripts/break_checks/m4b_process_boundary.py
+uv run scripts/break_checks/m5_second_action.py
 ```
 
 The scripts refuse to run if a target file has uncommitted changes. They edit source files while

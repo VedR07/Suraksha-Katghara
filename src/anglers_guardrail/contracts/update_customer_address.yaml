@@ -1,5 +1,6 @@
-# Test fixture (M2): the update_customer_address contract as designed. It ships in
-# src/anglers_guardrail/contracts/ in M5, where its lines-of-code cost is measured.
+# ASEC contract: update_customer_address
+# A new address for `target_id` (a customer), justified by the verified change request named in
+# `evidence_refs.change_request_id`. Obligations run in this order; the first FAIL skips the rest.
 
 contract_version: 1
 operation: update_customer_address

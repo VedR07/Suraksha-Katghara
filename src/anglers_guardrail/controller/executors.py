@@ -3,7 +3,7 @@
 An executor never receives the proposal. It gets the evidence re-read at commit time and only
 the proposal fields its WRITE_SPEC marks as `claim` (values the contract bounds, e.g. an amount
 within an approval, rather than pins to an evidence value). Every other value it writes comes
-from trusted evidence. tests/controller/test_executors.py checks each WRITE_SPEC against the
+from trusted evidence. tests/pipeline/test_allow.py checks each WRITE_SPEC against the
 contract: a `claim` field must be witnessed only by bounding obligations (within_amount), and a
 field pinned by an equality obligation must be written from evidence.
 """
@@ -102,7 +102,60 @@ def execute_issue_refund(conn: sqlite3.Connection, *, evidence: EvidenceBundle,
                 "currency": currency})
 
 
+_ADDRESS_COLUMNS = ("addr_line1", "addr_line2", "city", "region", "postal_code", "country")
+
+# Every field is pinned by the contract to the verified change request, so nothing is a claim:
+# the record's values are written, even where the proposal differs in case or spacing.
+UPDATE_CUSTOMER_ADDRESS = WriteSpec("update_customer_address", MappingProxyType({
+    "target_id": "customer.id",
+    "evidence_refs.change_request_id": "change_request.id",
+    **{f"params.{c}": f"change_request.new_{c}" for c in _ADDRESS_COLUMNS},
+}))
+
+
+def history_id_for(decision_id: str) -> str:
+    """Deterministic address history id from the decision id."""
+    return f"ADH-{uuid.UUID(decision_id).int % 10**18:018d}"
+
+
+def execute_update_customer_address(conn: sqlite3.Connection, *, evidence: EvidenceBundle,
+                                    claims: Mapping[str, object], decision_id: str,
+                                    now: datetime) -> ExecutionRecord:
+    """Record the address being replaced, then write the change request's values. The change
+    request was consumed just before."""
+    spec = UPDATE_CUSTOMER_ADDRESS
+    customer_id = _value(spec, "target_id", evidence, claims)
+    request_id = _value(spec, "evidence_refs.change_request_id", evidence, claims)
+    new = {c: _value(spec, f"params.{c}", evidence, claims) for c in _ADDRESS_COLUMNS}
+    customer = evidence.records["customer"].row
+    request = evidence.records["change_request"].row
+    history_id = history_id_for(decision_id)
+    old = {c: customer[c] for c in _ADDRESS_COLUMNS}
+    conn.execute(
+        "INSERT INTO customer_address_history (id, customer_id, prev_addr_line1,"
+        " prev_addr_line2, prev_city, prev_region, prev_postal_code, prev_country,"
+        " replaced_by_decision_id, recorded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (history_id, customer_id, *old.values(), decision_id, to_ts(now)))
+    cur = conn.execute(
+        "UPDATE customers SET addr_line1 = ?, addr_line2 = ?, city = ?, region = ?,"
+        " postal_code = ?, country = ?, version = version + 1 WHERE id = ? AND version = ?",
+        (*new.values(), customer_id, customer["version"]))
+    if cur.rowcount != 1:
+        raise StaleWrite(f"customer {customer_id} changed")
+    return ExecutionRecord(
+        op="update_customer_address", target_id=customer_id,
+        before={"customer": {**old, "version": customer["version"]},
+                "change_request": {"used": request["used"], "version": request["version"]}},
+        after={"customer": {**new, "version": customer["version"] + 1},
+               "change_request": {"used": 1, "version": request["version"] + 1},
+               "history": {"id": history_id}},
+        consumed_table="change_requests", consumed_id=request_id,
+        result={"customer_id": customer_id, "change_request_id": request_id,
+                "history_id": history_id})
+
+
 Executor = Callable[..., ExecutionRecord]
 EXECUTORS: Mapping[str, tuple[WriteSpec, Executor]] = MappingProxyType({
     "issue_refund": (ISSUE_REFUND, execute_issue_refund),
+    "update_customer_address": (UPDATE_CUSTOMER_ADDRESS, execute_update_customer_address),
 })

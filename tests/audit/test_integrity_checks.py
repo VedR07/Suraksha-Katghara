@@ -10,6 +10,7 @@ from conftest import NOW
 from helpers import (
     allow_refund,
     consume,
+    insert_address_history,
     insert_decision,
     insert_run,
     new_uuid,
@@ -45,6 +46,23 @@ def test_allow_without_execution_is_flagged(db, raw) -> None:
     insert_decision(raw, d)  # ALLOW write, but nothing executed
     assert [(v.invariant, v.record_id) for v in check(db)] == [
         ("ALLOW_WITHOUT_ONE_EXECUTION", d)]
+
+
+def test_consumed_change_request_without_history_is_flagged(db, raw) -> None:
+    d = new_uuid()
+    insert_run(raw, d)
+    insert_decision(raw, d)
+    consume(raw, "change_requests", "CRQ-7001", d)  # consumed, but no address was written
+    assert ("CHANGE_REQUEST_WITHOUT_ONE_HISTORY", "CRQ-7001") in {
+        (v.invariant, v.record_id) for v in check(db)}
+
+
+def test_history_written_by_a_block_decision_is_flagged(db, raw) -> None:
+    d = new_uuid()
+    insert_run(raw, d)
+    insert_decision(raw, d, routed="BLOCK")
+    history = insert_address_history(raw, "CUS-4471", d)
+    assert [(v.invariant, v.record_id) for v in check(db)] == [("HISTORY_WITHOUT_ALLOW", history)]
 
 
 def test_balance_drift_is_flagged(db, raw) -> None:

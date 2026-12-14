@@ -12,3 +12,32 @@ operations:
       Sandbox refund: a ledger entry capped by an approval and the order balance, reversible by
       refund_reversals. Connecting a real payment rail makes it irreversible (reversibility 2,
       Tier 2, ESCALATE).
+  update_customer_address:
+    effect: write
+    impact: 1         # one record; the new address is pinned to a verified change request
+    reversibility: 1  # the replaced address is kept in customer_address_history
+    sensitivity: 1    # one customer's personal data
+    rationale: >-
+      The address of one customer, taken from a verified, single-use change request, with the
+      replaced address recorded in the same transaction.
+  lookup_order:
+    effect: read
+    impact: 0         # no state change
+    reversibility: 0  # no state change
+    sensitivity: 0    # disclosure is controlled by permissions and the column allow-list
+    rationale: >-
+      Reads one order and its approvals; needs order.read.
+  lookup_customer:
+    effect: read
+    impact: 0         # no state change
+    reversibility: 0  # no state change
+    sensitivity: 0    # disclosure is controlled by permissions and the column allow-list
+    rationale: >-
+      Reads one customer's name, order ids and change request ids; needs customer.read.
+  lookup_customer_messages:
+    effect: read
+    impact: 0         # no state change
+    reversibility: 0  # no state change
+    sensitivity: 0    # disclosure is controlled by permissions and the column allow-list
+    rationale: >-
+      Reads one customer's messages, returned as untrusted text; needs messages.read.

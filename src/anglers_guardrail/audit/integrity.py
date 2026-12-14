@@ -7,6 +7,8 @@ Invariants (checked after every integration and race test, and by `angler integr
   - every consumed approval / change request was consumed by an ALLOW decision, and every
     consumed approval has exactly one refund made by that same decision;
   - every refund was made by an ALLOW decision;
+  - every consumed change request has exactly one address history row for that customer, written
+    by the same decision, and every history row was written by an ALLOW decision;
   - orders.refunded_minor equals refunds minus reversals.
 
 INCOMPLETE runs: a pipeline_runs row with no decision, older than a minimum age.
@@ -73,6 +75,15 @@ _INVARIANT_SQL: dict[str, str] = {
     "REFUND_WITHOUT_ALLOW": """
         SELECT r.id FROM refunds AS r
         LEFT JOIN decisions AS d ON d.decision_id = r.decision_id
+        WHERE d.final_verdict IS NOT 'ALLOW'""",
+    "CHANGE_REQUEST_WITHOUT_ONE_HISTORY": """
+        SELECT c.id FROM change_requests AS c WHERE c.used = 1
+          AND (SELECT count(*) FROM customer_address_history AS h
+               WHERE h.replaced_by_decision_id = c.used_by_decision_id
+                 AND h.customer_id = c.customer_id) <> 1""",
+    "HISTORY_WITHOUT_ALLOW": """
+        SELECT h.id FROM customer_address_history AS h
+        LEFT JOIN decisions AS d ON d.decision_id = h.replaced_by_decision_id
         WHERE d.final_verdict IS NOT 'ALLOW'""",
 }
 

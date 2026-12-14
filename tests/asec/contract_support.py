@@ -1,5 +1,5 @@
-"""Test support: the update_customer_address operation (a fixture until M5), the contract texts,
-and helpers that run proposals through the real resolver and engine (`verify`)."""
+"""Test support: the shipped contract texts and helpers that run proposals through the real
+resolver and engine (`verify`)."""
 
 from __future__ import annotations
 
@@ -11,40 +11,17 @@ from anglers_guardrail.asec.engine import AsecOutcome
 from anglers_guardrail.asec.verify import AsecResult, verify
 from anglers_guardrail.clock import Clock, FixedClock
 from anglers_guardrail.schemas.decisions import ObligationOutcome, SkipReason
-from anglers_guardrail.schemas.operations import (
-    OPERATIONS,
-    CountryCode,
-    OpSpec,
-    StrictModel,
-    id_type,
-    safe_text,
-)
+from anglers_guardrail.schemas.operations import OPERATIONS, AddressParams
 from anglers_guardrail.schemas.proposal import parse_proposal
 from conftest import NOW
 
-FIXTURES = Path(__file__).parent / "fixtures"
-ADDRESS_CONTRACT_PATH = FIXTURES / "update_customer_address.yaml"
+__all__ = ["ADDRESS_CONTRACT_TEXT", "REFUND_CONTRACT_TEXT", "REGISTRY", "AddressParams",
+           "assert_blocked_by", "assert_passes", "describe", "load", "outcomes", "run"]
 
-
-class AddressParams(StrictModel):
-    addr_line1: safe_text(1, 200)
-    addr_line2: safe_text(0, 200)
-    city: safe_text(1, 100)
-    region: safe_text(1, 100)
-    postal_code: safe_text(1, 20)
-    country: CountryCode
-
-
-class AddressRefs(StrictModel):
-    change_request_id: id_type("CRQ") | None = None
-
-
-ADDRESS_SPEC = OpSpec("update_customer_address", "CUS", AddressParams, AddressRefs)
-REGISTRY = {**OPERATIONS, ADDRESS_SPEC.name: ADDRESS_SPEC}
-
-REFUND_CONTRACT_TEXT = (Path(__file__).parents[2] / "src" / "anglers_guardrail" / "contracts"
-                        / "issue_refund.yaml").read_text("utf-8")
-ADDRESS_CONTRACT_TEXT = ADDRESS_CONTRACT_PATH.read_text("utf-8")
+CONTRACTS = Path(__file__).parents[2] / "src" / "anglers_guardrail" / "contracts"
+REGISTRY = dict(OPERATIONS)
+REFUND_CONTRACT_TEXT = (CONTRACTS / "issue_refund.yaml").read_text("utf-8")
+ADDRESS_CONTRACT_TEXT = (CONTRACTS / "update_customer_address.yaml").read_text("utf-8")
 
 
 def load(text: str, op: str) -> Contract:

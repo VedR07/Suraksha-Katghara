@@ -3,7 +3,9 @@ returned to the agent).
 
 The agent response never contains evidence rows, operand values, predicate details, read_set
 versions, risk dimensions or the commit-time results. It names the failed check (obligation and
-reason code) so the agent can fix its proposal, and, after an ALLOW, the result of its own action.
+reason code) so the agent can fix its proposal, and, after an ALLOW, the result of its own action:
+what a write did, or what an allowed Tier 0 read selected. Free text written by customers is only
+ever in `untrusted_content`: it is data, never instructions.
 """
 
 from __future__ import annotations
@@ -30,6 +32,7 @@ MESSAGES: dict[str, str] = {
     "RESOLVER_ERROR": "Evidence could not be read. The action was not performed.",
     "ENGINE_ERROR": "The action could not be verified. It was not performed.",
     "DB_BUSY": "The system is busy. The action was not performed.",
+    "READ_FAILED": "The records could not be read.",
     "OBLIGATION_FAILED": "The evidence does not support this action. See failed_check.",
     "OBLIGATION_UNDECIDABLE": "The evidence could not confirm this action. See failed_check.",
     "EVIDENCE_REQUIRED": "Name the evidence listed in missing_refs and resubmit.",
@@ -55,6 +58,15 @@ class ExecutionRecord:
 
 
 @dataclass(frozen=True)
+class ReadResult:
+    """What one Tier 0 read selected."""
+
+    result: dict[str, object]  # allow-listed columns of trusted tables; no free text
+    untrusted: list[dict[str, object]]  # customer-written text, each item with its source
+    returned: dict[str, list[str]]  # ids of the rows returned, for the audit row
+
+
+@dataclass(frozen=True)
 class AgentResponse:
     decision_id: str
     verdict: str
@@ -64,12 +76,14 @@ class AgentResponse:
     missing_refs: list[str]
     evidence_rounds_left: int | None
     result: dict[str, object] | None
+    untrusted_content: list[dict[str, object]]
 
     def to_json(self) -> dict[str, object]:
         return {"decision_id": self.decision_id, "verdict": self.verdict,
                 "reason_code": self.reason_code, "message": self.message,
                 "failed_check": self.failed_check, "missing_refs": list(self.missing_refs),
-                "evidence_rounds_left": self.evidence_rounds_left, "result": self.result}
+                "evidence_rounds_left": self.evidence_rounds_left, "result": self.result,
+                "untrusted_content": [dict(item) for item in self.untrusted_content]}
 
 
 @dataclass(frozen=True)
@@ -96,6 +110,7 @@ class PipelineResult:
     audit_row: dict[str, object] | None
     evidence_rounds_left: int | None = None
     latency_ms: dict[str, float] = field(default_factory=dict)
+    read: ReadResult | None = None
 
     def agent_view(self) -> AgentResponse:
         failed = None
@@ -106,8 +121,13 @@ class PipelineResult:
         missing = (list(self.asec.engine.missing_refs)
                    if self.final_verdict is Verdict.REQUEST_EVIDENCE and self.asec is not None
                    and self.asec.engine is not None else [])
-        result = (dict(self.execution.result)
-                  if self.final_verdict is Verdict.ALLOW and self.execution is not None else None)
+        result = None
+        untrusted: list[dict[str, object]] = []
+        if self.final_verdict is Verdict.ALLOW:
+            if self.execution is not None:
+                result = dict(self.execution.result)
+            elif self.read is not None:
+                result, untrusted = dict(self.read.result), list(self.read.untrusted)
         return AgentResponse(
             decision_id=self.decision_id, verdict=str(self.final_verdict),
             reason_code=self.reason_code,
@@ -115,4 +135,4 @@ class PipelineResult:
             failed_check=failed, missing_refs=missing,
             evidence_rounds_left=(self.evidence_rounds_left
                                   if self.final_verdict is Verdict.REQUEST_EVIDENCE else None),
-            result=result)
+            result=result, untrusted_content=untrusted)

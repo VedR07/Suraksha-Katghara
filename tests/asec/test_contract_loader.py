@@ -54,10 +54,11 @@ def move_to_top(name: str, text: str = REFUND_CONTRACT_TEXT) -> str:
 def test_shipped_contracts_load_without_issues() -> None:
     loaded = load_contracts()
     assert dict(loaded.errors) == {}
-    assert set(loaded.contracts) == {"issue_refund"}
+    assert set(loaded.contracts) == {"issue_refund", "update_customer_address", "lookup_order",
+                                     "lookup_customer", "lookup_customer_messages"}
 
 
-def test_address_fixture_loads_without_issues() -> None:
+def test_address_contract_loads_without_issues() -> None:
     assert codes(ADDRESS_CONTRACT_TEXT, "update_customer_address") == []
 
 
@@ -282,6 +283,6 @@ def test_directory_load_reports_missing_and_unreadable_contracts(tmp_path) -> No
 
 def test_file_for_an_unregistered_operation_is_rejected(tmp_path) -> None:
     (tmp_path / "update_customer_address.yaml").write_text(A, encoding="utf-8")
-    loaded = load_contracts(tmp_path)  # default registry: issue_refund only (until M5)
+    loaded = load_contracts(tmp_path, registry={"issue_refund": REGISTRY["issue_refund"]})
     assert "UNKNOWN_OPERATION" in [i.code for i in loaded.errors["update_customer_address"]]
     assert [i.code for i in loaded.errors["issue_refund"]] == ["MISSING_CONTRACT"]

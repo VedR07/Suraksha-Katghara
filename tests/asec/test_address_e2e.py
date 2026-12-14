@@ -1,4 +1,4 @@
-"""update_customer_address (test fixture contract) end to end through the real resolver and
+"""update_customer_address (the shipped contract) end to end through the real resolver and
 engine: CRQ-7001 is a verified change request for CUS-4471 with the address below."""
 
 from __future__ import annotations

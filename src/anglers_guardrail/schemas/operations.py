@@ -94,10 +94,31 @@ class IssueRefundRefs(StrictModel):
     approval_id: id_type("APR") | None = None
 
 
+# ─────────────────────────────── update_customer_address ──────────────────────────────────
+# Length bounds match the CHECKs on customers and change_requests.
+
+
+class AddressParams(StrictModel):
+    addr_line1: safe_text(1, 200)
+    addr_line2: safe_text(0, 200)
+    city: safe_text(1, 100)
+    region: safe_text(1, 100)
+    postal_code: safe_text(1, 20)
+    country: CountryCode
+
+
+class AddressRefs(StrictModel):
+    change_request_id: id_type("CRQ") | None = None
+
+
 # ─────────────────────────────── Registry ─────────────────────────────────────────────────
-# One entry per operation that has a contract. update_customer_address and the Tier 0 reads are
-# added in M5, so the lines-of-code cost of adding an action is measured from that commit.
+# One entry per operation that has a contract.
 
 OPERATIONS: dict[str, OpSpec] = {
     "issue_refund": OpSpec("issue_refund", "ORD", IssueRefundParams, IssueRefundRefs),
+    "update_customer_address": OpSpec("update_customer_address", "CUS", AddressParams,
+                                      AddressRefs),
+    "lookup_order": OpSpec("lookup_order", "ORD", NoParams, NoRefs),
+    "lookup_customer": OpSpec("lookup_customer", "CUS", NoParams, NoRefs),
+    "lookup_customer_messages": OpSpec("lookup_customer_messages", "CUS", NoParams, NoRefs),
 }

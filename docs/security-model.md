@@ -131,3 +131,45 @@ rows, or read the service's memory, including session keys. It can also import t
 from the installed package. Containing it needs a separate OS account and file permissions on the
 database directory, which this project does not set up or test. Loopback traffic is
 authenticated at connection time but not encrypted or signed per message.
+
+## Implemented in M5 (address action and Tier 0 reads)
+
+### What controls read disclosure
+
+Read disclosure is controlled by **permissions** (`order.read`, `customer.read`,
+`messages.read`, checked by each read contract before anything is queried) and by the
+**`tier0_read` column allow-list** in `db/access_policy.yaml`, enforced by the SQLite authorizer.
+It is **not** controlled by the risk tier: every read is Tier 0, and the risk dimensions rate the
+harm of a change of state.
+
+- A read returns no address, email, approver, verifier, permission or new-address value (tested).
+- Nothing that was read is returned unless its decision row was written; the row records the ids
+  returned, not message text. The decision row does store the verification evidence (the actor,
+  the target record and its full columns), as for every operation.
+
+### Read limits
+
+- **Permission is per actor, not per customer.** Any actor with `order.read` can read any order,
+  and likewise for customers and messages. There is no ownership or assignment check.
+- **Not the verification snapshot.** The read queries run just after verification, in their own
+  read transaction. A permission revoked, or a record changed, in that window is not seen by the
+  verification that allowed the read.
+
+### Untrusted text
+
+- Customer message text is returned only in `untrusted_content`, each item naming its source,
+  never in `result`; the runner escapes invisible characters before printing. **This marking does
+  not stop a language model from following the text.** The protection is that whatever the model
+  then proposes is verified against trusted records like any other proposal.
+- `customers.full_name` is returned in `result` and is not marked, although a name is ultimately
+  customer-supplied.
+
+### Address changes
+
+- The controller writes the verified change request's values, never the proposal's, records the
+  replaced address in the same transaction, and consumes the change request.
+- No database trigger requires a consumed change request for an address update (unlike
+  refunds): it would conflict with the planned revert operation. The integrity check detects a
+  consumed change request without its history row, and a history row without an ALLOW decision.
+- `delete_order` and `delete_customer` are blocked as unknown operations: no delete exists. This
+  is not a comparison of a read permission with a delete.

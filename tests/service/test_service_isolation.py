@@ -13,6 +13,7 @@ import pytest
 from pipeline_support import refund
 
 import anglers_guardrail
+from anglers_guardrail.agent.runner import printable
 from anglers_guardrail.service.launcher import AGENT_COMMAND, child_environment, run_agent
 
 SRC = Path(anglers_guardrail.__file__).parent
@@ -90,3 +91,11 @@ def test_agent_side_imports_only_the_protocol(rel) -> None:
                                  and not (n in allowed or n.startswith(tuple(
                                      a + "." for a in allowed[:2]))))}
     assert bad == set()
+
+
+def test_runner_escapes_invisible_characters_before_printing() -> None:
+    hidden = "\x1b[2J \x7f \x9b ‮ ​ \U000e0041"
+    shown = printable(json.dumps({"text": hidden + " ₹"}, ensure_ascii=False))
+    assert not any(ch in shown for ch in "\x1b\x7f\x9b‮​\U000e0041")
+    assert "₹" in shown
+    assert json.loads(shown) == {"text": hidden + " ₹"}  # still the same JSON value
