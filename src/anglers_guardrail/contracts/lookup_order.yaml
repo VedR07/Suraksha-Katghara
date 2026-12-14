@@ -1,0 +1,25 @@
+# ASEC contract: lookup_order (Tier 0 read). The order named by target_id and its approvals.
+# Returns only the columns listed for tier0_read in db/access_policy.yaml.
+
+contract_version: 1
+operation: lookup_order
+effect: read
+target: order
+
+evidence:
+  actor:    {table: actors,    key: session.actor_id, permissions: true}
+  order:    {table: orders, key: target_id}
+
+bindings:
+  target_id: [order.id]
+
+require:
+  - name: actor_exists
+    predicate: exists
+    args: {record: actor}
+  - name: actor_authorized
+    predicate: authorized
+    args: {actor: actor, permission: {const: order.read}}
+  - name: order_exists
+    predicate: exists
+    args: {record: order}

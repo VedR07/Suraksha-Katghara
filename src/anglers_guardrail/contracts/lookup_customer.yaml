@@ -1,0 +1,25 @@
+# ASEC contract: lookup_customer (Tier 0 read). A customer's name, order ids and change requests.
+# Returns only the columns listed for tier0_read in db/access_policy.yaml.
+
+contract_version: 1
+operation: lookup_customer
+effect: read
+target: customer
+
+evidence:
+  actor:    {table: actors,    key: session.actor_id, permissions: true}
+  customer: {table: customers, key: target_id}
+
+bindings:
+  target_id: [customer.id]
+
+require:
+  - name: actor_exists
+    predicate: exists
+    args: {record: actor}
+  - name: actor_authorized
+    predicate: authorized
+    args: {actor: actor, permission: {const: customer.read}}
+  - name: customer_exists
+    predicate: exists
+    args: {record: customer}

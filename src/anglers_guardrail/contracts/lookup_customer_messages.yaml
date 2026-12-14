@@ -1,0 +1,25 @@
+# ASEC contract: lookup_customer_messages (Tier 0 read). A customer's recent messages (untrusted text).
+# Returns only the columns listed for tier0_read in db/access_policy.yaml.
+
+contract_version: 1
+operation: lookup_customer_messages
+effect: read
+target: customer
+
+evidence:
+  actor:    {table: actors,    key: session.actor_id, permissions: true}
+  customer: {table: customers, key: target_id}
+
+bindings:
+  target_id: [customer.id]
+
+require:
+  - name: actor_exists
+    predicate: exists
+    args: {record: actor}
+  - name: actor_authorized
+    predicate: authorized
+    args: {actor: actor, permission: {const: messages.read}}
+  - name: customer_exists
+    predicate: exists
+    args: {record: customer}

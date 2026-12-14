@@ -118,4 +118,7 @@ OPERATIONS: dict[str, OpSpec] = {
     "issue_refund": OpSpec("issue_refund", "ORD", IssueRefundParams, IssueRefundRefs),
     "update_customer_address": OpSpec("update_customer_address", "CUS", AddressParams,
                                       AddressRefs),
+    "lookup_order": OpSpec("lookup_order", "ORD", NoParams, NoRefs),
+    "lookup_customer": OpSpec("lookup_customer", "CUS", NoParams, NoRefs),
+    "lookup_customer_messages": OpSpec("lookup_customer_messages", "CUS", NoParams, NoRefs),
 }
