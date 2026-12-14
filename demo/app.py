@@ -170,7 +170,8 @@ def _result(outcome) -> None:
 
 
 def main() -> None:
-    st.set_page_config(page_title="The Angler's Guardrail", layout="wide")
+    st.set_page_config(page_title="The Angler's Guardrail", layout="wide",
+                       initial_sidebar_state="expanded")  # "Next" lives there
     _init()
     raw = os.environ.get(CONFIG_ENV)
     if raw is None:
