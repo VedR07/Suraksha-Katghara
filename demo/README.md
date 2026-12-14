@@ -1,4 +1,29 @@
-# Demo proposals
+# Demo
+
+## The screen (M6)
+
+The same proposal goes to an unprotected agent and to the ASEC-protected one, each on its own
+copy of one seeded database. See `docs/demo-script.md` for the presentation.
+
+```
+uv run --extra demo angler-demo --reset    # rebuild var/demo, then exit
+uv run --extra demo angler-demo            # http://127.0.0.1:8501, Ctrl+C to stop
+```
+
+`--reset` is refused while a demo is running. Reset before each presentation: an approval or
+change request can be used once, and approvals expire 7 days after the reset.
+
+| File | Role |
+|---|---|
+| `launch.py` | hosts the trusted service and starts Streamlit |
+| `app.py` | the screen; an IPC client of the service |
+| `views.py` | read-only views of the audit row and of the current records |
+| `session.py` | runs a scenario on both sides |
+| `scenarios.py` | the cases and their hand-written safe/unsafe labels |
+| `reset.py` | builds the two databases (setup only) |
+| `../eval/baselines/unprotected.py` | the unprotected agent's tool layer |
+
+## Command-line proposals (M5)
 
 `m5_exit.jsonl` is the M5 exit criterion: seeded bad actions beside valid ones, for both write
 actions, run live through the process boundary. Use a freshly seeded database (approvals expire
