@@ -17,11 +17,13 @@ WRITER = "src/anglers_guardrail/audit/writer.py"
 BREAKS = [
     Break("(1) server accepts any MAC", SERVER,
           "        if not p.same_mac(expected, auth.mac) or session is None:\n",
-          "        if session is None:\n"),
+          "        if session is None:\n",
+          tests=("tests/service",)),
     Break("(2) client does not verify the server", CLIENT,
           '            if not p.same_mac(p.mac(c.key, "server", c.session_id, hello.nonce, '
           "nonce), ok.mac):\n",
-          "            if False:\n"),
+          "            if False:\n",
+          tests=("tests/service",)),
     Break("(3) actor and task taken from the message", SERVER,
           "        request = p.parse_request(body)\n",
           "        try:\n"
@@ -32,17 +34,21 @@ BREAKS = [
           '            body = __import__("json").dumps(claim).encode()\n'
           "        except Exception:\n"
           "            pass\n"
-          "        request = p.parse_request(body)\n"),
+          "        request = p.parse_request(body)\n",
+          tests=("tests/service",)),
     Break("(4) extra message keys allowed", PROTOCOL,
           "    if IDENTITY_KEYS & set(data):\n"
           "        return Violation(IDENTITY_CLAIM_REJECTED, IDENTITY_CLAIM_REJECTED, False)\n"
           "    if set(data) - set(SubmitDoc.model_fields):\n"
           "        return Violation(PROTOCOL_VIOLATION, PROTOCOL_VIOLATION, False)\n",
-          "    data = {k: v for k, v in data.items() if k in SubmitDoc.model_fields}\n"),
+          "    data = {k: v for k, v in data.items() if k in SubmitDoc.model_fields}\n",
+          tests=("tests/service",)),
     Break("(5) identity rejection not audited", SERVER,
-          "            self._record(session, body, request.reason)\n", ""),
+          "            self._record(session, body, request.reason)\n", "",
+          tests=("tests/service",)),
     Break("(6) no frame size cap", PROTOCOL,
-          "    if size > max_bytes:\n", "    if False:\n"),
+          "    if size > max_bytes:\n", "    if False:\n",
+          tests=("tests/service",)),
     Break("(7) handshake run in the accept loop", SERVER,
           "            self._spawn(self._serve, (sock,))\n",
           "            self._connections.add(sock)\n"
@@ -53,33 +59,42 @@ BREAKS = [
           "                continue\n"
           "            finally:\n"
           "                self._unauthenticated.release()\n"
-          "            self._spawn(self._requests, (sock, session))\n"),
+          "            self._spawn(self._requests, (sock, session))\n",
+          tests=("tests/service",)),
     Break("(8) no handshake deadline", SERVER,
-          "        limit = self.limits.handshake_timeout\n", "        limit = 3600.0\n"),
+          "        limit = self.limits.handshake_timeout\n", "        limit = 3600.0\n",
+          tests=("tests/service",)),
     Break("(9) reply carries PipelineResult fields", SERVER,
           "            response = result.agent_view().to_json()\n",
           "            response = result.agent_view().to_json()\n"
-          '            response["reasons"] = result.reasons\n'),
+          '            response["reasons"] = result.reasons\n',
+          tests=("tests/service",)),
     Break("(10) agent runner imports the pipeline", RUNNER,
           "from anglers_guardrail.service.client import AgentClient, Credentials\n",
           "from anglers_guardrail.pipeline import Pipeline  # noqa: F401\n"
-          "from anglers_guardrail.service.client import AgentClient, Credentials\n"),
+          "from anglers_guardrail.service.client import AgentClient, Credentials\n",
+          tests=("tests/service",)),
     Break("(11) ANGLER_* variables passed to the agent", LAUNCHER,
           "    return {k: v for k, v in os.environ.items() if not "
           'k.upper().startswith("ANGLER_")}\n',
-          "    return dict(os.environ)\n"),
+          "    return dict(os.environ)\n",
+          tests=("tests/service",)),
     Break("(12) no per-key lock in the service", SERVER,
-          "            with lock:\n                yield\n", "            yield\n"),
+          "            with lock:\n                yield\n", "            yield\n",
+          tests=("tests/service",)),
     Break("(13) count taken outside the write lock", WRITER,
           '                conn.execute("BEGIN IMMEDIATE")\n                row = decide()\n',
-          '                row = decide()\n                conn.execute("BEGIN IMMEDIATE")\n'),
+          '                row = decide()\n                conn.execute("BEGIN IMMEDIATE")\n',
+          tests=("tests/service",)),
     Break("(14) a lost reply reported as BLOCK", CLIENT,
           "            self.close()\n            return Reply(OUTCOME_UNKNOWN)\n",
           "            self.close()\n"
-          '            return Reply(RESPONSE, response={"verdict": "BLOCK"})\n'),
+          '            return Reply(RESPONSE, response={"verdict": "BLOCK"})\n',
+          tests=("tests/service",)),
     Break("(15) a revoked session still accepted", SERVER,
           "                return\n            session.revoked = True\n",
-          "                return\n"),
+          "                return\n",
+          tests=("tests/service",)),
 ]
 
 if __name__ == "__main__":

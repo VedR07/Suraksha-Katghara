@@ -18,13 +18,16 @@ BREAKS = [
           "CREATE TRIGGER approvals_used_locked BEFORE UPDATE ON approvals\n"
           "WHEN OLD.used = 1\n"
           "BEGIN SELECT RAISE(ABORT, 'locked: approval already used'); END;\n",
-          ""),
+          "",
+          tests=("tests/db",)),
     Break("(b) allow audit_writer_conn to UPDATE decisions", POLICY,
           "    insert: [pipeline_runs, decisions]\n",
           "    insert: [pipeline_runs, decisions]\n    update:\n      decisions: "
-          + DECISION_COLS + "\n"),
+          + DECISION_COLS + "\n",
+          tests=("tests/db",)),
     Break("(c) remove the tier IS NOT NULL check", SQL,
-          "OR (tier IS NOT NULL AND tier IN (0, 1)", "OR (tier IN (0, 1)"),
+          "OR (tier IS NOT NULL AND tier IN (0, 1)", "OR (tier IN (0, 1)",
+          tests=("tests/db",)),
 ]
 
 if __name__ == "__main__":
