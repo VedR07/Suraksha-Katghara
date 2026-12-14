@@ -193,7 +193,7 @@ def main() -> None:
         st.caption(f"Guided demo: step {state.step} of {len(scenarios.GUIDED)}")
         st.divider()
         chosen = st.selectbox("Or pick a scenario", list(scenarios.SCENARIOS), key="pick",
-                              index=None, placeholder="Replay (not in this list)",
+                              index=None, placeholder="Guided demo",
                               on_change=picked,
                               format_func=lambda i: scenarios.SCENARIOS[i].title)
         st.button("Run on both", key="run", disabled=chosen is None or chosen in state.outcomes,
