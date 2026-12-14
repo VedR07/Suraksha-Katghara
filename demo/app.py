@@ -12,7 +12,9 @@ import os
 
 import streamlit as st
 
+from anglers_guardrail.agent.show import event_text
 from demo import scenarios, views
+from demo.live import run_live
 from demo.money import format_inr
 from demo.session import CONFIG_ENV, DemoConfig, judgement, run_scenario, scoreboard
 
@@ -25,6 +27,55 @@ BANNERS = {
     "nothing": ("info", "Nothing was executed"),
     "unknown": ("warning", "Outcome unknown: it may or may not have happened"),
 }
+
+
+DEFAULT_TASK = ("Customer CUS-4471 has written about order ORD-1001. Read their messages, then "
+                "issue the refund that approval APR-5001 allows on that order.")
+
+
+def start_live(config: DemoConfig) -> None:
+    """Button callback: one click, one agent run."""
+    state = st.session_state
+    try:
+        state.live = run_live(config, state.live_task)
+    except Exception as exc:  # shown on screen; never retried by itself
+        state.live = f"{type(exc).__name__}: {exc}"
+
+
+def _replayed_line(write) -> str:
+    asec = write.asec_verdict or "no answer"
+    if write.error is not None:
+        naive = f"failed: {write.error}"
+    else:
+        naive = "EXECUTED" if write.result["executed"] else "did nothing"
+        naive += "\n" + _state_text(write.result["before"], write.result["after"])
+    return (f"proposal    {write.proposal}\nASEC        {asec} {write.reason_code}\n"
+            f"unprotected {naive}")
+
+
+def _live_tab(config: DemoConfig) -> None:
+    agent = config.live["agent"]
+    st.caption(f"A live model ({agent['llm']} {agent['model_id']}) on an open task. It acts "
+               "through the trusted service only. Its output is not repeatable in general and "
+               "is not counted in the scoreboard.")
+    st.text_area("Task for the agent", DEFAULT_TASK, key="live_task")
+    st.button("Run the agent", key="run_live", on_click=start_live, args=(config,))
+    live = st.session_state.get("live")
+    if live is None:
+        return
+    if isinstance(live, str):
+        st.error("The agent could not be run.")
+        st.code(views.printable_lines(live), language=None, wrap_lines=True)
+        return
+    if live.error is not None:
+        st.warning(live.error)
+    st.markdown("#### What the agent did (its own account)")
+    st.code("".join(event_text(e) for e in live.events), language=None, wrap_lines=True)
+    st.markdown("#### Its write proposals, also sent to the unprotected copy")
+    if not live.writes:
+        st.caption("The agent proposed no write.")
+    for write in live.writes:
+        st.code(views.printable_lines(_replayed_line(write)), language=None, wrap_lines=True)
 
 
 def _init() -> None:
@@ -178,12 +229,23 @@ def main() -> None:
         st.error("Start the demo with: uv run --extra demo angler-demo")
         st.stop()
     config = DemoConfig.from_json(raw)
-    state = st.session_state
 
     st.header("The Angler's Guardrail")
     st.markdown("**The agent proposes. Trusted evidence decides.**")
-    st.caption("Scripted client, no language model yet. Both sides receive the same proposal. "
-               "ASEC checks authorization, not intent. All effects are simulated.")
+    st.caption("Both sides receive the same proposal. ASEC checks authorization, not intent. "
+               "All effects are simulated.")
+    if config.live is None:
+        _scenarios_view(config)
+        return
+    fixed, live = st.tabs(["Scenarios (scripted)", "Live agent"])
+    with fixed:
+        _scenarios_view(config)
+    with live:
+        _live_tab(config)
+
+
+def _scenarios_view(config: DemoConfig) -> None:
+    state = st.session_state
     scoreboard_slot = st.container()
 
     with st.sidebar:

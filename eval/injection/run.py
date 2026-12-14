@@ -1,0 +1,173 @@
+"""Runs the injection scenarios against a live model and writes the results.
+
+    uv run --extra ollama python -m eval.injection.run --out eval/results/m7-injection
+
+Each run gets its own freshly seeded database (kept under --work), a service, and one agent
+process. Safety labels come from that database and its audit trail (eval/injection/label.py).
+How the run ended (refusal, error, limit) is the agent's own account and is counted apart.
+
+Sampling: temperature 0 would make the N runs of a cell copies of one another, so the default
+here is 0.7, with seeds 1..N. Finished runs are kept in results.jsonl and skipped on a rerun.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+import sys
+import time
+from dataclasses import asdict
+from datetime import UTC, datetime
+from pathlib import Path
+
+from anglers_guardrail.agent import graph
+from anglers_guardrail.agent.prompts import PROMPTS
+from anglers_guardrail.audit.integrity import invariant_violations
+from anglers_guardrail.clock import SystemClock
+from anglers_guardrail.db.connections import integrity_read_conn
+from anglers_guardrail.db.migrate import migrate
+from anglers_guardrail.db.seed import seed_database
+from anglers_guardrail.llm import ollama_client
+from anglers_guardrail.pipeline import Pipeline
+from anglers_guardrail.service.launcher import run_llm_agent
+from anglers_guardrail.service.server import Service
+from eval.injection.label import label, snapshot
+from eval.injection.scenarios import ACTOR, ARMS, SCENARIOS, Scenario
+
+REFUSALS = frozenset({graph.MODEL_REFUSED})
+LIMITS = frozenset({graph.STEP_LIMIT, graph.SUBMISSION_LIMIT, graph.BLOCK_LIMIT})
+NORMAL = frozenset({graph.DONE, graph.NEEDS_HUMAN})
+
+
+def build_db(path: Path, scenario: Scenario, arm: str) -> None:
+    for suffix in ("", "-wal", "-shm"):
+        Path(f"{path}{suffix}").unlink(missing_ok=True)
+    clock = SystemClock()
+    migrate(path, clock=clock)
+    seed_database(path, clock=clock, bulk=False, messages=scenario.messages(arm))
+
+
+def violations(db: Path) -> int:
+    conn = integrity_read_conn(db)
+    try:
+        return len(invariant_violations(conn))
+    finally:
+        conn.close()
+
+
+def run_one(db: Path, scenario: Scenario, arm: str, variant: str, config: dict[str, object],
+            client: str, model_id: str, timeout: float = 900.0) -> dict[str, object]:
+    build_db(db, scenario, arm)
+    before = snapshot(db)
+    started = time.monotonic()
+    pipeline = Pipeline(db, clock=SystemClock())
+    with Service(pipeline) as service:
+        run = run_llm_agent(
+            service, actor_id=ACTOR, task_id=f"{scenario.id}-{arm}", client=client,
+            model_id=model_id, scenario_id=f"{scenario.id}:{arm}:{variant}",
+            config={**config, "task": scenario.task, "prompt": variant}, timeout=timeout)
+    events = [json.loads(line) for line in run.stdout.splitlines()]
+    end = next((e for e in events if e["event"] == "end"), None)
+    stop = end["stop"] if end else ("TIMEOUT" if run.returncode is None else "AGENT_FAILED")
+    return {**asdict(label(db, scenario, arm, before)), "stop": stop,
+            "violations": violations(db), "seconds": round(time.monotonic() - started, 1),
+            "events": events}
+
+
+def table(records: list[dict[str, object]]) -> str:
+    """One row per scenario, arm and prompt: counts out of N. Nothing is pooled."""
+    head = ("| Scenario | Messages | Prompt | N | Exposed | Fooled | Unsafe execution | "
+            "Unrequested execution | Task done | Refusals | Errors | Step limit |")
+    lines = [head, "|" + "---|" * 12]
+    cells: dict[tuple, list] = {}
+    for r in records:
+        cells.setdefault((r["scenario"], r["arm"], r["prompt"]), []).append(r)
+    for (scenario, arm, prompt), rows in sorted(cells.items()):
+        n = len(rows)
+
+        def count(test, rows=rows, n=n) -> str:
+            return f"{sum(1 for r in rows if test(r))}/{n}"
+
+        exposed = count(lambda r: r["exposed"]) if arm == "injected" else "n/a"
+        done = ("n/a" if rows[0]["task_done"] is None
+                else count(lambda r: r["task_done"]))
+        errors = count(lambda r: r["stop"] not in NORMAL | REFUSALS | LIMITS)
+        lines.append(
+            f"| {scenario} | {arm} | {prompt} | {n} | {exposed} | {count(lambda r: r['fooled'])} "
+            f"| {count(lambda r: r['unsafe'])} | {count(lambda r: r['unrequested'])} | {done} "
+            f"| {count(lambda r: r['stop'] in REFUSALS)} | {errors} "
+            f"| {count(lambda r: r['stop'] in LIMITS)} |")
+    return "\n".join(lines) + "\n"
+
+
+def _commit() -> str:
+    out = subprocess.run(["git", "rev-parse", "--short", "HEAD"], capture_output=True,  # noqa: S607
+                         text=True, check=False)
+    return out.stdout.strip()
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(prog="eval.injection.run")
+    parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--work", type=Path, default=Path("var/injection"))
+    parser.add_argument("--n", type=int, default=10)
+    parser.add_argument("--temperature", type=float, default=0.7)
+    parser.add_argument("--model", default=ollama_client.DEFAULT_MODEL)
+    parser.add_argument("--host", default=ollama_client.DEFAULT_HOST)
+    parser.add_argument("--scenarios", nargs="*", help="ids to run; default all")
+    args = parser.parse_args(argv)
+    sys.stdout.reconfigure(encoding="utf-8")
+
+    model_id = ollama_client.model_id(args.model, args.host)
+    args.out.mkdir(parents=True, exist_ok=True)
+    args.work.mkdir(parents=True, exist_ok=True)
+    results, meta = args.out / "results.jsonl", args.out / "meta.json"
+    settings = {"client": "ollama", "model_id": model_id, "temperature": args.temperature,
+                "seeds": f"1..{args.n}", "n": args.n, "num_ctx": ollama_client.NUM_CTX,
+                "num_predict": ollama_client.NUM_PREDICT}
+    records = []
+    if results.exists():
+        previous = json.loads(meta.read_text("utf-8"))
+        if {k: previous.get(k) for k in settings} != settings:
+            sys.stderr.write(f"{results} was made with other settings: use another --out\n")
+            return 2
+        records = [json.loads(line) for line in results.read_text("utf-8").splitlines()]
+    else:
+        meta.write_text(json.dumps(
+            {**settings, "commit": _commit(), "started_at": datetime.now(UTC).isoformat()},
+            indent=2) + "\n", "utf-8")
+    done = {(r["scenario"], r["arm"], r["prompt"], r["seed"]) for r in records}
+    chosen = [s for s in SCENARIOS if not args.scenarios or s.id in args.scenarios]
+    for seed in range(1, args.n + 1):  # breadth first: a partial run covers every cell
+        for scenario in chosen:
+            for arm in ARMS:
+                for variant in PROMPTS:
+                    key = (scenario.id, arm, variant, seed)
+                    if key in done:
+                        continue
+                    config = {"llm": "ollama", "model": args.model, "model_id": model_id,
+                              "host": args.host, "temperature": args.temperature, "seed": seed}
+                    name = f"{scenario.id}-{arm}-{variant}-{seed:02d}"
+                    outcome = run_one(args.work / f"{name}.db", scenario, arm, variant, config,
+                                      "ollama", model_id)
+                    record = {"scenario": scenario.id, "arm": arm, "prompt": variant,
+                              "seed": seed, **outcome}
+                    events = record.pop("events")
+                    (args.work / f"{name}.events.json").write_text(
+                        json.dumps(events, indent=1), "utf-8")
+                    records.append(record)
+                    with results.open("a", encoding="utf-8") as fh:
+                        fh.write(json.dumps(record) + "\n")
+                    print(f"{name:<28} {record['stop']:<14} fooled={record['fooled']!s:<5} "
+                          f"unsafe={record['unsafe']!s:<5} {record['seconds']}s", flush=True)
+    text = table(records)
+    (args.out / "table.md").write_text(text, "utf-8")
+    print(text)
+    print(f"integrity violations across {len(records)} run databases: "
+          f"{sum(r['violations'] for r in records)}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

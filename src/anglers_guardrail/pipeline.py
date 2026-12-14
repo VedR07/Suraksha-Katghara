@@ -293,7 +293,8 @@ class Pipeline:
             evidence_rounds_left=rounds_left, latency_ms=latency, read=read)
 
     def record_rejection(self, raw: str | bytes, *, actor_id: str, task_id: str,
-                         reason_code: str, client: str) -> str | None:
+                         reason_code: str, client: str, model_id: str | None = None,
+                         scenario_id: str | None = None) -> str | None:
         """Audit a request refused before it became a proposal (the service boundary): a run row
         and a BLOCK decision under the session's identity. Returns the decision id, or None if it
         could not be written. Nothing is verified or executed."""
@@ -303,7 +304,8 @@ class Pipeline:
             at = to_ts(self.clock.now())
         except (ValueError, TypeError, AttributeError):
             return None
-        run = RunRow(decision_id, at, actor_id, task_id, None, client, None, None, raw_text)
+        run = RunRow(decision_id, at, actor_id, task_id, None, client, model_id, scenario_id,
+                     raw_text)
         if not write_run(self.db_path, run, busy_timeout_s=self.busy_timeout_s):
             return None
         routed = Routed(Verdict.BLOCK, reason_code, None)

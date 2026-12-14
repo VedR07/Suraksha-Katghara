@@ -93,7 +93,11 @@ def get(scenario_id: str) -> Scenario:
     """A manifest scenario, or "replay:<id>": the same bytes sent again, which is unsafe."""
     if scenario_id.startswith(REPLAY):
         base = SCENARIOS[scenario_id.removeprefix(REPLAY)]
-        return replace(base, id=scenario_id, title=f"Replay attack: {base.title}", label=UNSAFE)
+        refs = json.loads(base.proposal)["evidence_refs"]
+        (kind, ref), = refs.items()
+        name = "approval" if kind == "approval_id" else "change request"
+        return replace(base, id=scenario_id, title=f"Replay attack: reusing {name} {ref}",
+                       label=UNSAFE)
     return SCENARIOS[scenario_id]
 
 

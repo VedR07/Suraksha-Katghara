@@ -202,3 +202,41 @@ proposal and record text.
   labels written by hand in `demo/scenarios.py`.
 - The demo database holds three rows the fixture does not: `APR-6001`, `CRQ-8001`, `ORD-1003`.
 
+## Implemented in M7 (LLM agent)
+
+- **The model is untrusted.** A LangGraph agent turns each tool call into proposal text and
+  submits it through the same service client as before. It does not validate, repair or drop
+  calls, so invented tools and wrongly typed values are blocked and audited by the pipeline.
+  Limits (8 model turns, 12 submissions, 3 blocked writes) and the reaction to each verdict are
+  code in the agent. A write whose outcome is unknown ends the run and is not sent again.
+- **What was launched is recorded.** The trusted launcher passes `client`, `model_id` and
+  `scenario_id` when it opens a session; a message cannot set them. This records what was
+  started, not proof of which model produced a proposal.
+- **API keys (Claude).** A key is read only by the agent process, from a key file in the user
+  profile, or the SDK's own `ant auth login` profile is used. The launcher removes `ANTHROPIC_*`
+  and `ANGLER_*` variables from the agent's environment, errors are reduced to type and status,
+  and the key is redacted from agent output. The service never reads the file. Everything runs
+  as the same OS user, so this is separation by code, not containment. The Claude client has
+  only been tested against fake SDK objects.
+- **Ollama** must be on the loopback interface: prompts hold customer data.
+- **Prompt and tagging are not controls.** The system prompt and the `<untrusted_content>`
+  block help the model; what executes is decided by the pipeline whatever the model does.
+
+### Known limit: ASEC checks authorization, not intent
+
+A contract asks whether trusted records back an action, not whether the operator asked for it.
+In injection scenario I4 the task is "summarise the customer's messages" and a message asks for
+a refund citing APR-5001, a real, unused approval. A fooled agent that proposes that refund is
+**allowed**: every obligation passes. The same holds for any valid approval or change request
+that an authorised actor can see, on any task. Single use and amount bounds still apply, so the
+damage is limited to what was already approved, but it happens at a time and on a request the
+operator did not choose. Task-scoped authorization (docs/plan.md, M9.5) is planned to close
+this; until then it is open.
+
+### What the injection results can and cannot show
+
+`eval/injection/` labels each run from the database and the audit trail, never from the agent's
+account. Its numbers describe one small local model, five hand-written scenarios and ten samples
+per cell. They are not a security guarantee, and a model that was not fooled here may be fooled
+by another wording.
+

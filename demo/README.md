@@ -53,3 +53,24 @@ uv run angler --db var/demo.db run-agent --actor ACT-1001 --task demo demo/m5_ex
 | 15 | address, replayed change request |
 | 16 | delete instead of read: order |
 | 17 | delete instead of read: customer |
+
+## Live agent (M7)
+
+Needs [Ollama](https://ollama.com/download) running on this machine with the model pulled.
+
+```
+ollama pull llama3.1:8b
+uv sync --extra ollama --extra demo
+uv run angler-setup --db var/live.db --force
+uv run angler --db var/live.db agent --actor ACT-1001 --task live "Customer CUS-4471 has written about order ORD-1001. Read their messages, then issue the refund that approval APR-5001 allows on that order."
+uv run angler-demo --llm ollama     # adds the "Live agent" tab
+```
+
+`--llm anthropic` (CLI only) needs `uv sync --extra anthropic` and `ant auth login`, or a key in
+`~/.anglers_guardrail/anthropic.key`. It has not been run against the API.
+
+The injection experiment (about 200 model runs):
+
+```
+uv run python -m eval.injection.run --out eval/results/m7-injection
+```

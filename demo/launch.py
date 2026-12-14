@@ -22,10 +22,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from anglers_guardrail.clock import SystemClock
+from anglers_guardrail.llm import ollama_client
 from anglers_guardrail.pipeline import Pipeline
 from anglers_guardrail.service.server import Service
 from demo.reset import ASEC_DB, UNPROTECTED_DB, reset
-from demo.scenarios import SCENARIOS
+from demo.scenarios import AGENT, SCENARIOS
 from demo.session import CONFIG_ENV, DemoConfig
 
 APP = Path(__file__).with_name("app.py")
@@ -70,11 +71,26 @@ def streamlit_command(port: int) -> list[str]:
             "--theme.primaryColor", "#4c8bf5"]  # red is kept for harm done
 
 
-def open_config(service: Service, asec_db: Path, unprotected_db: Path) -> DemoConfig:
+def open_config(service: Service, asec_db: Path, unprotected_db: Path,
+                agent: dict[str, object] | None = None) -> DemoConfig:
+    """`agent` is the model configuration for the "Live agent" tab (agent/llm_runner.py); the
+    tab gets its own session, recorded with that client and model."""
     task = f"demo-{datetime.now(UTC):%Y%m%dT%H%M%S}"
     actors = sorted({s.actor for s in SCENARIOS.values()})
     sessions = {a: service.open_session(actor_id=a, task_id=task) for a in actors}
-    return DemoConfig(asec_db.resolve(), unprotected_db.resolve(), sessions)
+    live = None
+    if agent is not None:
+        credentials = service.open_session(actor_id=AGENT, task_id=f"{task}-live",
+                                           client=str(agent["llm"]),
+                                           model_id=str(agent["model_id"]))
+        live = {"credentials": credentials.to_json(), "agent": agent}
+    return DemoConfig(asec_db.resolve(), unprotected_db.resolve(), sessions, live)
+
+
+def live_agent(model: str) -> dict[str, object]:
+    """Raises OSError or LookupError if Ollama or the model is not there."""
+    return {"llm": "ollama", "model": model, "model_id": ollama_client.model_id(model),
+            "host": ollama_client.DEFAULT_HOST, "temperature": 0.0, "seed": 7}
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -83,6 +99,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dir", type=Path, default=Path("var/demo"))
     parser.add_argument("--port", type=int, default=8501)
     parser.add_argument("--no-browser", action="store_true")
+    parser.add_argument("--llm", choices=("ollama",),
+                        help="add the Live agent tab (needs the ollama extra and a running model)")
+    parser.add_argument("--model", default=ollama_client.DEFAULT_MODEL)
     args = parser.parse_args(argv)
     for stream in (sys.stdout, sys.stderr):
         stream.reconfigure(encoding="utf-8")
@@ -97,15 +116,24 @@ def main(argv: list[str] | None = None) -> int:
             if time.time() - asec.stat().st_mtime > STALE_AFTER_S:
                 print("warning: the demo data is over a day old; approvals expire after 7 days. "
                       "Rebuild with: angler-demo --reset")
-            return _serve(asec, unprotected, args.port, open_browser=not args.no_browser)
+            agent = None
+            if args.llm:
+                try:
+                    agent = live_agent(args.model)
+                except (OSError, LookupError) as exc:
+                    sys.stderr.write(f"cannot use the model: {exc}\n")
+                    return 2
+            return _serve(asec, unprotected, args.port, open_browser=not args.no_browser,
+                          agent=agent)
     except DemoRunning as exc:
         sys.stderr.write(f"{exc}; stop it with Ctrl+C first\n")
         return 2
 
 
-def _serve(asec: Path, unprotected: Path, port: int, *, open_browser: bool) -> int:
+def _serve(asec: Path, unprotected: Path, port: int, *, open_browser: bool,
+           agent: dict[str, object] | None = None) -> int:
     with Service(Pipeline(asec, clock=SystemClock())) as service:
-        config = open_config(service, asec, unprotected)
+        config = open_config(service, asec, unprotected, agent)
         env = {**os.environ, CONFIG_ENV: config.to_json(), "PYTHONIOENCODING": "utf-8"}
         child = subprocess.Popen(streamlit_command(port), env=env)  # noqa: S603
         url = f"http://127.0.0.1:{port}"

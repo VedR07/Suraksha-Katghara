@@ -49,6 +49,9 @@ class _Session:
     key: bytes
     actor_id: str
     task_id: str
+    client: str  # what the trusted launcher says it started: recorded, never read from a message
+    model_id: str | None
+    scenario_id: str | None
     requests: int = 0
     connections: set[socket.socket] = field(default_factory=set)
     revoked: bool = False
@@ -118,13 +121,22 @@ class Service:
 
     # ── sessions (trusted callers only) ─────────────────────────────────────────────────────
 
-    def open_session(self, *, actor_id: str, task_id: str) -> Credentials:
+    def open_session(self, *, actor_id: str, task_id: str, client: str = "service",
+                     model_id: str | None = None,
+                     scenario_id: str | None = None) -> Credentials:
+        """`client`, `model_id` and `scenario_id` go into every audit run of this session."""
         if type(task_id) is not str or not TASK_ID_RE.fullmatch(task_id):
             raise ValueError("task_id must be 1-64 characters from [A-Za-z0-9_.:-]")
         if type(actor_id) is not str or not 1 <= len(actor_id) <= 64:
             raise ValueError("actor_id must be a 1-64 character string")
+        if type(client) is not str or not 1 <= len(client) <= 32:
+            raise ValueError("client must be a 1-32 character string")
+        for name, value in (("model_id", model_id), ("scenario_id", scenario_id)):
+            if value is not None and (type(value) is not str or not 1 <= len(value) <= 128):
+                raise ValueError(f"{name} must be None or a 1-128 character string")
         host, port = self.address
-        session = _Session(p.new_session_id(), p.new_key(), actor_id, task_id)
+        session = _Session(p.new_session_id(), p.new_key(), actor_id, task_id, client,
+                           model_id, scenario_id)
         with self._guard:
             self._sessions[session.session_id] = session
         return Credentials(host, port, session.session_id, session.key)
@@ -249,7 +261,9 @@ class Service:
         try:
             with self._serialized(session, request.proposal):
                 result = self.pipeline.submit(request.proposal, actor_id=session.actor_id,
-                                              task_id=session.task_id, client="service")
+                                              task_id=session.task_id, client=session.client,
+                                              model_id=session.model_id,
+                                              scenario_id=session.scenario_id)
             response = result.agent_view().to_json()
         except Exception:
             log.exception("request failed")
@@ -264,7 +278,8 @@ class Service:
         try:
             self.pipeline.record_rejection(body, actor_id=session.actor_id,
                                            task_id=session.task_id, reason_code=reason,
-                                           client="service")
+                                           client=session.client, model_id=session.model_id,
+                                           scenario_id=session.scenario_id)
         except Exception:
             log.exception("could not audit a rejected request")
 
