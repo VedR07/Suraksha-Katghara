@@ -17,7 +17,7 @@ angler-demo = "demo.launch:main"
 
 [project.optional-dependencies]
 ollama = ["ollama>=0.3"]
-anthropic = ["anthropic>=0.40"]
+anthropic = ["anthropic>=1.0"]
 demo = ["streamlit>=1.50"]
 
 [dependency-groups]
@@ -40,6 +40,7 @@ testpaths = ["tests"]
 pythonpath = [".", "tests", "tests/pipeline", "tests/service", "tests/demo"]
 addopts = "-ra --strict-markers --strict-config"
 xfail_strict = true
+markers = ["live: needs a real model; run with ANGLER_LIVE=1"]
 
 [tool.ruff]
 line-length = 100

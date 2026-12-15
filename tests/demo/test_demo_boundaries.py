@@ -9,11 +9,12 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-UI = ["__init__", "app", "money", "scenarios", "session", "views"]
+UI = ["__init__", "app", "live", "money", "scenarios", "session", "views"]
 FORBIDDEN_IN_UI = (
     "sqlite3", "anglers_guardrail.pipeline", "anglers_guardrail.controller",
     "anglers_guardrail.service.server", "anglers_guardrail.router", "anglers_guardrail.asec",
-    "anglers_guardrail.db.migrate", "anglers_guardrail.db.seed", "demo.launch", "demo.reset")
+    "anglers_guardrail.db.migrate", "anglers_guardrail.db.seed", "demo.launch", "demo.reset",
+    "anglers_guardrail.llm", "anglers_guardrail.service.launcher")
 
 
 def _imports(path):
@@ -47,7 +48,8 @@ def _loaded_after(statement):
 
 
 def test_importing_the_ui_loads_no_pipeline_or_controller():
-    loaded = _loaded_after("import demo.session, demo.views, demo.scenarios, demo.money")
+    loaded = _loaded_after("import demo.session, demo.views, demo.scenarios, demo.money, "
+                           "demo.live, anglers_guardrail.agent.show")
     assert "anglers_guardrail.service.client" in loaded  # the check can see imports
     for module in loaded:
         assert not any(_under(module, bad) for bad in FORBIDDEN_IN_UI if bad != "sqlite3"), module

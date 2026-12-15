@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import ast
 import json
+import subprocess
 import sys
 from pathlib import Path
 
@@ -80,17 +81,41 @@ def imports(rel: str) -> set[str]:
     return out
 
 
-@pytest.mark.parametrize("rel", ["agent/runner.py", "agent/graph.py", "agent/tools.py",
-                                 "agent/prompts.py", "service/client.py",
-                                 "service/protocol.py", "service/__init__.py"])
+UNTRUSTED = sorted(path.relative_to(SRC).as_posix()
+                   for package in ("agent", "llm") for path in (SRC / package).glob("*.py"))
+
+
+@pytest.mark.parametrize("rel", [*UNTRUSTED, "service/client.py", "service/protocol.py",
+                                 "service/__init__.py"])
 def test_agent_side_imports_only_the_protocol(rel) -> None:
-    allowed = ("anglers_guardrail.service.client", "anglers_guardrail.service.protocol",
-               "anglers_guardrail.service")
+    """The untrusted side is the agent and llm packages plus the service client and protocol:
+    they may import each other and nothing else of this project."""
+    packages = ("anglers_guardrail.agent", "anglers_guardrail.llm",
+                "anglers_guardrail.service.client", "anglers_guardrail.service.protocol")
     bad = {n for n in imports(rel)
            if n == "sqlite3" or (n.startswith("anglers_guardrail")
-                                 and not (n in allowed or n.startswith(tuple(
-                                     a + "." for a in allowed[:2]))))}
+                                 and n != "anglers_guardrail.service"
+                                 and not (n in packages
+                                          or n.startswith(tuple(a + "." for a in packages))))}
     assert bad == set()
+
+
+def test_llm_agent_process_loads_no_database_side_module() -> None:
+    code = ("import sys, json; import anglers_guardrail.agent.llm_runner as r;"
+            "r.build_client({'llm': 'scripted', 'script': []}, []);"
+            "print(json.dumps(sorted(sys.modules)))")
+    out = subprocess.run([sys.executable, "-I", "-c", code],  # noqa: S603 - fixed code
+                         capture_output=True, text=True,
+                         check=True)
+    loaded = [m for m in json.loads(out.stdout)
+              if any(m == f or m.startswith(f + ".") for f in FORBIDDEN_MODULES)]
+    assert loaded == []
+
+
+def test_child_environment_drops_every_anthropic_variable(monkeypatch) -> None:
+    for name in ("ANTHROPIC_API_KEY", "ANTHROPIC_LOG", "anthropic_auth_token"):
+        monkeypatch.setenv(name, "x")
+    assert [k for k in child_environment() if k.upper().startswith("ANTHROPIC_")] == []
 
 
 def test_runner_escapes_invisible_characters_before_printing() -> None:

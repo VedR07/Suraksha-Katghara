@@ -1,7 +1,8 @@
 """Start an agent process for one session of a running service (trusted side).
 
 The child gets its session credentials and proposals on stdin only: nothing secret is in its
-arguments or environment, every ANGLER_* variable is removed, its working directory is an empty
+arguments or environment, every ANGLER_* and ANTHROPIC_* variable is removed (an API key or SDK
+debug logging set in this process does not reach the child), its working directory is an empty
 temporary folder, and Python runs isolated (-I). It is given no database path, handle or
 credential. This is not containment against a hostile agent running as the same OS user (see
 docs/security-model.md).
@@ -10,16 +11,18 @@ docs/security-model.md).
 from __future__ import annotations
 
 import json
-import os
 import subprocess
 import sys
 import tempfile
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from anglers_guardrail.service.client import Credentials
+from anglers_guardrail.service.environment import LLM_AGENT_MODULE, child_environment
 from anglers_guardrail.service.server import Service
 
 AGENT_COMMAND = (sys.executable, "-I", "-m", "anglers_guardrail.agent.runner")
+LLM_AGENT_COMMAND = (sys.executable, "-I", "-m", LLM_AGENT_MODULE)
 
 
 @dataclass(frozen=True)
@@ -29,15 +32,28 @@ class AgentRun:
     stderr: str
 
 
-def child_environment() -> dict[str, str]:
-    return {k: v for k, v in os.environ.items() if not k.upper().startswith("ANGLER_")}
-
-
 def run_agent(service: Service, *, actor_id: str, task_id: str, proposals: Sequence[str],
               command: Sequence[str] = AGENT_COMMAND, timeout: float = 300.0) -> AgentRun:
     """Open a session, run one agent process to completion, revoke the session."""
     credentials = service.open_session(actor_id=actor_id, task_id=task_id)
-    stdin = "\n".join([json.dumps(credentials.to_json()), *proposals]) + "\n"
+    return _run_child(service, credentials, proposals, command, timeout)
+
+
+def run_llm_agent(service: Service, *, actor_id: str, task_id: str,
+                  config: dict[str, object], client: str, model_id: str,
+                  scenario_id: str | None = None,
+                  command: Sequence[str] = LLM_AGENT_COMMAND,
+                  timeout: float = 900.0) -> AgentRun:
+    """Run one open task with a model. `config` is what agent/llm_runner.py reads. `client` and
+    `model_id` are recorded with every submission as what this side launched."""
+    credentials = service.open_session(actor_id=actor_id, task_id=task_id, client=client,
+                                       model_id=model_id, scenario_id=scenario_id)
+    return _run_child(service, credentials, [json.dumps(config)], command, timeout)
+
+
+def _run_child(service: Service, credentials: Credentials, lines: Sequence[str],
+               command: Sequence[str], timeout: float) -> AgentRun:
+    stdin = "\n".join([json.dumps(credentials.to_json()), *lines]) + "\n"
     try:
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as cwd:
             proc = subprocess.Popen(  # noqa: S603 - trusted command, no shell

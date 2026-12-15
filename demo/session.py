@@ -23,17 +23,21 @@ class DemoConfig:
     asec_db: Path
     unprotected_db: Path
     sessions: dict[str, Credentials]  # actor id -> IPC session
+    # For the "Live agent" tab: {"credentials": its own session, "agent": the model config}.
+    live: dict[str, dict[str, object]] | None = None
 
     def to_json(self) -> str:
         return json.dumps({"asec_db": str(self.asec_db),
                            "unprotected_db": str(self.unprotected_db),
-                           "sessions": {a: c.to_json() for a, c in self.sessions.items()}})
+                           "sessions": {a: c.to_json() for a, c in self.sessions.items()},
+                           "live": self.live})
 
     @classmethod
     def from_json(cls, text: str) -> DemoConfig:
         data = json.loads(text)
         return cls(Path(data["asec_db"]), Path(data["unprotected_db"]),
-                   {a: Credentials.from_json(c) for a, c in data["sessions"].items()})
+                   {a: Credentials.from_json(c) for a, c in data["sessions"].items()},
+                   data.get("live"))
 
 
 def baseline(db: Path, command: dict[str, object]) -> dict[str, object]:

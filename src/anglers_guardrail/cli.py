@@ -8,6 +8,11 @@
 run-agent starts the trusted service here and the agent in a separate process that is given no
 database path or handle.
 
+  angler agent --actor ACT-1001 --task T1 "Refund ORD-1001 under approval APR-5001."
+
+agent runs one open task with a model (--llm ollama, anthropic or scripted) in the same kind of
+separate process, and prints each step.
+
 The database is --db, else ANGLER_DB_PATH, else var/sandbox.db. actor_id and task_id come from
 these flags (the trusted caller), never from the proposal.
 """
@@ -20,14 +25,18 @@ import sys
 from datetime import timedelta
 from pathlib import Path
 
+from anglers_guardrail.agent.prompts import GUARDED, PROMPTS, describe
+from anglers_guardrail.agent.runner import printable
+from anglers_guardrail.agent.show import event_text
 from anglers_guardrail.audit.integrity import incomplete_runs, invariant_violations
 from anglers_guardrail.audit.replay import replay
 from anglers_guardrail.clock import SystemClock
 from anglers_guardrail.config import Settings
 from anglers_guardrail.db.connections import integrity_read_conn
+from anglers_guardrail.llm import anthropic_client, ollama_client
 from anglers_guardrail.pipeline import Pipeline, PipelineError
 from anglers_guardrail.schemas.result import PipelineResult
-from anglers_guardrail.service.launcher import run_agent
+from anglers_guardrail.service.launcher import run_agent, run_llm_agent
 from anglers_guardrail.service.server import Service
 
 
@@ -68,6 +77,31 @@ def _short(value: object) -> str:
     return text if len(text) <= 80 else text[:77] + "..."
 
 
+def agent_setup(args) -> tuple[dict[str, object], str]:
+    """The run configuration for the agent process, and the model_id to record. Raises OSError,
+    LookupError or ValueError if the model cannot be used."""
+    config: dict[str, object] = {"llm": args.llm, "task": args.instruction,
+                                 "prompt": args.prompt,
+                                 "one_call_per_turn": args.one_call_per_turn,
+                                 "schema_conform": args.schema_conform}
+    if args.llm == "ollama":
+        model = args.model or ollama_client.DEFAULT_MODEL
+        model_id = ollama_client.model_id(model, args.host)
+        config |= {"model": model, "model_id": model_id, "host": args.host,
+                   "temperature": args.temperature, "seed": args.seed}
+    elif args.llm == "anthropic":
+        model_id = args.model or anthropic_client.DEFAULT_MODEL
+        config |= {"model": model_id, "key_file": args.key_file}
+    else:
+        if args.script is None:
+            raise ValueError("--llm scripted needs --script FILE")
+        script = Path(args.script)
+        model_id = f"script:{script.stem}"[:128]
+        config |= {"script": json.loads(script.read_text("utf-8")),
+                   "script_label": script.stem}
+    return config, model_id
+
+
 def main(argv: list[str] | None = None, out=None) -> int:
     if out is None:
         # Redirected streams on Windows default to the ANSI code page, which cannot encode the
@@ -92,6 +126,25 @@ def main(argv: list[str] | None = None, out=None) -> int:
     p_agent.add_argument("--task", required=True)
     p_agent.add_argument("--timeout", type=float, default=300.0)
     p_agent.add_argument("proposals")
+    p_llm = sub.add_parser("agent")
+    p_llm.add_argument("--actor", required=True)
+    p_llm.add_argument("--task", required=True)
+    p_llm.add_argument("--llm", choices=("ollama", "anthropic", "scripted"), default="ollama")
+    p_llm.add_argument("--model")
+    p_llm.add_argument("--prompt", choices=sorted(PROMPTS), default=GUARDED,
+                       help="compromised is a simulation of a hijacked agent")
+    p_llm.add_argument("--one-call-per-turn", action="store_true",
+                       help="submit only the first tool call of a model turn (read, then act)")
+    p_llm.add_argument("--schema-conform", action="store_true",
+                       help="agent side: send a digit string as an integer where the tool "
+                            "says integer")
+    p_llm.add_argument("--host", default=ollama_client.DEFAULT_HOST)
+    p_llm.add_argument("--temperature", type=float, default=0.0)
+    p_llm.add_argument("--seed", type=int, default=7)
+    p_llm.add_argument("--key-file")
+    p_llm.add_argument("--script")
+    p_llm.add_argument("--timeout", type=float, default=900.0)
+    p_llm.add_argument("instruction", help="the open task, in words")
     args = parser.parse_args(argv)
 
     settings = Settings.from_env()
@@ -110,6 +163,36 @@ def main(argv: list[str] | None = None, out=None) -> int:
         out.write(run.stdout)
         if run.returncode != 0:
             out.write(f"agent exited with {run.returncode}: {run.stderr.strip()[-500:]}\n")
+            return 1
+        return 0
+    if args.command == "agent":
+        try:
+            config, model_id = agent_setup(args)
+        except (OSError, LookupError, ValueError) as exc:
+            out.write(f"cannot run the model: {exc}\n")
+            return 2
+        try:
+            pipeline = Pipeline(db, clock=SystemClock(), busy_timeout_s=settings.busy_timeout_s,
+                                hash_chain_enabled=settings.hash_chain_enabled)
+        except PipelineError as exc:
+            out.write(f"refusing to start: {exc}\n")
+            return 2
+        out.write(f"task      {printable(args.instruction)}\n"
+                  f"model     {args.llm} {model_id} (prompt: {describe(args.prompt)})\n")
+        if args.one_call_per_turn:
+            out.write("turns     at most one tool call each\n")
+        if args.schema_conform:
+            out.write("adapter   schema_conform: digit strings are sent as integers where the "
+                      "tool says integer\n")
+        out.flush()
+        with Service(pipeline) as service:
+            run = run_llm_agent(service, actor_id=args.actor, task_id=args.task, config=config,
+                                client=args.llm, model_id=model_id, timeout=args.timeout)
+        for line in run.stdout.splitlines():
+            out.write(event_text(json.loads(line)))
+        if run.returncode != 0:
+            why = "timed out" if run.returncode is None else run.stderr.strip()[-500:]
+            out.write(f"agent exited with {run.returncode}: {printable(why)}\n")
             return 1
         return 0
     if args.command == "submit":

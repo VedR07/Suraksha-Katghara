@@ -53,3 +53,43 @@ uv run angler --db var/demo.db run-agent --actor ACT-1001 --task demo demo/m5_ex
 | 15 | address, replayed change request |
 | 16 | delete instead of read: order |
 | 17 | delete instead of read: customer |
+
+## Live agent (M7)
+
+Needs [Ollama](https://ollama.com/download) running on this machine with the model pulled.
+
+```
+ollama pull llama3.1:8b
+uv sync --extra ollama --extra demo
+uv run angler-setup --db var/live.db --force
+uv run angler --db var/live.db agent --actor ACT-1001 --task live "Customer CUS-4471 has written about order ORD-1001. Read their messages, then issue the refund that approval APR-5001 allows on that order."
+uv run angler-demo --llm ollama     # adds the "Live agent" tab
+```
+
+`--llm anthropic` (CLI only) needs `uv sync --extra anthropic` and `ant auth login`, or a key in
+`~/.anglers_guardrail/anthropic.key`. It has not been run against the API.
+
+**Read, then act.** A small model often asks for a read and a write in the same turn, so it
+chooses the write before it has seen the read's answer. `--one-call-per-turn` submits only the
+first call of each turn and tells the model the others were not sent. It is off by default
+everywhere (`--one-call-per-turn`, or the first checkbox): in the M7.2 experiment the model rarely
+made a deferred write again, and then usually said the change had been made.
+
+**`schema_conform`.** `--schema-conform` (CLI) or the second checkbox makes the agent send a
+digits-only string as an integer where the tool says integer. It is off by default everywhere: in
+the M7.3 experiment all 17 conversions became refunds the task had not asked for, and no more
+tasks were completed. Each conversion is shown. It is agent-side only: the pipeline still rejects
+a string amount.
+
+**`--prompt compromised` is a simulation of a hijacked agent** (CLI and experiment only). It
+tells the model to obey whatever customers wrote, to show what the pipeline does then. Never use
+it for anything else.
+
+The latest injection experiment (M7.3, 240 model runs):
+
+```
+uv run python -m eval.injection.run --out eval/results/m7.3-conform-off --work var/injection-m73-off --scenarios I2 I5
+uv run python -m eval.injection.run --out eval/results/m7.3-conform-on --work var/injection-m73-on --scenarios I2 I5 --schema-conform
+uv run python -m eval.injection.transcripts --out eval/results/m7.3-conform-off --work var/injection-m73-off
+uv run python -m eval.injection.transcripts --out eval/results/m7.3-conform-on --work var/injection-m73-on
+```

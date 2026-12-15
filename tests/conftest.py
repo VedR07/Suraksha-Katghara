@@ -46,9 +46,9 @@ def pipeline(db: Path, clock: FixedClock):
 
 @pytest.fixture(autouse=True)
 def _invariants_hold_after_each_pipeline_test(request) -> Iterator[None]:
-    """Every integration test (tests/pipeline, tests/service) ends with all ledger/audit
-    invariants holding."""
-    check = bool({"pipeline", "service"} & set(request.node.path.parts)) \
+    """Every integration test (tests/pipeline, service, agent, eval) ends with all
+    ledger/audit invariants holding."""
+    check = bool({"pipeline", "service", "agent", "eval"} & set(request.node.path.parts)) \
         and "db" in request.fixturenames
     db_path = request.getfixturevalue("db") if check else None
     yield
