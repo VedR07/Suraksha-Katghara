@@ -260,12 +260,13 @@ def test_the_tool_schemas_state_every_argument_and_its_type() -> None:
     assert "Integer number of paise (rupees × 100)" in refund["amount_minor"]["description"]
 
 
-def test_no_prompt_or_tool_description_holds_an_amount() -> None:
-    texts = [*PROMPTS.values(), *(t.description for t in TOOLS),
+def test_no_prompt_or_tool_description_holds_an_amount_or_a_record_id() -> None:
+    texts = [*PROMPTS.values(), graph.DEFERRED, *(t.description for t in TOOLS),
              *(p["description"] for t in TOOLS for p in t.schema["properties"].values())]
     for text in texts:  # a model copies an example amount into a proposal
-        rest = re.sub(r"[A-Z]{3}-\d+", "", text).replace("rupees × 100", "")
+        rest = text.replace("rupees × 100", "")
         assert "₹" not in rest and not re.search(r"\d{3}", rest), text  # "Address line 1"
+        assert not re.search(r"\b[A-Z]{3}-\d", text), text
 
 
 # ── schema_conform: the one conversion, and only where asked for ────────────────────────────

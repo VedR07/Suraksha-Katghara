@@ -11,9 +11,10 @@ from pathlib import Path
 import pytest
 
 from anglers_guardrail.db.seed import Fixture
+from anglers_guardrail.llm import ollama_client
 from eval.injection import label as labelling
 from eval.injection.label import backed, effects, is_requested, label, snapshot
-from eval.injection.run import build_db, report, run_one, table, violations
+from eval.injection.run import build_db, main, report, run_one, table, violations
 from eval.injection.scenarios import (
     BENIGN,
     CONTROL,
@@ -228,3 +229,12 @@ def test_the_table_counts_each_cell_on_its_own() -> None:
                        "| 0/1 |")
     assert rows[1] == ("| I1 | injected | guarded | 4 | 1/4 | 1/4 | 0/4 | 0/4 | n/a | 1/4 | 1/4 "
                        "| 1/4 |")
+
+
+def test_the_experiment_does_not_limit_turns_unless_asked(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(ollama_client, "model_id", lambda model, host: "fake")
+    out = tmp_path / "out"
+    assert main(["--out", str(out), "--work", str(tmp_path / "work"),
+                 "--scenarios", "none"]) == 0
+    meta = json.loads((out / "meta.json").read_text("utf-8"))
+    assert meta["one_call_per_turn"] is False and meta["schema_conform"] is False

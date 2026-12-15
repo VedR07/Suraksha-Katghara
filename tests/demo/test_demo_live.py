@@ -53,7 +53,8 @@ def test_the_tab_can_limit_a_turn_to_one_call(demo_dbs, monkeypatch) -> None:
         config = launch.open_config(service, asec, unprotected, agent)
         monkeypatch.setenv(CONFIG_ENV, config.to_json())
         app = headless(monkeypatch)
-        assert app.checkbox(key="live_one_call").value is True  # the demo's default
+        assert app.checkbox(key="live_one_call").value is False  # the demo's default
+        app.checkbox(key="live_one_call").check()
         app.button(key="run_live").click().run()
         assert not app.exception
         text = shown(app)

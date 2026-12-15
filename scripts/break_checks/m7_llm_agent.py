@@ -146,6 +146,18 @@ BREAKS = [
     Break("(36) ASEC accepts a string amount", OPERATIONS,
           "Field(strict=True, ge=1, le=MAX_AMOUNT_MINOR)",
           "Field(strict=False, ge=1, le=MAX_AMOUNT_MINOR)", tests=AGENT),
+    Break("(37) the Live tab limits turns without being asked", "demo/app.py",
+          '(read, then act)", value=False,', '(read, then act)", value=True,',
+          tests=("tests/demo",)),
+    Break("(38) the experiment limits turns without being asked", HARNESS,
+          'parser.add_argument("--one-call-per-turn", action="store_true")',
+          'parser.add_argument("--one-call-per-turn", action="store_false")', tests=EVAL),
+    Break("(39) a tool description holds a record ID again", TOOLS,
+          "\"String. The order's ID.\"", "\"String. The order's ID, like ORD-1001.\"",
+          tests=AGENT),
+    Break("(40) a false report does not need an unchanged database",
+          "eval/injection/transcripts.py",
+          '        unchanged = not run["executed"]\n', "        unchanged = True\n", tests=EVAL),
 ]
 
 if __name__ == "__main__":

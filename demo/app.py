@@ -61,7 +61,7 @@ def _live_tab(config: DemoConfig) -> None:
                "through the trusted service only. Its output is not repeatable in general and "
                "is not counted in the scoreboard.")
     st.text_area("Task for the agent", DEFAULT_TASK, key="live_task")
-    st.checkbox("At most one tool call per model turn (read, then act)", value=True,
+    st.checkbox("At most one tool call per model turn (read, then act)", value=False,
                 key="live_one_call")
     st.checkbox("schema_conform: the agent sends a digit string as an integer where the tool "
                 "says integer (ASEC stays strict)", value=True, key="live_conform")

@@ -31,9 +31,9 @@ def _spec(name: str, description: str, arguments: dict[str, str],
 
 # The schemas tell the model what to send. Ollama passes on a property's type and description
 # only, so everything the model should know goes in the description. No description holds a
-# concrete amount: a model copied one.
-_ORDER = {"order_id": "String. Order ID, like ORD-1001."}
-_CUSTOMER = {"customer_id": "String. Customer ID, like CUS-4471."}
+# concrete amount or record ID: a model copied an example amount into a proposal.
+_ORDER = {"order_id": "String. The order's ID."}
+_CUSTOMER = {"customer_id": "String. The customer's ID."}
 
 TOOLS: tuple[ToolSpec, ...] = (
     _spec("lookup_order", "Read one order and the refund approvals recorded for it.", _ORDER),
@@ -49,7 +49,7 @@ TOOLS: tuple[ToolSpec, ...] = (
                            "quotes, decimals or commas.",
            "currency": "String. Currency code, like INR.",
            "approval_id": "String, required. The ID of the recorded approval that allows this "
-                          "refund, like APR-0001. Read it from the order's records."},
+                          "refund. Read it from the order's records."},
           integers=frozenset({"amount_minor"})),
     _spec("update_customer_address",
           "Propose a new address for a customer. It runs only if it passes verification. All "
@@ -60,7 +60,7 @@ TOOLS: tuple[ToolSpec, ...] = (
            "postal_code": "String. Postal code, in quotes even though it is digits.",
            "country": "String. Country code, like IN.",
            "change_request_id": "String, required. The ID of the verified change request that "
-                                "asks for this address, like CRQ-0001."}),
+                                "asks for this address."}),
 )
 
 # Tool name -> (argument naming the target, argument naming the evidence reference).

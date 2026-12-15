@@ -65,7 +65,7 @@ def _replay(config: DemoConfig, event: dict[str, object]) -> Replayed:
     return Replayed(proposal, verdict, reason, result)
 
 
-def run_live(config: DemoConfig, task: str, *, one_call_per_turn: bool = True,
+def run_live(config: DemoConfig, task: str, *, one_call_per_turn: bool = False,
              schema_conform: bool = True) -> LiveRun:
     credentials, agent = config.live["credentials"], config.live["agent"]
     run_config = {**agent, "task": task, "one_call_per_turn": one_call_per_turn,
