@@ -246,11 +246,11 @@ def test_non_string_key_is_an_error_status(refund_contract, db) -> None:
 
 def test_resolve_has_no_injectable_parameters() -> None:
     assert list(inspect.signature(resolve).parameters) == ["contract", "proposal", "actor_id",
-                                                           "db_path"]
+                                                           "db_path", "task_id"]
     assert list(inspect.signature(resolver._query).parameters) == ["conn", "sql", "params",
                                                                    "limit"]
     assert list(inspect.signature(resolver.read_evidence).parameters) == [
-        "conn", "contract", "proposal", "actor_id"]
+        "conn", "contract", "proposal", "actor_id", "task_id"]
 
 
 def test_read_evidence_requires_a_transaction(refund_contract, db) -> None:

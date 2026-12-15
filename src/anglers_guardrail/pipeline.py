@@ -200,7 +200,7 @@ class Pipeline:
         if proposal is not None and contract is not None and risk is not None:
             t = time.perf_counter()
             asec = verify(contract, proposal, actor_id=actor_id, source=self.evidence_source,
-                          clock=FixedClock(now))
+                          clock=FixedClock(now), task_id=task_id)
             latency["verify_ms"] = _ms(t)
 
         budgeted = asec is not None and asec.outcome is AsecOutcome.MISSING_REFS
@@ -281,7 +281,8 @@ class Pipeline:
             try:
                 commit = self.adapter.commit_allow(
                     contract=contract, proposal=proposal,
-                    actor_id=actor_id, decision_id=decision_id, verified=asec, clock=self.clock,
+                    actor_id=actor_id, task_id=task_id, decision_id=decision_id, verified=asec,
+                    clock=self.clock,
                     make_decision=lambda eng, bun, at: decision(Verdict.ALLOW,
                                                                 routed.reason_code, at, eng, bun))
             except Exception as exc:  # the controller must never let an error through

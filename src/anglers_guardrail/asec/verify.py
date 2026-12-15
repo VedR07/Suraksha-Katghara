@@ -48,9 +48,9 @@ class AsecResult:
 
 
 def verify(contract: Contract, proposal: Proposal, *, actor_id: str, source: EvidenceSource,
-           clock: Clock) -> AsecResult:
+           clock: Clock, task_id: str | None = None) -> AsecResult:
     try:
-        bundle = source.resolve(contract, proposal, actor_id=actor_id)
+        bundle = source.resolve(contract, proposal, actor_id=actor_id, task_id=task_id)
     except ResolverError as exc:
         return AsecResult(AsecOutcome.ERROR, "DB_BUSY" if exc.busy else "RESOLVER_ERROR", None,
                           None, str(exc))

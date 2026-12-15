@@ -63,6 +63,8 @@ def values_text(result: dict[str, object] | None) -> str:
 def _operand(value: object, money: bool) -> str:
     if isinstance(value, dict) and "record" in value:  # a reference to an evidence record
         return f"{value['key']} v{value['version']} {value['status']}"
+    if isinstance(value, dict) and {"op", "target_id", "params"} <= value.keys():
+        return f"{value['op']} {value['target_id']}"  # the proposal the scope check saw
     return format_inr(value) if money else str(value)
 
 

@@ -50,7 +50,7 @@ class _Source:
         self.error = error
         self.asked: list[str] = []
 
-    def resolve(self, contract, proposal, *, actor_id):
+    def resolve(self, contract, proposal, *, actor_id, task_id=None):
         self.asked.append(actor_id)
         raise self.error
 

@@ -24,6 +24,7 @@ from anglers_guardrail.asec.verify import REASONS, AsecResult
 from anglers_guardrail.audit.reader import read_audit_row
 from anglers_guardrail.clock import from_ts
 from anglers_guardrail.controller.recheck import recheck
+from anglers_guardrail.core_rules import check_version
 from anglers_guardrail.domain_api import default_domain
 from anglers_guardrail.idempotency import IDEMPOTENCY_CONFLICT, REQUEST_ABANDONED, request_digest
 from anglers_guardrail.risk.assessor import RiskPolicy, assess, load_policy
@@ -66,12 +67,19 @@ def replay(db_path: str | Path, decision_id: str, *, contracts: ContractSet | No
            registry: Mapping[str, OpSpec] | None = None) -> ReplayReport:
     report = ReplayReport(decision_id)
     registry = default_domain().operations if registry is None else registry
-    contracts = load_contracts(registry=registry) if contracts is None else contracts
     policy = load_policy() if policy is None else policy
     row = read_audit_row(db_path, decision_id)
     if row is None or row["decision"] is None:
         return report.stop("no decision with this id")
     run, dec = row["run"], row["decision"]
+    # A decision is replayed under the core rules it was made under: a version-1 decision has no
+    # task-scope obligations, a version-2 one has them (and its stored evidence holds the scope).
+    try:
+        check_version(dec["core_rules_version"])
+    except ValueError:
+        return report.stop(f"unknown core rules version {dec['core_rules_version']!r}")
+    contracts = (load_contracts(registry=registry, core_rules_version=dec["core_rules_version"])
+                 if contracts is None else contracts)
     reasons = dec["reasons_json"]
     if reasons.get("raw_lossy"):
         return report.stop("the stored proposal is not the exact input (lossy)")

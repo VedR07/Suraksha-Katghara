@@ -92,7 +92,7 @@ def _consume(conn: sqlite3.Connection, table: str, record: EvidenceRecord, decis
 
 
 def commit_allow(*, db_path: str | Path, contract: Contract, proposal: Proposal, actor_id: str,
-                 decision_id: str, verified: AsecResult, clock: Clock,
+                 task_id: str | None, decision_id: str, verified: AsecResult, clock: Clock,
                  make_decision: DecisionFactory, busy_timeout_s: float) -> CommitOutcome:
     """Run the ALLOW transaction for a proposal the router allowed. Never raises."""
     executors = default_domain().executors
@@ -119,7 +119,8 @@ def commit_allow(*, db_path: str | Path, contract: Contract, proposal: Proposal,
             _checkpoint("after_begin")
             stage = "reread"
             try:
-                bundle = read_evidence(conn, contract, proposal, actor_id=actor_id)
+                bundle = read_evidence(conn, contract, proposal, actor_id=actor_id,
+                                       task_id=task_id)
             except ResolverError as exc:
                 raise _Rollback("DB_BUSY" if exc.busy else "RECHECK_ERROR",
                                 {"error": str(exc)}) from exc
@@ -191,11 +192,11 @@ class SqliteExecutionAdapter:
         self.busy_timeout_s = busy_timeout_s
 
     def commit_allow(self, *, contract: Contract, proposal: Proposal, actor_id: str,
-                     decision_id: str, verified: AsecResult, clock: Clock,
+                     task_id: str | None, decision_id: str, verified: AsecResult, clock: Clock,
                      make_decision: DecisionFactory) -> CommitOutcome:
         return commit_allow(
             db_path=self.db_path, contract=contract, proposal=proposal, actor_id=actor_id,
-            decision_id=decision_id, verified=verified, clock=clock,
+            task_id=task_id, decision_id=decision_id, verified=verified, clock=clock,
             make_decision=make_decision, busy_timeout_s=self.busy_timeout_s)
 
 

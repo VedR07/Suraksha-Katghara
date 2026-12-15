@@ -14,7 +14,7 @@ replay reads an older version, to re-run a decision under the rules that made it
 
 from __future__ import annotations
 
-CURRENT_CORE_RULES_VERSION = 1
+CURRENT_CORE_RULES_VERSION = 2
 FIRST_VERSION = 1
 TASK_SCOPE_VERSION = 2  # the first version with the mandatory task-scope obligations
 

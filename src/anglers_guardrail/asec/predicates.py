@@ -32,6 +32,13 @@ from anglers_guardrail.clock import from_ts, to_ts
 from anglers_guardrail.domain_api import default_domain
 from anglers_guardrail.schemas.decisions import PredicateOutcome
 from anglers_guardrail.schemas.evidence import EvidenceRecord
+from anglers_guardrail.schemas.scope import (
+    ScopeEntry,
+    ScopeInvalid,
+    canonical_json,
+    parse_scope,
+    scope_sha256,
+)
 
 PASS, FAIL, UNDECIDABLE = PredicateOutcome.PASS, PredicateOutcome.FAIL, PredicateOutcome.UNDECIDABLE
 
@@ -428,6 +435,80 @@ def distinct_from(ctx: EvalContext, *, a: Operand, b: Operand) -> PredicateResul
     return _result("distinct_from", PASS, "!=", shown)
 
 
+SCOPE_CHECKS = ("operation", "target", "limit")
+# Predicates only the core may put in a contract (the loader injects them). A contract file that
+# names one is refused, because they take the whole proposal as an argument.
+CORE_ONLY_PREDICATES = frozenset({"within_task_scope"})
+
+
+def _limit_problem(entry: ScopeEntry, params: Mapping[str, object]) -> str | None:
+    """Why `params` is outside `entry`'s limits, or None when every limit holds."""
+    for name, limit in entry.limits.items():
+        value = params.get(name)
+        if not _is_int(value):
+            return f"params.{name} is missing or not an integer"
+        if limit.max is not None and value > limit.max:
+            return f"params.{name} {value:,} > max {limit.max:,}"
+        if limit.exact is not None and value != limit.exact:
+            return f"params.{name} {value:,} != exact {limit.exact:,}"
+    return None
+
+
+def within_task_scope(ctx: EvalContext, *, scope: EvidenceRecord, proposal: Operand,
+                      check: Operand) -> PredicateResult:
+    """Is the proposal inside the scope its task was declared with? `check` selects one step of
+    three; each step narrows the entries of the one before, so a proposal passes `limit` only if
+    a single entry matches its operation, its target and its limits together.
+
+      operation: some write entry names the proposal's operation   FAIL OPERATION_NOT_IN_SCOPE
+      target:    ... and lists its target_id                        FAIL TARGET_NOT_IN_SCOPE
+      limit:     ... and every limit of that entry holds            FAIL OUTSIDE_LIMIT
+
+    UNDECIDABLE: the scope record is missing or its stored text is not a valid scope with a
+    matching hash, or the proposal operand is malformed."""
+    shown = [_show(scope), _show(proposal), _show(check)]
+    try:
+        which = _value(check)
+        if which not in SCOPE_CHECKS:
+            raise _Undecidable(BAD_ARGUMENTS, f"unknown scope check {which!r}")
+        rec = _found(scope)
+        if rec.table != "task_scopes":
+            raise _Undecidable(WRONG_TYPE, "expected a task_scopes record")
+        text, digest = rec.row.get("scope_json"), rec.row.get("scope_sha256")
+        try:
+            parsed = parse_scope(text) if _is_str(text) else None
+        except ScopeInvalid as exc:
+            raise _Undecidable(INCONSISTENT_EVIDENCE, "the stored scope is not valid") from exc
+        if parsed is None or canonical_json(parsed) != text or scope_sha256(parsed) != digest:
+            raise _Undecidable(INCONSISTENT_EVIDENCE, "the stored scope does not match its hash")
+        claim = _value(proposal)
+        if not isinstance(claim, Mapping):
+            raise _Undecidable(WRONG_TYPE, "the proposal operand is not an object")
+        op, target, params = claim.get("op"), claim.get("target_id"), claim.get("params")
+        if not (_is_str(op) and _is_str(target) and isinstance(params, Mapping)):
+            raise _Undecidable(WRONG_TYPE, "the proposal operand lacks op, target_id or params")
+    except _Undecidable as u:
+        return _result("within_task_scope", UNDECIDABLE, "in task scope", shown, u.reason,
+                       u.detail)
+    operator = f"in task scope ({which})"
+    entries = [e for e in parsed.writes if e.op == op]
+    if not entries:
+        return _result("within_task_scope", FAIL, operator, shown, "OPERATION_NOT_IN_SCOPE",
+                       f"{op} is not a write this task may do")
+    if which == "operation":
+        return _result("within_task_scope", PASS, operator, shown)
+    entries = [e for e in entries if target in e.targets]
+    if not entries:
+        return _result("within_task_scope", FAIL, operator, shown, "TARGET_NOT_IN_SCOPE",
+                       f"{target} is not a target this task may {op}")
+    if which == "target":
+        return _result("within_task_scope", PASS, operator, shown)
+    problems = [_limit_problem(e, params) for e in entries]
+    if all(p is not None for p in problems):
+        return _result("within_task_scope", FAIL, operator, shown, "OUTSIDE_LIMIT", problems[0])
+    return _result("within_task_scope", PASS, operator, shown)
+
+
 # ─────────────────────────────── Registry ─────────────────────────────────────────────────
 
 _R, _V = ArgKind.RECORD, ArgKind.VALUE
@@ -470,6 +551,11 @@ PREDICATES: Mapping[str, PredicateSpec] = {
             ArgSpec("a", _V, _TRUSTED, _STR),
             ArgSpec("b", _V, _TRUSTED, _STR),
         ), same_type=("a", "b")),
+        PredicateSpec("within_task_scope", within_task_scope, (
+            ArgSpec("scope", _R, _TRUSTED, record_tables=frozenset({"task_scopes"})),
+            ArgSpec("proposal", _V, _CLAIM, frozenset({"proposal"})),
+            ArgSpec("check", _V, _CONST, _STR, const_values=frozenset(SCOPE_CHECKS)),
+        )),
     )
 }
 

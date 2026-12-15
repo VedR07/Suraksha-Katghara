@@ -45,6 +45,25 @@ def pipeline(db: Path, clock: FixedClock):
 
 
 @pytest.fixture(autouse=True)
+def _tasks_have_a_broad_scope(request, monkeypatch) -> None:
+    """Writes need a declared task scope. Tests that are not about scopes get a broad one the
+    first time a task is used (tests/scope_support.py). Tests marked `real_scope` get nothing and
+    declare their own."""
+    if request.node.get_closest_marker("real_scope"):
+        return
+    from anglers_guardrail.pipeline import Pipeline
+    from scope_support import ensure_scope
+
+    original = Pipeline.submit
+
+    def submit(self, raw, *, actor_id, task_id, **kw):
+        ensure_scope(self.db_path, task_id, raw)
+        return original(self, raw, actor_id=actor_id, task_id=task_id, **kw)
+
+    monkeypatch.setattr(Pipeline, "submit", submit)
+
+
+@pytest.fixture(autouse=True)
 def _invariants_hold_after_each_pipeline_test(request) -> Iterator[None]:
     """Every integration test (tests/pipeline, service, agent, eval) ends with all
     ledger/audit invariants holding."""

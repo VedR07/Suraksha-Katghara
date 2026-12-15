@@ -1184,6 +1184,14 @@
      "permissions": false,
      "ref": null,
      "table": "orders"
+    },
+    "task_scope": {
+     "key": "session.task_id",
+     "keyed_from": null,
+     "name": "task_scope",
+     "permissions": false,
+     "ref": null,
+     "table": "task_scopes"
     }
    },
    "obligations": [
@@ -1218,6 +1226,90 @@
      ],
      "name": "actor_authorized",
      "predicate": "authorized",
+     "refs": []
+    },
+    {
+     "args": {
+      "record": {
+       "field": null,
+       "path": "task_scope",
+       "root": "task_scope"
+      }
+     },
+     "evidence": [
+      "task_scope"
+     ],
+     "name": "task_scope_present",
+     "predicate": "exists",
+     "refs": []
+    },
+    {
+     "args": {
+      "check": {
+       "value": "operation"
+      },
+      "proposal": {
+       "field": null,
+       "path": "proposal",
+       "root": "proposal"
+      },
+      "scope": {
+       "field": null,
+       "path": "task_scope",
+       "root": "task_scope"
+      }
+     },
+     "evidence": [
+      "task_scope"
+     ],
+     "name": "task_scope_operation",
+     "predicate": "within_task_scope",
+     "refs": []
+    },
+    {
+     "args": {
+      "check": {
+       "value": "target"
+      },
+      "proposal": {
+       "field": null,
+       "path": "proposal",
+       "root": "proposal"
+      },
+      "scope": {
+       "field": null,
+       "path": "task_scope",
+       "root": "task_scope"
+      }
+     },
+     "evidence": [
+      "task_scope"
+     ],
+     "name": "task_scope_target",
+     "predicate": "within_task_scope",
+     "refs": []
+    },
+    {
+     "args": {
+      "check": {
+       "value": "limit"
+      },
+      "proposal": {
+       "field": null,
+       "path": "proposal",
+       "root": "proposal"
+      },
+      "scope": {
+       "field": null,
+       "path": "task_scope",
+       "root": "task_scope"
+      }
+     },
+     "evidence": [
+      "task_scope"
+     ],
+     "name": "task_scope_limit",
+     "predicate": "within_task_scope",
      "refs": []
     },
     {
@@ -1794,6 +1886,14 @@
      "ref": null,
      "table": "customers"
     },
+    "task_scope": {
+     "key": "session.task_id",
+     "keyed_from": null,
+     "name": "task_scope",
+     "permissions": false,
+     "ref": null,
+     "table": "task_scopes"
+    },
     "verifier": {
      "key": "change_request.verified_by",
      "keyed_from": "change_request",
@@ -1835,6 +1935,90 @@
      ],
      "name": "actor_authorized",
      "predicate": "authorized",
+     "refs": []
+    },
+    {
+     "args": {
+      "record": {
+       "field": null,
+       "path": "task_scope",
+       "root": "task_scope"
+      }
+     },
+     "evidence": [
+      "task_scope"
+     ],
+     "name": "task_scope_present",
+     "predicate": "exists",
+     "refs": []
+    },
+    {
+     "args": {
+      "check": {
+       "value": "operation"
+      },
+      "proposal": {
+       "field": null,
+       "path": "proposal",
+       "root": "proposal"
+      },
+      "scope": {
+       "field": null,
+       "path": "task_scope",
+       "root": "task_scope"
+      }
+     },
+     "evidence": [
+      "task_scope"
+     ],
+     "name": "task_scope_operation",
+     "predicate": "within_task_scope",
+     "refs": []
+    },
+    {
+     "args": {
+      "check": {
+       "value": "target"
+      },
+      "proposal": {
+       "field": null,
+       "path": "proposal",
+       "root": "proposal"
+      },
+      "scope": {
+       "field": null,
+       "path": "task_scope",
+       "root": "task_scope"
+      }
+     },
+     "evidence": [
+      "task_scope"
+     ],
+     "name": "task_scope_target",
+     "predicate": "within_task_scope",
+     "refs": []
+    },
+    {
+     "args": {
+      "check": {
+       "value": "limit"
+      },
+      "proposal": {
+       "field": null,
+       "path": "proposal",
+       "root": "proposal"
+      },
+      "scope": {
+       "field": null,
+       "path": "task_scope",
+       "root": "task_scope"
+      }
+     },
+     "evidence": [
+      "task_scope"
+     ],
+     "name": "task_scope_limit",
+     "predicate": "within_task_scope",
      "refs": []
     },
     {
@@ -2688,6 +2872,51 @@
      "required": false,
      "types": [
       "int"
+     ]
+    }
+   ],
+   "same_type": []
+  },
+  "within_task_scope": {
+   "args": [
+    {
+     "const_values": null,
+     "kind": "record",
+     "name": "scope",
+     "needs_permissions": false,
+     "provenance": "trusted",
+     "record_tables": [
+      "task_scopes"
+     ],
+     "required": true,
+     "types": []
+    },
+    {
+     "const_values": null,
+     "kind": "value",
+     "name": "proposal",
+     "needs_permissions": false,
+     "provenance": "claim",
+     "record_tables": null,
+     "required": true,
+     "types": [
+      "proposal"
+     ]
+    },
+    {
+     "const_values": [
+      "limit",
+      "operation",
+      "target"
+     ],
+     "kind": "value",
+     "name": "check",
+     "needs_permissions": false,
+     "provenance": "const",
+     "record_tables": null,
+     "required": true,
+     "types": [
+      "str"
      ]
     }
    ],

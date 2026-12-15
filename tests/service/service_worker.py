@@ -10,6 +10,7 @@ import os
 import sys
 import threading
 from datetime import UTC, datetime
+from pathlib import Path
 
 
 def main() -> None:
@@ -29,6 +30,10 @@ def main() -> None:
     else:
         controller._checkpoint = lambda name: die() if name == stage else None
 
+    sys.path.insert(0, str(Path(__file__).parents[1]))
+    from scope_support import ensure_scope
+
+    ensure_scope(db, "crash")
     clock = FixedClock(datetime(2026, 6, 1, 12, tzinfo=UTC))
     service = server.Service(pipeline_module.Pipeline(db, clock=clock))
     service.start()

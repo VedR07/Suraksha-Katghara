@@ -39,8 +39,12 @@ def replace_predicate(monkeypatch, name: str, func) -> None:
     monkeypatch.setattr(predicates, "default_domain", lambda: patched)
 
 
-def load(text: str, op: str) -> Contract:
-    return load_contract_text(text, source=f"{op}.yaml", file_operation=op, registry=REGISTRY)
+def load(text: str, op: str, *, core_rules_version: int = 1) -> Contract:
+    """Compile contract text. These tests are about what the contract files say, so they use core
+    rules version 1 (no injected task-scope obligations) unless a test asks for the current ones;
+    the scope rules are tested in tests/asec/test_task_scope_rules.py."""
+    return load_contract_text(text, source=f"{op}.yaml", file_operation=op, registry=REGISTRY,
+                              core_rules_version=core_rules_version)
 
 
 def run(contract: Contract, proposal: dict, actor: str, db: Path,

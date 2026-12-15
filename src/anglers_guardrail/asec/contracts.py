@@ -41,21 +41,41 @@ import re
 import types
 import typing
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Literal
 
 import yaml
 from pydantic import BaseModel, ConfigDict, StrictBool, StrictInt, StrictStr, ValidationError
 
-from anglers_guardrail.asec.predicates import ArgKind, ArgSpec, PredicateSpec, Provenance
+from anglers_guardrail.asec.predicates import (
+    CORE_ONLY_PREDICATES,
+    ArgKind,
+    ArgSpec,
+    PredicateSpec,
+    Provenance,
+)
+from anglers_guardrail.core_rules import (
+    CURRENT_CORE_RULES_VERSION,
+    TASK_SCOPE_VERSION,
+    check_version,
+)
 from anglers_guardrail.db.connections import SchemaCatalog, load_access_policy, schema_catalog
 from anglers_guardrail.domain_api import ConsumableSpec, default_domain
 from anglers_guardrail.schemas.operations import OpSpec
 
 CONTRACT_VERSION = 1
 PROPOSAL_ROOTS = frozenset({"target_id", "params", "evidence_refs"})
-_RESERVED = PROPOSAL_ROOTS | {"session", "const", "now", "remaining"}
+# The whole proposal as one operand. Only the core's injected obligations use it; a contract file
+# cannot (its paths are checked against PROPOSAL_ROOTS and the evidence names).
+WHOLE_PROPOSAL = "proposal"
+_RESERVED = PROPOSAL_ROOTS | {"session", "const", "now", "remaining", WHOLE_PROPOSAL}
+
+# Core rules, version 2 (core_rules.TASK_SCOPE_VERSION): every write contract also checks the
+# proposal against the scope its task was declared with.
+SCOPE_EVIDENCE = "task_scope"
+SCOPE_OBLIGATIONS = ("task_scope_present", "task_scope_operation", "task_scope_target",
+                      "task_scope_limit")
 _NAME_RE = re.compile(r"[a-z][a-z0-9_]{0,63}")
 
 
@@ -452,6 +472,10 @@ class _Checker:
             if spec is None:
                 self.err("UNKNOWN_PREDICATE", loc, f"unknown predicate {ob.predicate!r}")
                 continue
+            if ob.predicate in CORE_ONLY_PREDICATES:
+                self.err("CORE_ONLY_PREDICATE", loc,
+                         f"{ob.predicate} is added by the core and cannot be used in a contract")
+                continue
             for a in spec.args:
                 if a.required and a.name not in ob.args:
                     self.err("MISSING_ARG", loc, f"{ob.predicate} needs argument {a.name!r}")
@@ -615,15 +639,74 @@ def _yaml_issue(exc: yaml.YAMLError) -> ContractIssue:
     return ContractIssue(code, loc, problem)
 
 
+def _scope_rules() -> tuple[EvidenceEntry, tuple[Obligation, ...]]:
+    """The scope evidence entry and obligations every write contract gets from core rules v2."""
+    record = PathArg(SCOPE_EVIDENCE, SCOPE_EVIDENCE, None)
+    whole = PathArg(WHOLE_PROPOSAL, WHOLE_PROPOSAL, None)
+    used = frozenset({SCOPE_EVIDENCE})
+
+    def within(name: str, check: str) -> Obligation:
+        args = {"scope": record, "proposal": whole, "check": Const(check)}
+        return Obligation(name, "within_task_scope", types.MappingProxyType(args), used,
+                          frozenset())
+
+    entry = EvidenceEntry(SCOPE_EVIDENCE, "task_scopes", "session.task_id", False, None, None)
+    present = Obligation(SCOPE_OBLIGATIONS[0], "exists",
+                         types.MappingProxyType({"record": record}), used, frozenset())
+    return entry, (present, within(SCOPE_OBLIGATIONS[1], "operation"),
+                   within(SCOPE_OBLIGATIONS[2], "target"), within(SCOPE_OBLIGATIONS[3], "limit"))
+
+
+def with_core_rules(contract: Contract, version: int, trust: TrustRegistry
+                    ) -> tuple[Contract | None, tuple[ContractIssue, ...]]:
+    """Apply the core rules of `version` to a checked contract. Version 1 returns it unchanged
+    (what every decision made before M7.7 was judged by). From version 2 a write contract gets
+    the scope evidence entry and four obligations, placed right after the leading actor-only
+    checks so an unauthorized caller still learns nothing else. The contract's hash is that of its
+    file and does not change. A name clash or a missing trust-registry entry refuses the contract
+    instead of weakening the rule."""
+    check_version(version)
+    if version < TASK_SCOPE_VERSION or contract.effect != "write":
+        return contract, ()
+    problems: list[ContractIssue] = []
+    if SCOPE_EVIDENCE in contract.evidence:
+        problems.append(ContractIssue("CORE_RULE_CONFLICT", f"evidence.{SCOPE_EVIDENCE}",
+                                      "the name is reserved for the task scope"))
+    taken = sorted({o.name for o in contract.obligations} & set(SCOPE_OBLIGATIONS))
+    if taken:
+        problems.append(ContractIssue("CORE_RULE_CONFLICT", "require",
+                                      f"obligation names reserved for the task scope: {taken}"))
+    if "task_scopes" not in trust.evidence:
+        problems.append(ContractIssue("CORE_RULE_CONFLICT", "task_scopes",
+                                      "task_scopes is not in the trust registry"))
+    actors = {n for n, e in contract.evidence.items() if e.key == "session.actor_id"}
+    if problems or not actors:
+        return None, tuple(problems or [ContractIssue("CORE_RULE_CONFLICT", "evidence",
+                                                      "no session actor entry")])
+    entry, obligations = _scope_rules()
+    lead = 0
+    while lead < len(contract.obligations) and contract.obligations[lead].evidence <= actors:
+        lead += 1
+    return replace(
+        contract,
+        evidence=types.MappingProxyType({SCOPE_EVIDENCE: entry, **contract.evidence}),
+        obligations=(*contract.obligations[:lead], *obligations, *contract.obligations[lead:]),
+    ), ()
+
+
 def check_contract(text: str, *, source: str, file_operation: str | None = None,
                    registry: Mapping[str, OpSpec] | None = None,
                    catalog: SchemaCatalog | None = None,
                    trust: TrustRegistry | None = None,
                    consumables: Mapping[str, ConsumableSpec] | None = None,
-                   predicates: Mapping[str, PredicateSpec] | None = None) -> CheckResult:
+                   predicates: Mapping[str, PredicateSpec] | None = None,
+                   core_rules_version: int = CURRENT_CORE_RULES_VERSION) -> CheckResult:
     """Check one contract's text. Returns the compiled contract (if there are no errors) and
     every issue found. `file_operation` is the operation implied by the file name. Registry,
-    consumables and predicates default to the enabled domain's."""
+    consumables and predicates default to the enabled domain's. `core_rules_version` selects the
+    core rules compiled into the contract (see core_rules.py); the live pipeline uses the
+    current one, replay uses the one a decision was made under."""
+    check_version(core_rules_version)
     registry = default_domain().operations if registry is None else registry
     consumables = default_domain().consumables if consumables is None else consumables
     predicates = default_domain().predicates if predicates is None else predicates
@@ -680,6 +763,9 @@ def check_contract(text: str, *, source: str, file_operation: str | None = None,
         contract_hash=contract_hash(text),
         source=source,
     )
+    contract, core_issues = with_core_rules(contract, core_rules_version, trust)
+    if contract is None:
+        return CheckResult(None, (*c.issues, *core_issues))
     return CheckResult(contract, tuple(c.issues))
 
 
@@ -710,7 +796,9 @@ class ContractSet:
 def load_contracts(directory: Path | None = None, *,
                    registry: Mapping[str, OpSpec] | None = None,
                    catalog: SchemaCatalog | None = None,
-                   trust: TrustRegistry | None = None) -> ContractSet:
+                   trust: TrustRegistry | None = None,
+                   core_rules_version: int = CURRENT_CORE_RULES_VERSION) -> ContractSet:
+    check_version(core_rules_version)
     registry = default_domain().operations if registry is None else registry
     roots = list(default_domain().contract_dirs) if directory is None else [directory]
     contracts: dict[str, Contract] = {}
@@ -731,7 +819,8 @@ def load_contracts(directory: Path | None = None, *,
             errors[op] = (ContractIssue("YAML_INVALID", entry.name, "file is not UTF-8"),)
             continue
         result = check_contract(text, source=entry.name, file_operation=op,
-                                registry=registry, catalog=catalog, trust=trust)
+                                registry=registry, catalog=catalog, trust=trust,
+                                core_rules_version=core_rules_version)
         if result.contract is None:
             errors[op] = result.errors
         else:

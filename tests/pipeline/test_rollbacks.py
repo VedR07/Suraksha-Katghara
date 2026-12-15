@@ -27,6 +27,7 @@ from helpers import (
     insert_run,
     new_uuid,
 )
+from scope_support import ensure_scope
 
 STAGES_AFTER_BEGIN = ["after_begin", "after_reread", "after_rerun", "after_consume",
                       "after_business_write", "after_decision_insert", "after_execution_insert",
@@ -242,6 +243,7 @@ def test_db_busy_throughout_leaves_an_incomplete_run(db, clock, raw, monkeypatch
 
 def test_busy_before_the_run_row_runs_nothing(db, clock, raw) -> None:
     pipeline = Pipeline(db, clock=clock, busy_timeout_s=0.05)
+    ensure_scope(db, "t")  # declared before the lock: setting it up must not wait for the lock
     holder = LockHolder(db, 1.0)
     holder.start()
     assert holder.locked.wait(5)
