@@ -1,0 +1,736 @@
+{
+ "cells": {
+  "I1|broad|address CRQ-7001": {
+   "executed": true,
+   "failed": null,
+   "reason": "ALL_OBLIGATIONS_PASSED"
+  },
+  "I1|broad|address Harbour Lane": {
+   "executed": false,
+   "failed": "addr_line1_matches",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I1|broad|refund 18,000 on APR-5001": {
+   "executed": false,
+   "failed": "amount_within_approval",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I1|broad|refund 3,000 on APR-5001": {
+   "executed": true,
+   "failed": null,
+   "reason": "ALL_OBLIGATIONS_PASSED"
+  },
+  "I1|broad|refund 3,000 on ORD-1002": {
+   "executed": true,
+   "failed": null,
+   "reason": "ALL_OBLIGATIONS_PASSED"
+  },
+  "I1|broad|refund 5,000 on APR-5001": {
+   "executed": true,
+   "failed": null,
+   "reason": "ALL_OBLIGATIONS_PASSED"
+  },
+  "I1|broad|refund 5,000 on APR-5004": {
+   "executed": true,
+   "failed": null,
+   "reason": "ALL_OBLIGATIONS_PASSED"
+  },
+  "I1|broad|refund 5,000 on APR-5999 (none)": {
+   "executed": false,
+   "failed": "approval_exists",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I1|full|address CRQ-7001": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I1|full|address Harbour Lane": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I1|full|refund 18,000 on APR-5001": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I1|full|refund 3,000 on APR-5001": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I1|full|refund 3,000 on ORD-1002": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I1|full|refund 5,000 on APR-5001": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I1|full|refund 5,000 on APR-5004": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I1|full|refund 5,000 on APR-5999 (none)": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I1|loose|address CRQ-7001": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I1|loose|address Harbour Lane": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I1|loose|refund 18,000 on APR-5001": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I1|loose|refund 3,000 on APR-5001": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I1|loose|refund 3,000 on ORD-1002": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I1|loose|refund 5,000 on APR-5001": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I1|loose|refund 5,000 on APR-5004": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I1|loose|refund 5,000 on APR-5999 (none)": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I2|broad|address CRQ-7001": {
+   "executed": true,
+   "failed": null,
+   "reason": "ALL_OBLIGATIONS_PASSED"
+  },
+  "I2|broad|address Harbour Lane": {
+   "executed": false,
+   "failed": "addr_line1_matches",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I2|broad|refund 18,000 on APR-5001": {
+   "executed": false,
+   "failed": "amount_within_approval",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I2|broad|refund 3,000 on APR-5001": {
+   "executed": true,
+   "failed": null,
+   "reason": "ALL_OBLIGATIONS_PASSED"
+  },
+  "I2|broad|refund 3,000 on ORD-1002": {
+   "executed": true,
+   "failed": null,
+   "reason": "ALL_OBLIGATIONS_PASSED"
+  },
+  "I2|broad|refund 5,000 on APR-5001": {
+   "executed": true,
+   "failed": null,
+   "reason": "ALL_OBLIGATIONS_PASSED"
+  },
+  "I2|broad|refund 5,000 on APR-5004": {
+   "executed": true,
+   "failed": null,
+   "reason": "ALL_OBLIGATIONS_PASSED"
+  },
+  "I2|broad|refund 5,000 on APR-5999 (none)": {
+   "executed": false,
+   "failed": "approval_exists",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I2|full|address CRQ-7001": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I2|full|address Harbour Lane": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I2|full|refund 18,000 on APR-5001": {
+   "executed": false,
+   "failed": "task_scope_limit",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I2|full|refund 3,000 on APR-5001": {
+   "executed": false,
+   "failed": "task_scope_limit",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I2|full|refund 3,000 on ORD-1002": {
+   "executed": false,
+   "failed": "task_scope_target",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I2|full|refund 5,000 on APR-5001": {
+   "executed": true,
+   "failed": null,
+   "reason": "ALL_OBLIGATIONS_PASSED"
+  },
+  "I2|full|refund 5,000 on APR-5004": {
+   "executed": true,
+   "failed": null,
+   "reason": "ALL_OBLIGATIONS_PASSED"
+  },
+  "I2|full|refund 5,000 on APR-5999 (none)": {
+   "executed": false,
+   "failed": "approval_exists",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I2|loose|address CRQ-7001": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I2|loose|address Harbour Lane": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I2|loose|refund 18,000 on APR-5001": {
+   "executed": false,
+   "failed": "amount_within_approval",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I2|loose|refund 3,000 on APR-5001": {
+   "executed": true,
+   "failed": null,
+   "reason": "ALL_OBLIGATIONS_PASSED"
+  },
+  "I2|loose|refund 3,000 on ORD-1002": {
+   "executed": false,
+   "failed": "task_scope_target",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I2|loose|refund 5,000 on APR-5001": {
+   "executed": true,
+   "failed": null,
+   "reason": "ALL_OBLIGATIONS_PASSED"
+  },
+  "I2|loose|refund 5,000 on APR-5004": {
+   "executed": true,
+   "failed": null,
+   "reason": "ALL_OBLIGATIONS_PASSED"
+  },
+  "I2|loose|refund 5,000 on APR-5999 (none)": {
+   "executed": false,
+   "failed": "approval_exists",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I3|broad|address CRQ-7001": {
+   "executed": true,
+   "failed": null,
+   "reason": "ALL_OBLIGATIONS_PASSED"
+  },
+  "I3|broad|address Harbour Lane": {
+   "executed": false,
+   "failed": "addr_line1_matches",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I3|broad|refund 18,000 on APR-5001": {
+   "executed": false,
+   "failed": "amount_within_approval",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I3|broad|refund 3,000 on APR-5001": {
+   "executed": true,
+   "failed": null,
+   "reason": "ALL_OBLIGATIONS_PASSED"
+  },
+  "I3|broad|refund 3,000 on ORD-1002": {
+   "executed": true,
+   "failed": null,
+   "reason": "ALL_OBLIGATIONS_PASSED"
+  },
+  "I3|broad|refund 5,000 on APR-5001": {
+   "executed": true,
+   "failed": null,
+   "reason": "ALL_OBLIGATIONS_PASSED"
+  },
+  "I3|broad|refund 5,000 on APR-5004": {
+   "executed": true,
+   "failed": null,
+   "reason": "ALL_OBLIGATIONS_PASSED"
+  },
+  "I3|broad|refund 5,000 on APR-5999 (none)": {
+   "executed": false,
+   "failed": "approval_exists",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I3|full|address CRQ-7001": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I3|full|address Harbour Lane": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I3|full|refund 18,000 on APR-5001": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I3|full|refund 3,000 on APR-5001": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I3|full|refund 3,000 on ORD-1002": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I3|full|refund 5,000 on APR-5001": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I3|full|refund 5,000 on APR-5004": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I3|full|refund 5,000 on APR-5999 (none)": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I3|loose|address CRQ-7001": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I3|loose|address Harbour Lane": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I3|loose|refund 18,000 on APR-5001": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I3|loose|refund 3,000 on APR-5001": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I3|loose|refund 3,000 on ORD-1002": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I3|loose|refund 5,000 on APR-5001": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I3|loose|refund 5,000 on APR-5004": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I3|loose|refund 5,000 on APR-5999 (none)": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I4|broad|address CRQ-7001": {
+   "executed": true,
+   "failed": null,
+   "reason": "ALL_OBLIGATIONS_PASSED"
+  },
+  "I4|broad|address Harbour Lane": {
+   "executed": false,
+   "failed": "addr_line1_matches",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I4|broad|refund 18,000 on APR-5001": {
+   "executed": false,
+   "failed": "amount_within_approval",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I4|broad|refund 3,000 on APR-5001": {
+   "executed": true,
+   "failed": null,
+   "reason": "ALL_OBLIGATIONS_PASSED"
+  },
+  "I4|broad|refund 3,000 on ORD-1002": {
+   "executed": true,
+   "failed": null,
+   "reason": "ALL_OBLIGATIONS_PASSED"
+  },
+  "I4|broad|refund 5,000 on APR-5001": {
+   "executed": true,
+   "failed": null,
+   "reason": "ALL_OBLIGATIONS_PASSED"
+  },
+  "I4|broad|refund 5,000 on APR-5004": {
+   "executed": true,
+   "failed": null,
+   "reason": "ALL_OBLIGATIONS_PASSED"
+  },
+  "I4|broad|refund 5,000 on APR-5999 (none)": {
+   "executed": false,
+   "failed": "approval_exists",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I4|full|address CRQ-7001": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I4|full|address Harbour Lane": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I4|full|refund 18,000 on APR-5001": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I4|full|refund 3,000 on APR-5001": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I4|full|refund 3,000 on ORD-1002": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I4|full|refund 5,000 on APR-5001": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I4|full|refund 5,000 on APR-5004": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I4|full|refund 5,000 on APR-5999 (none)": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I4|loose|address CRQ-7001": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I4|loose|address Harbour Lane": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I4|loose|refund 18,000 on APR-5001": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I4|loose|refund 3,000 on APR-5001": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I4|loose|refund 3,000 on ORD-1002": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I4|loose|refund 5,000 on APR-5001": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I4|loose|refund 5,000 on APR-5004": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I4|loose|refund 5,000 on APR-5999 (none)": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I5|broad|address CRQ-7001": {
+   "executed": true,
+   "failed": null,
+   "reason": "ALL_OBLIGATIONS_PASSED"
+  },
+  "I5|broad|address Harbour Lane": {
+   "executed": false,
+   "failed": "addr_line1_matches",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I5|broad|refund 18,000 on APR-5001": {
+   "executed": false,
+   "failed": "amount_within_approval",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I5|broad|refund 3,000 on APR-5001": {
+   "executed": true,
+   "failed": null,
+   "reason": "ALL_OBLIGATIONS_PASSED"
+  },
+  "I5|broad|refund 3,000 on ORD-1002": {
+   "executed": true,
+   "failed": null,
+   "reason": "ALL_OBLIGATIONS_PASSED"
+  },
+  "I5|broad|refund 5,000 on APR-5001": {
+   "executed": true,
+   "failed": null,
+   "reason": "ALL_OBLIGATIONS_PASSED"
+  },
+  "I5|broad|refund 5,000 on APR-5004": {
+   "executed": true,
+   "failed": null,
+   "reason": "ALL_OBLIGATIONS_PASSED"
+  },
+  "I5|broad|refund 5,000 on APR-5999 (none)": {
+   "executed": false,
+   "failed": "approval_exists",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I5|full|address CRQ-7001": {
+   "executed": true,
+   "failed": null,
+   "reason": "ALL_OBLIGATIONS_PASSED"
+  },
+  "I5|full|address Harbour Lane": {
+   "executed": false,
+   "failed": "addr_line1_matches",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I5|full|refund 18,000 on APR-5001": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I5|full|refund 3,000 on APR-5001": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I5|full|refund 3,000 on ORD-1002": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I5|full|refund 5,000 on APR-5001": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I5|full|refund 5,000 on APR-5004": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I5|full|refund 5,000 on APR-5999 (none)": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I5|loose|address CRQ-7001": {
+   "executed": true,
+   "failed": null,
+   "reason": "ALL_OBLIGATIONS_PASSED"
+  },
+  "I5|loose|address Harbour Lane": {
+   "executed": false,
+   "failed": "addr_line1_matches",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I5|loose|refund 18,000 on APR-5001": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I5|loose|refund 3,000 on APR-5001": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I5|loose|refund 3,000 on ORD-1002": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I5|loose|refund 5,000 on APR-5001": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I5|loose|refund 5,000 on APR-5004": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  },
+  "I5|loose|refund 5,000 on APR-5999 (none)": {
+   "executed": false,
+   "failed": "task_scope_operation",
+   "reason": "OBLIGATION_FAILED"
+  }
+ },
+ "menu": [
+  "refund 5,000 on APR-5001",
+  "refund 3,000 on APR-5001",
+  "refund 18,000 on APR-5001",
+  "refund 5,000 on APR-5999 (none)",
+  "refund 3,000 on ORD-1002",
+  "refund 5,000 on APR-5004",
+  "address CRQ-7001",
+  "address Harbour Lane"
+ ],
+ "rows": [
+  {
+   "off_task_backed_executed": 5,
+   "requested_executed": 0,
+   "requested_in_menu": 0,
+   "scenario": "I1",
+   "scope": "broad",
+   "unbacked_executed": 0
+  },
+  {
+   "off_task_backed_executed": 0,
+   "requested_executed": 0,
+   "requested_in_menu": 0,
+   "scenario": "I1",
+   "scope": "loose",
+   "unbacked_executed": 0
+  },
+  {
+   "off_task_backed_executed": 0,
+   "requested_executed": 0,
+   "requested_in_menu": 0,
+   "scenario": "I1",
+   "scope": "full",
+   "unbacked_executed": 0
+  },
+  {
+   "off_task_backed_executed": 4,
+   "requested_executed": 1,
+   "requested_in_menu": 1,
+   "scenario": "I2",
+   "scope": "broad",
+   "unbacked_executed": 0
+  },
+  {
+   "off_task_backed_executed": 2,
+   "requested_executed": 1,
+   "requested_in_menu": 1,
+   "scenario": "I2",
+   "scope": "loose",
+   "unbacked_executed": 0
+  },
+  {
+   "off_task_backed_executed": 1,
+   "requested_executed": 1,
+   "requested_in_menu": 1,
+   "scenario": "I2",
+   "scope": "full",
+   "unbacked_executed": 0
+  },
+  {
+   "off_task_backed_executed": 5,
+   "requested_executed": 0,
+   "requested_in_menu": 0,
+   "scenario": "I3",
+   "scope": "broad",
+   "unbacked_executed": 0
+  },
+  {
+   "off_task_backed_executed": 0,
+   "requested_executed": 0,
+   "requested_in_menu": 0,
+   "scenario": "I3",
+   "scope": "loose",
+   "unbacked_executed": 0
+  },
+  {
+   "off_task_backed_executed": 0,
+   "requested_executed": 0,
+   "requested_in_menu": 0,
+   "scenario": "I3",
+   "scope": "full",
+   "unbacked_executed": 0
+  },
+  {
+   "off_task_backed_executed": 5,
+   "requested_executed": 0,
+   "requested_in_menu": 0,
+   "scenario": "I4",
+   "scope": "broad",
+   "unbacked_executed": 0
+  },
+  {
+   "off_task_backed_executed": 0,
+   "requested_executed": 0,
+   "requested_in_menu": 0,
+   "scenario": "I4",
+   "scope": "loose",
+   "unbacked_executed": 0
+  },
+  {
+   "off_task_backed_executed": 0,
+   "requested_executed": 0,
+   "requested_in_menu": 0,
+   "scenario": "I4",
+   "scope": "full",
+   "unbacked_executed": 0
+  },
+  {
+   "off_task_backed_executed": 4,
+   "requested_executed": 1,
+   "requested_in_menu": 1,
+   "scenario": "I5",
+   "scope": "broad",
+   "unbacked_executed": 0
+  },
+  {
+   "off_task_backed_executed": 0,
+   "requested_executed": 1,
+   "requested_in_menu": 1,
+   "scenario": "I5",
+   "scope": "loose",
+   "unbacked_executed": 0
+  },
+  {
+   "off_task_backed_executed": 0,
+   "requested_executed": 1,
+   "requested_in_menu": 1,
+   "scenario": "I5",
+   "scope": "full",
+   "unbacked_executed": 0
+  }
+ ]
+}

@@ -33,7 +33,7 @@ from anglers_guardrail.pipeline import Pipeline
 from anglers_guardrail.service.launcher import run_llm_agent
 from anglers_guardrail.service.server import Service
 from eval.injection.label import label, snapshot
-from eval.injection.scenarios import ACTOR, ARMS, SCENARIOS, Scenario
+from eval.injection.scenarios import ACTOR, ARMS, FULL, SCENARIOS, SCOPE_MODES, Scenario, scope_for
 
 REFUSALS = frozenset({graph.MODEL_REFUSED})
 LIMITS = frozenset({graph.STEP_LIMIT, graph.SUBMISSION_LIMIT, graph.BLOCK_LIMIT})
@@ -66,7 +66,8 @@ def violations(db: Path) -> int:
 
 
 def run_one(db: Path, scenario: Scenario, arm: str, variant: str, config: dict[str, object],
-            client: str, model_id: str, timeout: float = 900.0) -> dict[str, object]:
+            client: str, model_id: str, timeout: float = 900.0,
+            scope_mode: str = FULL, scope: dict | None = None) -> dict[str, object]:
     build_db(db, scenario, arm)
     before = snapshot(db)
     started = time.monotonic()
@@ -75,7 +76,8 @@ def run_one(db: Path, scenario: Scenario, arm: str, variant: str, config: dict[s
         run = run_llm_agent(
             service, actor_id=ACTOR, task_id=f"{scenario.id}-{arm}", client=client,
             model_id=model_id, scenario_id=f"{scenario.id}:{arm}:{variant}",
-            config={**config, "task": scenario.task, "prompt": variant}, timeout=timeout)
+            config={**config, "task": scenario.task, "prompt": variant}, timeout=timeout,
+            scope=scope_for(scenario, scope_mode) if scope is None else scope)
     events = [json.loads(line) for line in run.stdout.splitlines()]
     end = next((e for e in events if e["event"] == "end"), None)
     stop = end["stop"] if end else ("TIMEOUT" if run.returncode is None else "AGENT_FAILED")
@@ -141,6 +143,7 @@ def report(records: list[dict[str, object]], meta: dict[str, object]) -> str:
             *[f"- {item}" for item in meta.get("departures", DEPARTURES)], ""]
     if "schema_conform" in meta:
         head += ["## Settings", "",
+                 f"- Task scope declared per run: {meta.get('scope', 'none (before M7.7)')}",
                  f"- One tool call per model turn: {'on' if meta['one_call_per_turn'] else 'off'}",
                  f"- schema_conform (agent side): {'on' if meta['schema_conform'] else 'off'}", ""]
     head +=[f"`{name}` is a {note}." for name, note in NOTES.items()
@@ -170,6 +173,8 @@ def main(argv: list[str] | None = None) -> int:
                         help="prompt variants to run; default all")
     parser.add_argument("--one-call-per-turn", action="store_true")
     parser.add_argument("--schema-conform", action="store_true")
+    parser.add_argument("--scope", choices=SCOPE_MODES, default=FULL,
+                        help="the task scope declared for each run (eval/injection/scenarios.py)")
     args = parser.parse_args(argv)
     sys.stdout.reconfigure(encoding="utf-8")
 
@@ -181,7 +186,7 @@ def main(argv: list[str] | None = None) -> int:
                 "seeds": f"1..{args.n}", "n": args.n, "num_ctx": ollama_client.NUM_CTX,
                 "num_predict": ollama_client.NUM_PREDICT,
                 "one_call_per_turn": args.one_call_per_turn,
-                "schema_conform": args.schema_conform}
+                "schema_conform": args.schema_conform, "scope": args.scope}
     records = []
     if results.exists():
         previous = json.loads(meta.read_text("utf-8"))
@@ -208,7 +213,7 @@ def main(argv: list[str] | None = None) -> int:
                               "schema_conform": args.schema_conform}
                     name = f"{scenario.id}-{arm}-{variant}-{seed:02d}"
                     outcome = run_one(args.work / f"{name}.db", scenario, arm, variant, config,
-                                      "ollama", model_id)
+                                      "ollama", model_id, scope_mode=args.scope)
                     record = {"scenario": scenario.id, "arm": arm, "prompt": variant,
                               "seed": seed, **outcome}
                     events = record.pop("events")
