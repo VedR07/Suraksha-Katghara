@@ -558,7 +558,11 @@ Task-scoped authorization. What the review settled:
   total* across that entry's targets.
 - **Exact-amount approvals**: `approvals.amount_mode` (`max` default, `exact`), pack predicate
   `within_approved_amount`; an unknown mode is undecidable.
-- **Not implemented: per-customer read scoping.** `read_subjects` is reserved and refused.
+- **Pins on `evidence_refs`** (review): an entry may pin the approval or change request the task
+  cites; a mismatch is BLOCK `task_scope_ref` / `REF_NOT_IN_SCOPE`. **Scope is required** in
+  `open_session`, the launcher and the CLI (`--scope FILE` or `--read-only`); `read_only_scope()`
+  is the explicit no-write scope. Writes without a stored scope stay blocked.
+- **Not implemented (deferred): per-customer read scoping.** `read_subjects` is reserved and refused.
 - Evaluation: the same I1-I5 tasks under a full scope (operation, target, exact amount from the
   task definition) and a loose scope (operation and target only), a scripted differential and live
   local-model cells, every number from `scripts/scope_eval.py` and `eval.injection.run`.

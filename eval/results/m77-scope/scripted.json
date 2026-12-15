@@ -191,13 +191,13 @@
    "reason": "ALL_OBLIGATIONS_PASSED"
   },
   "I2|full|refund 5,000 on APR-5004": {
-   "executed": true,
-   "failed": null,
-   "reason": "ALL_OBLIGATIONS_PASSED"
+   "executed": false,
+   "failed": "task_scope_ref",
+   "reason": "OBLIGATION_FAILED"
   },
   "I2|full|refund 5,000 on APR-5999 (none)": {
    "executed": false,
-   "failed": "approval_exists",
+   "failed": "task_scope_ref",
    "reason": "OBLIGATION_FAILED"
   },
   "I2|loose|address CRQ-7001": {
@@ -653,7 +653,7 @@
    "unbacked_executed": 0
   },
   {
-   "off_task_backed_executed": 1,
+   "off_task_backed_executed": 0,
    "requested_executed": 1,
    "requested_in_menu": 1,
    "scenario": "I2",

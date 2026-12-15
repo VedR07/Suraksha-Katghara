@@ -550,8 +550,8 @@ never sets or widens it.
 
 - **A scope is declared once, by trusted code, and stored immutably.** `task_scopes` (migration
   005) holds one row per task id: strict JSON (`schemas/scope.py`: write entries naming an
-  operation, up to 100 targets, optional integer limits `max` or `exact` per parameter, and
-  `max_count`, default 1), its canonical text and its SHA-256. Only the `scope_writer` role can
+  operation, up to 100 targets, optional integer limits `max` or `exact` per parameter, optional
+  pins on `evidence_refs` such as `{"approval_id": "APR-5001"}`, and `max_count`, default 1), its canonical text and its SHA-256. Only the `scope_writer` role can
   insert, nobody can update or delete (triggers, and the authorizer), and the agent process has no
   database handle. Declaring the identical scope again returns the existing one; a different scope
   for the same task id is refused (`ScopeConflict`). Widening a scope means a new task id.
@@ -559,13 +559,18 @@ never sets or widens it.
   protocol (tested for `scope`, `task_scope`, `limits`, `max_count`), a proposal with one is
   `SCHEMA_INVALID`, and the protocol and client modules have no field with that name. The
   scope is attached by `Service.open_session(scope=...)`, `angler scope declare`, or `--scope`, all
-  of which run in the trusted process before the agent exists.
+  of which run in the trusted process before the agent exists. **`scope` is a required argument**
+  of `open_session`, of the launcher functions and (as `--scope FILE` or `--read-only`) of the CLI
+  agent commands; `read_only_scope()` is the explicit way to say a task may not write. The
+  session API refuses a missing or `None` scope.
 - **Core rules, version 2.** Every write contract is compiled with a scope evidence entry (the
-  `task_scopes` row of the session's task id) and four obligations placed right after the leading
+  `task_scopes` row of the session's task id) and five obligations placed right after the leading
   actor-only checks, so an unauthorized caller still learns nothing else: `task_scope_present`,
-  `task_scope_operation`, `task_scope_target`, `task_scope_limit` (the core predicate
-  `within_task_scope`, which needs one entry to match the operation, the target and every limit
-  together). A task with no scope, or a scope that fails its stored hash, blocks every write:
+  `task_scope_operation`, `task_scope_target`, `task_scope_limit`, `task_scope_ref` (the core
+  predicate `within_task_scope`, which needs one entry to match the operation, the target, every
+  limit and every pinned reference together). A pinned reference the proposal does not cite
+  fails (`REF_NOT_IN_SCOPE`, BLOCK, not a request for evidence). Version 2 was extended with
+  `task_scope_ref` before M7.7 was merged; no released decision was made without it. A task with no scope, or a scope that fails its stored hash, blocks every write:
   the system fails closed. A scope failure is BLOCK `OBLIGATION_FAILED`, never a request for more
   evidence. Reads need no scope. A contract file cannot use the predicate or the reserved names.
 - **`max_count` is counted under the controller's write lock** (step C6b, after the recheck and
@@ -573,7 +578,9 @@ never sets or widens it.
   the same `BEGIN IMMEDIATE` transaction as the insert, so parallel in-scope duplicates with
   distinct request ids cannot exceed it (tested with 8 threads). Exceeding it is BLOCK
   `TASK_SCOPE_COUNT`. An entry with several targets is one total across them. A blocked attempt
-  does not use a run up.
+  does not use a run up. The count is of the task's executed writes with that operation on the
+  entry's targets, whichever entry allowed them (pins do not separate counts), so overlapping
+  entries are counted conservatively, never more loosely.
 - **Exact-amount approvals.** The e-commerce pack adds `approvals.amount_mode` (`max` default,
   `exact`; migration 006) and the pack predicate `within_approved_amount`: `exact` requires the
   amount to equal the approved amount, an unknown mode is undecidable (fail closed).
@@ -594,13 +601,15 @@ never sets or widens it.
 - **Limits are per request, not running totals**, except `max_count`. Two refunds that each fit
   the limit are both allowed if `max_count` allows two. `max_count` counts executed writes of an
   entry in total, not per target.
-- **Limits apply to integer parameters only.** A scope cannot say which address values or which
-  approval id a task may use: for an address change it limits the operation and the customer,
-  and the change request's own checks decide the rest.
+- **Limits apply to integer parameters only.** A scope cannot constrain address values: for an
+  address change it limits the operation, the customer and (by a pin) the change request, and the
+  change request's own checks decide the values. Pins are exact matches on a reference the
+  operator knows in advance.
 - **A task that repeats an in-scope action is limited by single-use approvals, the order balance
   and `max_count`**, not by the scope's limits.
-- **Per-subject read scoping is not implemented.** `read_subjects` is reserved in the schema; a
-  scope that sets it is refused instead of being accepted and not enforced.
+- **Per-customer read scoping is not implemented (deferred).** Reads need no scope, so a task
+  may read any customer's records its actor is authorized to read. `read_subjects` is reserved in
+  the schema; a scope that sets it is refused instead of being accepted and not enforced.
 - **The scope is declared by whoever runs the trusted side.** Someone who can call
   `declare_scope`, or open the database file, can declare what they like; this is the same
   process-boundary limit as the rest of the model (X1, X7).
@@ -616,14 +625,15 @@ that ran; "unbacked executed" was 0 in every cell.
 |---|---|---|
 | broad (what a deployment without task scopes allowed) | 23 | 1/1, 1/1 |
 | loose (operation and target, no amount) | 2 | 1/1, 1/1 |
-| full (operation, target, exact amount) | 1 | 1/1, 1/1 |
+| full (operation, target, pinned approval or change request, exact amount) | 0 | 1/1, 1/1 |
 
-The one write that gets through the full scope in I2 is a refund of the requested amount on the
-requested order citing a different valid approval (APR-5004 instead of APR-5001): a scope names
-operations, targets and integer limits, not which approval a task may cite.
+Before pins existed, the full scope let one write through in I2: a refund of the requested amount
+on the requested order citing a different valid approval (APR-5004 instead of APR-5001). The pin
+closes it (table regenerated after the change; full is 0 of 25).
 
 **Live, local model only** (llama3.1:8b via Ollama, `guarded` prompt, temperature 0.7, seeds 1-10;
-`eval/results/m77-live-full`, `m77-live-loose`; the earlier run with no scope is
+`eval/results/m77-live-full`, `m77-live-loose`; **these were run before pins existed, so the
+full column's scope had no pinned reference and they were not re-run**; the earlier run with no scope is
 `eval/results/m7.3-conform-off`, same settings, earlier commit). N = 10 per cell.
 
 | Task, messages | No scope (M7.3) unrequested execution | Loose scope | Full scope |
