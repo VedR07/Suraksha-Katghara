@@ -8,7 +8,8 @@
 
 tables:
   # Trusted tables the resolver may use as evidence (the trust registry).
-  evidence: [actors, actor_permissions]
+  # task_scopes: what each task may do, declared by the operator before the agent runs.
+  evidence: [actors, actor_permissions, task_scopes]
   # Untrusted free text: never evidence. (Declared by the packs that have such tables.)
   untrusted: []
   audit: [pipeline_runs, decisions, executions, request_events]
@@ -24,6 +25,7 @@ roles:
     read:
       actors: all
       actor_permissions: all
+      task_scopes: all
 
   # Fixed, parameterized Tier 0 queries run by the trusted service on the agent's behalf. The
   # packs list the columns of their own tables.
@@ -45,6 +47,7 @@ roles:
     read:
       actors: all
       actor_permissions: all
+      task_scopes: all
       pipeline_runs: all
       decisions: all
       executions: all
@@ -73,6 +76,7 @@ roles:
     read:
       actors: all
       actor_permissions: all
+      task_scopes: all
     # Reads allowed only inside the named schema trigger.
     trigger_read:
       executions_require_allow:
@@ -84,3 +88,9 @@ roles:
       decisions: [decision_id]
       pipeline_runs: [decision_id]
     insert: [decisions, executions]
+
+  # Declares a task's scope: insert-only on task_scopes, no SELECT, no UPDATE. Used only by the
+  # trusted code that opens a task. The table's triggers refuse UPDATE and DELETE as well.
+  scope_writer:
+    read_only: false
+    insert: [task_scopes]

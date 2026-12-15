@@ -102,7 +102,8 @@
      "customers": "all",
      "orders": "all",
      "refund_reversals": "all",
-     "refunds": "all"
+     "refunds": "all",
+     "task_scopes": "all"
     },
     "read_only": false,
     "trigger_read": {
@@ -161,7 +162,8 @@
      "pipeline_runs": "all",
      "refund_reversals": "all",
      "refunds": "all",
-     "request_events": "all"
+     "request_events": "all",
+     "task_scopes": "all"
     },
     "read_only": true,
     "trigger_read": {},
@@ -179,9 +181,20 @@
      "customers": "all",
      "orders": "all",
      "refund_reversals": "all",
-     "refunds": "all"
+     "refunds": "all",
+     "task_scopes": "all"
     },
     "read_only": true,
+    "trigger_read": {},
+    "update": {}
+   },
+   "scope_writer": {
+    "fk_read": {},
+    "insert": [
+     "task_scopes"
+    ],
+    "read": {},
+    "read_only": false,
     "trigger_read": {},
     "update": {}
    },
@@ -240,7 +253,8 @@
     "customers",
     "orders",
     "refund_reversals",
-    "refunds"
+    "refunds",
+    "task_scopes"
    ],
    "untrusted": [
     "customer_messages"
@@ -1072,6 +1086,44 @@
     "not_null": true,
     "primary_key": false,
     "type": "TEXT"
+   }
+  },
+  "task_scopes": {
+   "id": {
+    "name": "id",
+    "not_null": true,
+    "primary_key": true,
+    "type": "TEXT"
+   },
+   "opened_at": {
+    "name": "opened_at",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "opened_by": {
+    "name": "opened_by",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "scope_json": {
+    "name": "scope_json",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "scope_sha256": {
+    "name": "scope_sha256",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "version": {
+    "name": "version",
+    "not_null": true,
+    "primary_key": false,
+    "type": "INTEGER"
    }
   }
  },
@@ -2203,6 +2255,11 @@
    4,
    "core_rules_version",
    "95f77a792e58e0ab8bd0ec57b4db103c2d303d69746ce769628eeac60cba880c"
+  ],
+  [
+   5,
+   "task_scopes",
+   "79a11b4ae09c6491eedd442e538ac3c91d8a131c9d3aae755c8b0e4d112af60d"
   ]
  ],
  "operations": {
@@ -2842,7 +2899,8 @@
    "customers",
    "orders",
    "refund_reversals",
-   "refunds"
+   "refunds",
+   "task_scopes"
   ],
   "untrusted": [
    "customer_messages"

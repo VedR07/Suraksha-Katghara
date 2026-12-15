@@ -19,7 +19,7 @@ from anglers_guardrail.db.migrate import (
 EXPECTED_TABLES = {
     "actors", "actor_permissions", "customers", "orders", "approvals", "change_requests",
     "refunds", "refund_reversals", "customer_address_history", "customer_messages",
-    "pipeline_runs", "decisions", "request_events",
+    "pipeline_runs", "decisions", "request_events", "task_scopes",
     "executions", "schema_migrations",
 }
 
@@ -67,7 +67,7 @@ def test_003_request_events_are_checked(raw) -> None:
 
 def test_fresh_migrate_applies_all_in_wal_mode(tmp_path, clock) -> None:
     path = tmp_path / "x.db"
-    assert migrate(path, clock=clock) == [1, 2, 3, 4]
+    assert migrate(path, clock=clock) == [1, 2, 3, 4, 5]
     conn = migration_conn(path)
     assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
     applied = conn.execute("SELECT version, sha256 FROM schema_migrations ORDER BY version")

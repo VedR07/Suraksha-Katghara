@@ -14,7 +14,7 @@ from anglers_guardrail.domain_api import default_domain
 
 CORE_MIGRATIONS = files("anglers_guardrail.db.migrations")
 CORE_TABLES = {"actors", "actor_permissions", "pipeline_runs", "decisions", "executions",
-               "request_events"}
+               "request_events", "task_scopes"}
 
 
 def _pack_dir(root: Path, name: str, *files_: str) -> Path:

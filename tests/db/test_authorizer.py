@@ -434,6 +434,7 @@ def test_controller_cannot_insert_execution_for_block(db) -> None:
 
 EXPECTED_WRITES = {
     Role.AUDIT_WRITER: ({"pipeline_runs", "decisions", "request_events"}, {}),
+    Role.SCOPE_WRITER: ({"task_scopes"}, {}),
     Role.CONTROLLER: (
         {"refunds", "refund_reversals", "customer_address_history", "decisions", "executions"},
         {

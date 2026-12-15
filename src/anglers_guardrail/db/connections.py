@@ -38,6 +38,7 @@ class Role(StrEnum):
     AUDIT_WRITER = "audit_writer"
     AUDIT_CHAIN_READ = "audit_chain_read"
     CONTROLLER = "controller"
+    SCOPE_WRITER = "scope_writer"
 
 
 class DatabaseNotReady(RuntimeError):
@@ -213,6 +214,12 @@ def audit_chain_read_conn(db_path: str | Path, **kw) -> sqlite3.Connection:
 
 def controller_conn(db_path: str | Path, **kw) -> sqlite3.Connection:
     return open_connection(Role.CONTROLLER, db_path, **kw)
+
+
+def scope_writer_conn(db_path: str | Path, **kw) -> sqlite3.Connection:
+    """Insert-only on task_scopes. Used by the trusted code that opens a task, never by the
+    agent process."""
+    return open_connection(Role.SCOPE_WRITER, db_path, **kw)
 
 
 # ─────────────────────────────── Schema catalog ────────────────────────────────────────────

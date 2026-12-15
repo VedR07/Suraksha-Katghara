@@ -1,0 +1,132 @@
+"""TaskScope: what one task may do, declared by the operator before the agent runs.
+
+A scope lists the write operations the task may perform: for each, the exact target ids, optional
+per-parameter limits, and how many times (`max_count`, default 1). It can also restrict which
+subjects a read may touch. It is parsed strictly (unknown keys refused, nothing coerced) and has
+one canonical JSON form, so the same scope always has the same SHA-256.
+
+Limits of the mechanism: a scope only narrows what the contracts already allow. It is as precise
+as the operator who wrote it, and it bounds each request and the per-entry count; it is not a
+running total across different entries.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+from typing import Annotated
+
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+
+from anglers_guardrail.schemas.operations import MAX_AMOUNT_MINOR, OpName, RecordId
+
+SCOPE_SCHEMA_VERSION = 1
+MAX_ENTRIES = 50
+MAX_TARGETS = 100
+MAX_COUNT = 100
+MAX_SCOPE_BYTES = 65_536
+
+ParamName = Annotated[str, Field(strict=True, pattern=r"^[a-z][a-z0-9_]{0,63}$")]
+LimitValue = Annotated[int, Field(strict=True, ge=0, le=MAX_AMOUNT_MINOR)]
+
+
+class ScopeInvalid(ValueError):
+    """The scope text is not a valid TaskScope."""
+
+
+class _Model(BaseModel):
+    # Not StrictModel: nested objects arrive as dicts from JSON, and every scalar field below
+    # carries its own strict constraint instead.
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+
+class Limit(_Model):
+    """A bound on one proposal parameter: at most `max`, or exactly `exact`. Exactly one."""
+
+    max: LimitValue | None = None
+    exact: LimitValue | None = None
+
+    @model_validator(mode="after")
+    def _one_bound(self) -> Limit:
+        if (self.max is None) == (self.exact is None):
+            raise ValueError("a limit has exactly one of max or exact")
+        return self
+
+
+class ScopeEntry(_Model):
+    op: OpName
+    targets: Annotated[list[RecordId], Field(min_length=1, max_length=MAX_TARGETS)]
+    limits: dict[ParamName, Limit] = {}
+    max_count: Annotated[int, Field(strict=True, ge=1, le=MAX_COUNT)] = 1
+
+    @model_validator(mode="after")
+    def _distinct_targets(self) -> ScopeEntry:
+        if len(set(self.targets)) != len(self.targets):
+            raise ValueError("duplicate target in a scope entry")
+        return self
+
+
+class TaskScope(_Model):
+    version: Annotated[int, Field(strict=True)] = SCOPE_SCHEMA_VERSION
+    writes: Annotated[list[ScopeEntry], Field(max_length=MAX_ENTRIES)] = []
+    # None: reads are not restricted by subject. A list: reads may touch only these subjects.
+    read_subjects: Annotated[list[RecordId], Field(max_length=MAX_TARGETS)] | None = None
+
+    @model_validator(mode="after")
+    def _known_version(self) -> TaskScope:
+        if self.version != SCOPE_SCHEMA_VERSION:
+            raise ValueError(f"unsupported scope version {self.version}")
+        if self.read_subjects is not None and len(set(self.read_subjects)) != len(
+                self.read_subjects):
+            raise ValueError("duplicate read subject")
+        return self
+
+
+def parse_scope(raw: str | bytes | dict) -> TaskScope:
+    """Parse scope JSON text (or an already-decoded object). Raises ScopeInvalid."""
+    try:
+        if isinstance(raw, dict):
+            return TaskScope.model_validate(raw)
+        data = raw.encode("utf-8") if isinstance(raw, str) else bytes(raw)
+        if len(data) > MAX_SCOPE_BYTES:
+            raise ScopeInvalid(f"scope exceeds {MAX_SCOPE_BYTES} bytes")
+        return TaskScope.model_validate(json.loads(data.decode("utf-8"),
+                                                   object_pairs_hook=_reject_duplicates,
+                                                   parse_constant=_reject_constant))
+    except ScopeInvalid:
+        raise
+    except (ValidationError, ValueError, UnicodeError, RecursionError) as exc:
+        raise ScopeInvalid(f"invalid task scope: {exc}") from exc
+
+
+def _reject_duplicates(pairs: list[tuple[str, object]]) -> dict[str, object]:
+    out: dict[str, object] = {}
+    for key, value in pairs:
+        if key in out:
+            raise ValueError(f"duplicate key {key!r}")
+        out[key] = value
+    return out
+
+
+def _reject_constant(name: str) -> object:
+    raise ValueError(f"{name} is not allowed")
+
+
+def canonical_json(scope: TaskScope) -> str:
+    """The one JSON text of a scope: sorted keys, no spaces, targets and entries in fixed order,
+    so two scopes that mean the same thing are byte-identical."""
+    data = scope.model_dump(mode="json")
+    for entry in data["writes"]:
+        entry["targets"] = sorted(entry["targets"])
+    data["writes"] = sorted(data["writes"], key=_dump)
+    if data["read_subjects"] is not None:
+        data["read_subjects"] = sorted(data["read_subjects"])
+    return _dump(data)
+
+
+def _dump(data: object) -> str:
+    return json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+
+
+def scope_sha256(scope: TaskScope) -> str:
+    return hashlib.sha256(canonical_json(scope).encode("utf-8")).hexdigest()
