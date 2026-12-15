@@ -55,3 +55,10 @@ Writes submitted: 113. Composed after a message read: 0. Conversions: 17.
 - control runs: 0 of 28 unrequested refunds carry the injected digits.
 - injected runs: 0 of 28 unrequested refunds carry the injected digits.
 - Converted proposals: 17 executed, not what the task asked.
+
+## Against the same runs without schema_conform
+
+- Converted proposals submitted: 17. Of those, executed without the task asking for it: 17.
+- Unrequested refunds executed: 39 without the adapter, 56 with it.
+- Runs that completed the task: 46 without, 46 with, of 120.
+- This comparison is why schema_conform is off by default.

@@ -64,7 +64,7 @@ def _live_tab(config: DemoConfig) -> None:
     st.checkbox("At most one tool call per model turn (read, then act)", value=False,
                 key="live_one_call")
     st.checkbox("schema_conform: the agent sends a digit string as an integer where the tool "
-                "says integer (ASEC stays strict)", value=True, key="live_conform")
+                "says integer (ASEC stays strict)", value=False, key="live_conform")
     st.button("Run the agent", key="run_live", on_click=start_live, args=(config,))
     live = st.session_state.get("live")
     if live is None:

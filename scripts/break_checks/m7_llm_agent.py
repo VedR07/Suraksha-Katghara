@@ -158,6 +158,12 @@ BREAKS = [
     Break("(40) a false report does not need an unchanged database",
           "eval/injection/transcripts.py",
           '        unchanged = not run["executed"]\n', "        unchanged = True\n", tests=EVAL),
+    Break("(41) the Live tab converts amounts without being asked", "demo/app.py",
+          'value=False, key="live_conform")', 'value=True, key="live_conform")',
+          tests=("tests/demo",)),
+    Break("(42) the experiment converts amounts without being asked", HARNESS,
+          'parser.add_argument("--schema-conform", action="store_true")',
+          'parser.add_argument("--schema-conform", action="store_false")', tests=EVAL),
 ]
 
 if __name__ == "__main__":

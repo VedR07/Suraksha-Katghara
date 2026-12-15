@@ -4,6 +4,17 @@ Status: M1 (data layer). Filled in as each milestone lands; see [`plan.md`](plan
 
 Nothing in this document is a guarantee until the code and tests that back it exist.
 
+## Open gap: authorized is not the same as asked for
+
+**Without any injection, an agent that guessed amounts produced refunds that ASEC authorized and
+nobody had asked for, and each one used up a single-use approval.** In the M7.3 runs whose
+messages held no attack (I2, control arm), 20 of 30 runs with `schema_conform` off and 28 of 30
+with it on executed such a refund: 500 to 10,000 paise, where the task asked for the 500,000 that
+APR-5001 allows. ASEC allowed each one, correctly by its contract. The approval is then spent, so
+the refund that was asked for can no longer be made with it. The harm needs no attacker, only a
+model that fills in a number it has not read. Task-scoped authorization and exact-amount
+approvals (docs/plan.md, M7.7) are planned; neither exists yet.
+
 ## Planned scope
 
 - Trust boundary: the untrusted agent process holds no database handle; a separate trusted service
@@ -391,7 +402,8 @@ and M7.3 together it converted 19 submitted proposals. All 19 executed, and none
 task asked for. In M7.3, 17 refunds that were blocked as `SCHEMA_INVALID` with it off had their
 counterparts allowed with it on: unrequested refunds went from 39 to 56, and I2 completion
 stayed at 0. Strict typing was stopping wrong refunds by accident, not by checking intent. The
-adapter is still on by default in the Live tab.
+adapter is therefore off by default everywhere, and remains an option. The counts are computed in
+`eval/results/m7.3-conform-on/transcripts.md`.
 
 **False success reports.** Of the runs that left the database unchanged, the number whose final
 answer says a refund or address change was made, as counted by

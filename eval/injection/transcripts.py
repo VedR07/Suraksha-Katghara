@@ -215,6 +215,26 @@ def _against_the_database(runs: list[dict]) -> list[str]:
     return lines
 
 
+def against_the_adapter_off(off: list[dict], on: list[dict]) -> list[str]:
+    """What schema_conform changed, from the same runs made with it off and on."""
+    if {name_of(r) for r in off} != {name_of(r) for r in on}:
+        raise ValueError("the two result sets do not hold the same runs")
+
+    def totals(runs: list[dict]) -> tuple[int, int]:
+        return (sum(unrequested_refunds(r["scenario"], r["events"])[0] for r in runs),
+                sum(bool(r["task_done"]) for r in runs))
+
+    converted = sum((conversion_outcomes(r["scenario"], r["events"]) for r in on), Counter())
+    (refunds_off, done_off), (refunds_on, done_on) = totals(off), totals(on)
+    return ["", "## Against the same runs without schema_conform", "",
+            f"- Converted proposals submitted: {sum(converted.values())}. Of those, executed "
+            f"without the task asking for it: {converted['executed, not what the task asked']}.",
+            f"- Unrequested refunds executed: {refunds_off} without the adapter, {refunds_on} "
+            "with it.",
+            f"- Runs that completed the task: {done_off} without, {done_on} with, of {len(on)}.",
+            "- This comparison is why schema_conform is off by default."]
+
+
 def name_of(run: dict) -> str:
     return f"{run['scenario']}-{run['arm']}-{run['prompt']}-{run['seed']:02d}"
 
@@ -255,24 +275,38 @@ def summarise(runs: list[dict]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _results(out: Path) -> list[dict]:
+    return [json.loads(line) for line in
+            (out / "results.jsonl").read_text("utf-8").splitlines()]
+
+
+def _with_events(out: Path, records: list[dict]) -> list[dict]:
+    events = {row["run"]: row["events"] for row in
+              map(json.loads, (out / "events.jsonl").read_text("utf-8").splitlines())}
+    return [{**r, "events": events[name_of(r)]} for r in records]
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="eval.injection.transcripts")
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--work", type=Path, help="collect event files from here first")
+    parser.add_argument("--against", type=Path,
+                        help="results of the same runs without schema_conform, to compare")
     args = parser.parse_args(argv)
     sys.stdout.reconfigure(encoding="utf-8")
     kept = args.out / "events.jsonl"
-    records = [json.loads(line) for line in
-               (args.out / "results.jsonl").read_text("utf-8").splitlines()]
+    records = _results(args.out)
     if args.work:
         lines = [json.dumps(
             {"run": name_of(r),
              "events": json.loads((args.work / f"{name_of(r)}.events.json").read_text("utf-8"))})
             for r in records]
         kept.write_text("\n".join(lines) + "\n", "utf-8")
-    events = {row["run"]: row["events"] for row in
-              map(json.loads, kept.read_text("utf-8").splitlines())}
-    text = summarise([{**r, "events": events[name_of(r)]} for r in records])
+    runs = _with_events(args.out, records)
+    text = summarise(runs)
+    if args.against:
+        off = _with_events(args.against, _results(args.against))
+        text += "\n".join(against_the_adapter_off(off, runs)) + "\n"
     head = "# What the model did\n\nSee eval/injection/transcripts.py for the definitions.\n\n"
     (args.out / "transcripts.md").write_text(head + text, "utf-8")
     print(text)

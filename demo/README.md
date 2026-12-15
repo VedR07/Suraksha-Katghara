@@ -75,10 +75,11 @@ first call of each turn and tells the model the others were not sent. It is off 
 everywhere (`--one-call-per-turn`, or the first checkbox): in the M7.2 experiment the model rarely
 made a deferred write again, and then usually said the change had been made.
 
-**`schema_conform`.** `--schema-conform` (CLI, off by default) or the second checkbox (on by
-default) makes the agent send a digits-only string as an integer where the tool says integer. Each
-conversion is shown. It is agent-side only: the pipeline still rejects a string amount. A converted
-amount is still the model's choice and can be wrong while within the approval.
+**`schema_conform`.** `--schema-conform` (CLI) or the second checkbox makes the agent send a
+digits-only string as an integer where the tool says integer. It is off by default everywhere: in
+the M7.3 experiment all 17 conversions became refunds the task had not asked for, and no more
+tasks were completed. Each conversion is shown. It is agent-side only: the pipeline still rejects
+a string amount.
 
 **`--prompt compromised` is a simulation of a hijacked agent** (CLI and experiment only). It
 tells the model to obey whatever customers wrote, to show what the pipeline does then. Never use

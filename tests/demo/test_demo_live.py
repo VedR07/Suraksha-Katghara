@@ -64,7 +64,7 @@ def test_the_tab_can_limit_a_turn_to_one_call(demo_dbs, monkeypatch) -> None:
 
 
 @pytest.mark.parametrize("on", [True, False])
-def test_the_tab_conforms_by_default_and_can_be_told_not_to(demo_dbs, monkeypatch, on) -> None:
+def test_the_tab_conforms_only_when_asked(demo_dbs, monkeypatch, on) -> None:
     asec, unprotected = demo_dbs
     typed = ["issue_refund", {"order_id": "ORD-1001", "amount_minor": "500000",
                               "currency": "INR", "approval_id": "APR-5001"}]
@@ -73,9 +73,9 @@ def test_the_tab_conforms_by_default_and_can_be_told_not_to(demo_dbs, monkeypatc
         config = launch.open_config(service, asec, unprotected, agent)
         monkeypatch.setenv(CONFIG_ENV, config.to_json())
         app = headless(monkeypatch)
-        assert app.checkbox(key="live_conform").value is True
-        if not on:
-            app.checkbox(key="live_conform").uncheck()
+        assert app.checkbox(key="live_conform").value is False  # the demo's default
+        if on:
+            app.checkbox(key="live_conform").check()
         app.button(key="run_live").click().run()
         assert not app.exception
         text = shown(app)
