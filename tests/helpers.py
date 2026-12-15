@@ -33,12 +33,27 @@ def aborts(conn: sqlite3.Connection, sql: str, params: tuple = (),
         conn.execute(sql, params)
 
 
-def insert_run(conn: sqlite3.Connection, decision_id: str, *, op: str = "issue_refund") -> None:
+def insert_run(conn: sqlite3.Connection, decision_id: str, *, op: str = "issue_refund",
+               request_id: str | None = None, actor_id: str = "ACT-1001",
+               task_id: str | None = None, digest: str | None = None) -> None:
     conn.execute(
-        "INSERT INTO pipeline_runs (decision_id, started_at, actor_id, op, client, proposal_raw) "
-        "VALUES (?, ?, 'ACT-1001', ?, 'test', '{}')",
-        (decision_id, TS, op),
+        "INSERT INTO pipeline_runs (decision_id, started_at, actor_id, task_id, op, client,"
+        " proposal_raw, request_id, request_digest) VALUES (?, ?, ?, ?, ?, 'test', '{}', ?, ?)",
+        (decision_id, TS, actor_id, task_id, op, request_id,
+         digest if digest is not None or request_id is None else "d" * 64),
     )
+
+
+def insert_request_event(conn: sqlite3.Connection, *, kind: str = "STATUS_QUERY",
+                         result: str = "UNKNOWN", request_id: str = "a" * 32,
+                         actor_id: str = "ACT-1001", task_id: str = "t1",
+                         original: str | None = None) -> str:
+    event_id = new_uuid()
+    conn.execute(
+        "INSERT INTO request_events (event_id, recorded_at, request_id, actor_id, task_id,"
+        " original_decision_id, kind, result) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+        (event_id, TS, request_id, actor_id, task_id, original, kind, result))
+    return event_id
 
 
 def insert_decision(

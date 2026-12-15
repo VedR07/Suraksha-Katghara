@@ -88,7 +88,7 @@ def test_trust_registry_comes_from_the_access_policy() -> None:
     trust = TrustRegistry.from_access_policy()
     assert "customer_address_history" in trust.evidence
     assert "customer_messages" in trust.untrusted
-    assert {"pipeline_runs", "decisions", "executions"} == set(trust.audit)
+    assert {"pipeline_runs", "decisions", "executions", "request_events"} == set(trust.audit)
     assert not (trust.evidence & (trust.untrusted | trust.audit))
 
 

@@ -53,6 +53,21 @@ def _value(spec: WriteSpec, field: str, evidence: EvidenceBundle,
     return row[column]
 
 
+def refund_result(target_id: str, after: Mapping[str, object],
+                  consumed_id: str | None) -> dict[str, object]:
+    """What the agent is told about an executed refund. Built from the stored execution row, so
+    the answer to a repeated request is the one the original run gave."""
+    refund = after["refund"]
+    return {"refund_id": refund["id"], "order_id": target_id,
+            "amount_minor": refund["amount_minor"], "currency": refund["currency"]}
+
+
+def address_result(target_id: str, after: Mapping[str, object],
+                   consumed_id: str | None) -> dict[str, object]:
+    return {"customer_id": target_id, "change_request_id": consumed_id,
+            "history_id": after["history"]["id"]}
+
+
 def refund_id_for(decision_id: str) -> str:
     """Deterministic refund id from the decision id (unique with it; a collision fails the
     primary key and rolls back)."""
@@ -90,16 +105,15 @@ def execute_issue_refund(conn: sqlite3.Connection, *, evidence: EvidenceBundle,
         (new_refunded, order_id, order["version"]))
     if cur.rowcount != 1:
         raise StaleWrite(f"order {order_id} changed")
+    after = {"order": {"refunded_minor": new_refunded, "version": order["version"] + 1},
+             "approval": {"used": 1, "version": approval["version"] + 1},
+             "refund": {"id": refund_id, "amount_minor": amount, "currency": currency}}
     return ExecutionRecord(
         op="issue_refund", target_id=order_id,
         before={"order": {"refunded_minor": order["refunded_minor"], "version": order["version"]},
                 "approval": {"used": approval["used"], "version": approval["version"]}},
-        after={"order": {"refunded_minor": new_refunded, "version": order["version"] + 1},
-               "approval": {"used": 1, "version": approval["version"] + 1},
-               "refund": {"id": refund_id, "amount_minor": amount, "currency": currency}},
-        consumed_table="approvals", consumed_id=approval_id,
-        result={"refund_id": refund_id, "order_id": order_id, "amount_minor": amount,
-                "currency": currency})
+        after=after, consumed_table="approvals", consumed_id=approval_id,
+        result=refund_result(order_id, after, approval_id))
 
 
 _ADDRESS_COLUMNS = ("addr_line1", "addr_line2", "city", "region", "postal_code", "country")
@@ -142,19 +156,23 @@ def execute_update_customer_address(conn: sqlite3.Connection, *, evidence: Evide
         (*new.values(), customer_id, customer["version"]))
     if cur.rowcount != 1:
         raise StaleWrite(f"customer {customer_id} changed")
+    after = {"customer": {**new, "version": customer["version"] + 1},
+             "change_request": {"used": 1, "version": request["version"] + 1},
+             "history": {"id": history_id}}
     return ExecutionRecord(
         op="update_customer_address", target_id=customer_id,
         before={"customer": {**old, "version": customer["version"]},
                 "change_request": {"used": request["used"], "version": request["version"]}},
-        after={"customer": {**new, "version": customer["version"] + 1},
-               "change_request": {"used": 1, "version": request["version"] + 1},
-               "history": {"id": history_id}},
-        consumed_table="change_requests", consumed_id=request_id,
-        result={"customer_id": customer_id, "change_request_id": request_id,
-                "history_id": history_id})
+        after=after, consumed_table="change_requests", consumed_id=request_id,
+        result=address_result(customer_id, after, request_id))
 
 
 Executor = Callable[..., ExecutionRecord]
+# The answer to a repeated request is rebuilt with these from the stored execution row.
+RESULTS: Mapping[str, Callable[..., dict[str, object]]] = MappingProxyType({
+    "issue_refund": refund_result,
+    "update_customer_address": address_result,
+})
 EXECUTORS: Mapping[str, tuple[WriteSpec, Executor]] = MappingProxyType({
     "issue_refund": (ISSUE_REFUND, execute_issue_refund),
     "update_customer_address": (UPDATE_CUSTOMER_ADDRESS, execute_update_customer_address),

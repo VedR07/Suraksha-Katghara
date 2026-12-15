@@ -76,7 +76,8 @@ def run(lines: list[str], out, make_client: Callable = build_client) -> int:
             run_agent_graph(llm, client.submit, system=PROMPTS[config.get("prompt", GUARDED)],
                             task=str(config["task"]), emit=emit,
                             one_call_per_turn=config.get("one_call_per_turn") is True,
-                            schema_conform=config.get("schema_conform") is True)
+                            schema_conform=config.get("schema_conform") is True,
+                            status=client.status)
     except Exception as exc:  # the type only: a message or traceback could hold the key
         emit({"event": "error", "error": type(exc).__name__})
         return 1

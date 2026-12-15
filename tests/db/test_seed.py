@@ -15,7 +15,7 @@ from anglers_guardrail.db.seed import seed_database
 DATA_TABLES = ["actors", "actor_permissions", "customers", "orders", "approvals",
                "change_requests", "customer_messages", "refunds", "refund_reversals",
                "customer_address_history",
-               "pipeline_runs", "decisions", "executions"]
+               "pipeline_runs", "decisions", "executions", "request_events"]
 
 
 def _content_hash(path) -> str:
@@ -55,7 +55,7 @@ def test_fixture_contains_the_abstract_examples(raw) -> None:
 
 def test_seed_fabricates_no_history(raw) -> None:
     for table in ("refunds", "refund_reversals", "customer_address_history", "pipeline_runs",
-                  "decisions", "executions"):
+                  "decisions", "executions", "request_events"):
         assert raw.execute(f"SELECT count(*) FROM {table}").fetchone() == (0,), table  # noqa: S608
     assert raw.execute("SELECT count(*) FROM approvals WHERE used = 1").fetchone() == (0,)
     assert raw.execute("SELECT count(*) FROM change_requests WHERE used = 1").fetchone() == (0,)

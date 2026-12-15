@@ -14,13 +14,14 @@ from helpers import (
     consume,
     insert_decision,
     insert_execution,
+    insert_request_event,
     insert_run,
     new_uuid,
     reverse_refund,
 )
 
 APPEND_ONLY = ["pipeline_runs", "decisions", "executions", "refunds", "refund_reversals",
-               "customer_address_history"]
+               "customer_address_history", "request_events"]
 NO_DELETE = ["actors", "actor_permissions", "customers", "orders", "approvals",
              "change_requests", "customer_messages"]
 
@@ -32,13 +33,14 @@ def ledger(raw):
                                 amount=100_000)
     reverse_refund(raw, raw, refund_id=refund_id, order_id=F.ORDER_A, amount=100_000)
     allow_address_update(raw, raw, customer_id=F.CUSTOMER_A, change_request_id=F.CRQ_A_VERIFIED)
+    insert_request_event(raw)
     return raw
 
 
 @pytest.mark.parametrize("table", APPEND_ONLY)
 def test_append_only_tables_reject_update(ledger, table) -> None:
     col = "created_at" if table in ("refunds", "refund_reversals") else "recorded_at" if (
-        table == "customer_address_history") else (
+        table in ("customer_address_history", "request_events")) else (
         "started_at" if table == "pipeline_runs" else
         "decided_at" if table == "decisions" else "executed_at")
     aborts(ledger, f"UPDATE {table} SET {col} = ?", (TS,), "append-only")  # noqa: S608

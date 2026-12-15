@@ -41,6 +41,10 @@ MESSAGES: dict[str, str] = {
     "STALE_EVIDENCE": "The records changed during verification. The action was not performed.",
     "APPROVAL_CONSUMED": "The approval was already used. The action was not performed.",
     "EXPIRED_AT_COMMIT": "The evidence was no longer valid at commit time. Not performed.",
+    "IDEMPOTENCY_CONFLICT": ("This request_id was already used for a different proposal. "
+                             "Nothing was performed."),
+    "REQUEST_ABANDONED": ("The earlier attempt with this request_id never finished and was "
+                          "closed. Nothing was performed."),
 }
 _DEFAULT_MESSAGE = "The action was not performed."
 _FAILED_CHECK_REASONS = {"OBLIGATION_FAILED", "OBLIGATION_UNDECIDABLE"}

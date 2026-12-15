@@ -75,8 +75,29 @@ def _summary(run: subprocess.CompletedProcess[str]) -> str:
     return lines[-1] if lines else f"pytest exited {run.returncode}"
 
 
+def anchor_problems(breaks: list[Break], root: Path = ROOT) -> list[str]:
+    """One line for every break whose `old` text is not in its file exactly once (or whose file
+    is missing). Reads only; nothing is written. An empty list means every break can be applied."""
+    problems = []
+    for b in breaks:
+        path = root / b.path
+        if not path.is_file():
+            problems.append(f"{b.label}: {b.path} does not exist")
+            continue
+        found = path.read_bytes().decode("utf-8").count(b.old)
+        if found != 1:
+            problems.append(f"{b.label}: target text occurs {found} times in {b.path}, "
+                            "expected exactly once")
+    return problems
+
+
 def run_breaks(breaks: list[Break]) -> int:
     started = time.monotonic()
+    problems = anchor_problems(breaks)
+    if problems:
+        print("refusing to run: the source no longer matches these breaks, so they would test "
+              "nothing (update their target text):\n  " + "\n  ".join(problems))
+        return 2
     paths = sorted({ROOT / b.path for b in breaks})
     dirty = _uncommitted(paths)
     if dirty:

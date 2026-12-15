@@ -18,6 +18,22 @@ def submit_worker(db: str, barrier, queue, proposal: str, actor: str) -> None:
     queue.put((str(r.final_verdict), r.reason_code, r.decision_id, r.audit_status))
 
 
+def request_worker(db: str, barrier, queue, proposal: str, request_id: str, actor: str) -> None:
+    """One process repeating the same request. Reports ("RUN" | "STORED", verdict, decision_id)."""
+    from anglers_guardrail.clock import FixedClock
+    from anglers_guardrail.pipeline import Pipeline
+    from anglers_guardrail.schemas.result import PipelineResult
+
+    pipeline = Pipeline(db, clock=FixedClock(datetime(2026, 6, 1, 12, tzinfo=UTC)),
+                        busy_timeout_s=20.0)
+    barrier.wait()
+    r = pipeline.submit_request(proposal, request_id=request_id, actor_id=actor, task_id="t")
+    if isinstance(r, PipelineResult):
+        queue.put(("RUN", str(r.final_verdict), r.decision_id))
+    else:
+        queue.put(("STORED", None if r.response is None else r.response.verdict, r.decision_id))
+
+
 def crash_main() -> None:
     """python workers.py <db> <stage> <proposal>: exit the process abruptly at `stage`."""
     db, stage, proposal = sys.argv[1:4]

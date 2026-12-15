@@ -8,7 +8,7 @@ tables:
              change_requests, refunds, refund_reversals]
   # Untrusted free text: never evidence.
   untrusted: [customer_messages]
-  audit: [pipeline_runs, decisions, executions]
+  audit: [pipeline_runs, decisions, executions, request_events]
 
 # SQL functions any runtime role may call. Functions inside CHECK constraints are not
 # passed to the authorizer, so they do not need to be listed here.
@@ -47,6 +47,7 @@ roles:
       pipeline_runs: all
       decisions: all
       executions: all
+      request_events: all
 
   # Cross-checks business ledgers against audit rows (invariants, INCOMPLETE runs).
   integrity_read:
@@ -64,13 +65,14 @@ roles:
       pipeline_runs: all
       decisions: all
       executions: all
+      request_events: all
 
   # Writes run starts and non-ALLOW (and Tier 0 read) decisions. It has no SELECT at all.
   # fk_read lists the key columns SQLite's foreign-key enforcement reads when a decisions row
   # is inserted; without SELECT they are reachable only through those constraint checks.
   audit_writer:
     read_only: false
-    insert: [pipeline_runs, decisions]
+    insert: [pipeline_runs, decisions, request_events]
     fk_read:
       pipeline_runs: [decision_id]
       approvals: [used_by_decision_id]

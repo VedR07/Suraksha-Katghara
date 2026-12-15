@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import sqlite3
+from dataclasses import dataclass
 from pathlib import Path
 
 from anglers_guardrail.db.connections import DatabaseNotReady, audit_read_conn
@@ -23,6 +24,43 @@ WHERE r.task_id = ? AND r.op = ? AND d.final_verdict = 'REQUEST_EVIDENCE'
 
 class AuditUnavailable(RuntimeError):
     """The audit trail could not be read."""
+
+
+@dataclass(frozen=True)
+class RequestRecord:
+    """The run that claimed a request_id, and whether it has a decision yet."""
+
+    decision_id: str
+    started_at: str
+    digest: str | None
+    decided: bool
+    effect: str | None
+    final_verdict: str | None
+
+
+_REQUEST_SQL = """
+SELECT r.decision_id, r.started_at, r.request_digest, d.decision_id, d.effect, d.final_verdict
+FROM pipeline_runs AS r LEFT JOIN decisions AS d ON d.decision_id = r.decision_id
+WHERE r.actor_id = ? AND r.task_id = ? AND r.request_id = ?
+"""
+
+
+def find_request(db_path: str | Path, *, actor_id: str, task_id: str,
+                 request_id: str) -> RequestRecord | None:
+    """The run that holds (actor_id, task_id, request_id), if any. At most one can."""
+    try:
+        conn = audit_read_conn(db_path)
+    except (sqlite3.Error, DatabaseNotReady, OSError) as exc:
+        raise AuditUnavailable(str(exc)) from exc
+    try:
+        row = conn.execute(_REQUEST_SQL, (actor_id, task_id, request_id)).fetchone()
+    except sqlite3.Error as exc:
+        raise AuditUnavailable(str(exc)) from exc
+    finally:
+        conn.close()
+    if row is None:
+        return None
+    return RequestRecord(row[0], row[1], row[2], row[3] is not None, row[4], row[5])
 
 
 def _row(cur: sqlite3.Cursor) -> dict[str, object] | None:

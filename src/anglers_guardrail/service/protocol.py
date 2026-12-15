@@ -15,7 +15,15 @@ After the handshake:
   client -> {"type": "submit", "request_id": r, "proposal": "<raw proposal text>"}
   server -> {"type": "response", "request_id": r, "response": {AgentResponse}}
          or {"type": "error", "request_id": r | null, "code": "..."}
-The request carries no identity: actor and task are bound to the session on the trusted side.
+  client -> {"type": "status", "request_id": r}
+  server -> {"type": "status", "request_id": r, "state": UNKNOWN | IN_PROGRESS | DECIDED,
+             "response": {AgentResponse} | null}
+A request_id is 32 lowercase hex characters, made by the agent, one per logical action. Sending
+the same request_id with the same proposal again is a repeat (M7.5): it is answered from the
+audit trail and never runs twice. A repeat of a request that has not finished is answered with
+the error code REQUEST_IN_PROGRESS.
+The request carries no identity: actor and task are bound to the session on the trusted side, and
+a request is scoped to (actor_id, task_id, request_id), never to the session.
 """
 
 from __future__ import annotations
@@ -54,8 +62,10 @@ FRAME_TOO_LARGE = "FRAME_TOO_LARGE"
 REQUEST_LIMIT = "REQUEST_LIMIT"
 SESSION_REVOKED = "SESSION_REVOKED"
 INTERNAL_ERROR = "INTERNAL_ERROR"
+# A repeat of a request whose first run has no decision yet and is not old enough to be closed.
+REQUEST_IN_PROGRESS = "REQUEST_IN_PROGRESS"
 ERROR_CODES = BOUNDARY_REASONS | {BAD_MESSAGE, FRAME_TOO_LARGE, REQUEST_LIMIT, SESSION_REVOKED,
-                                  INTERNAL_ERROR}
+                                  INTERNAL_ERROR, REQUEST_IN_PROGRESS}
 
 
 class ProtocolError(Exception):
@@ -96,9 +106,19 @@ class AuthOkDoc(_Doc):
 
 
 class SubmitDoc(_Doc):
+    """`request_id` is the idempotency key: made by the agent, one per logical action, 32 hex
+    characters. It names the request; it never names who is asking."""
+
     type: Literal["submit"]
-    request_id: str = Field(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_.:-]+$")
+    request_id: str = Field(min_length=32, max_length=32, pattern=_HEX)
     proposal: str
+
+
+class StatusDoc(_Doc):
+    """Ask what became of an earlier request of this session's actor and task."""
+
+    type: Literal["status"]
+    request_id: str = Field(min_length=32, max_length=32, pattern=_HEX)
 
 
 class UntrustedItemDoc(_Doc):
@@ -130,6 +150,13 @@ class ResponseDoc(_Doc):
     type: Literal["response"]
     request_id: str
     response: AgentResponseDoc
+
+
+class StatusReplyDoc(_Doc):
+    type: Literal["status"]
+    request_id: str
+    state: Literal["UNKNOWN", "IN_PROGRESS", "DECIDED"]
+    response: AgentResponseDoc | None  # DECIDED, except an allowed read (not kept)
 
 
 class ErrorDoc(_Doc):
@@ -244,7 +271,7 @@ class Violation:
     fatal: bool  # close the connection
 
 
-def parse_request(body: bytes) -> SubmitDoc | Violation:
+def parse_request(body: bytes) -> SubmitDoc | StatusDoc | Violation:
     """Classify one request frame. Pure; replay uses it to reproduce boundary rejections."""
     try:
         data = decode_object(body)
@@ -252,10 +279,11 @@ def parse_request(body: bytes) -> SubmitDoc | Violation:
         return Violation(PROTOCOL_VIOLATION, BAD_MESSAGE, True)
     if IDENTITY_KEYS & set(data):
         return Violation(IDENTITY_CLAIM_REJECTED, IDENTITY_CLAIM_REJECTED, False)
-    if set(data) - set(SubmitDoc.model_fields):
+    doc = StatusDoc if data.get("type") == "status" else SubmitDoc
+    if set(data) - set(doc.model_fields):
         return Violation(PROTOCOL_VIOLATION, PROTOCOL_VIOLATION, False)
     try:
-        return SubmitDoc.model_validate(data)
+        return doc.model_validate(data)
     except ValidationError:
         return Violation(PROTOCOL_VIOLATION, BAD_MESSAGE, True)
 

@@ -35,8 +35,12 @@ BREAKS = [
           "        for call in [c for c in state[\"turn\"].tool_calls\n"
           "                     if c.name != \"delete_order\"]:\n", tests=AGENT),
     Break("(3) a write is sent again after OUTCOME_UNKNOWN", GRAPH,
-          "    if reply.status == OUTCOME_UNKNOWN and call.name in READ_TOOLS:\n",
-          "    if reply.status == OUTCOME_UNKNOWN:\n", tests=AGENT),
+          "        if call.name in READ_TOOLS:\n"
+          "            reply = submit(proposal, request_id=request_id)\n"
+          "        elif status is not None:\n",
+          "        if True:\n"
+          "            reply = submit(proposal, request_id=request_id)\n"
+          "        elif status is not None:\n", tests=AGENT),
     Break("(4) no limit on model turns", GRAPH,
           '        if state["turns"] >= MAX_MODEL_TURNS:\n'
           '            return {"stop": STEP_LIMIT}\n',
@@ -57,14 +61,14 @@ BREAKS = [
     Break("(10) customer text can close its tag", PROMPTS,
           '.replace("<", "\\\\u003c")', "", tests=AGENT),
     Break("(11) a proposal can set the recorded model_id", SERVER,
-          "                                              model_id=session.model_id,\n",
-          "                                              model_id=__import__(\"json\").loads(\n"
-          "                                                  request.proposal).get(\"model_id\",\n"
-          "                                                      session.model_id),\n",
+          "task_id=session.task_id, client=session.client, model_id=session.model_id,\n",
+          "task_id=session.task_id, client=session.client,\n"
+          "                    model_id=__import__(\"json\").loads(\n"
+          "                        request.proposal).get(\"model_id\", session.model_id),\n",
           tests=AGENT),
     Break("(12) the session's model_id is not recorded", SERVER,
-          "                                              model_id=session.model_id,\n",
-          "                                              model_id=None,\n", tests=AGENT),
+          "task_id=session.task_id, client=session.client, model_id=session.model_id,\n",
+          "task_id=session.task_id, client=session.client, model_id=None,\n", tests=AGENT),
     Break("(13) model text reaches the terminal unescaped", SHOW,
           "    text = printable(value if isinstance(value, str) else "
           "json.dumps(value, ensure_ascii=False))\n",

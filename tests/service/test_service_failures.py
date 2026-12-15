@@ -87,7 +87,7 @@ def test_slow_reply_is_outcome_unknown(service, raw, monkeypatch) -> None:
 
 def test_agent_dies_mid_request(service, raw) -> None:
     sock = connect_raw(service.open_session(actor_id="ACT-1001", task_id="t1"))
-    send(sock, {"type": "submit", "request_id": "r1", "proposal": refund()})
+    send(sock, {"type": "submit", "request_id": "1" * 32, "proposal": refund()})
     sock.close()
     wait_until(lambda: [r[2] for r in audit_rows(raw)] == ["ALLOW"])
     with client_for(service) as client:  # the service is fine
@@ -108,10 +108,10 @@ def test_internal_error_is_outcome_unknown_and_reveals_nothing(service, db, monk
 
     monkeypatch.setattr(service.pipeline, "submit", boom)
     sock = connect_raw(service.open_session(actor_id="ACT-1001", task_id="t1"))
-    send(sock, {"type": "submit", "request_id": "r1", "proposal": refund()})
+    send(sock, {"type": "submit", "request_id": "1" * 32, "proposal": refund()})
     from service_support import read
 
-    assert read(sock) == {"type": "error", "request_id": "r1", "code": "INTERNAL_ERROR"}
+    assert read(sock) == {"type": "error", "request_id": "1" * 32, "code": "INTERNAL_ERROR"}
     sock.close()
     with client_for(service) as client:
         assert client.submit(refund()).status == client_module.OUTCOME_UNKNOWN

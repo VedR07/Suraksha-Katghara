@@ -43,7 +43,8 @@ BREAKS = [
           "    conn.close()\n"
           "    return read_audit_row(db_path, latest)\n", tests=TESTS),
     Break("(8) both sides use one database", LAUNCH,
-          "unprotected_db.resolve(), sessions)", "asec_db.resolve(), sessions)", tests=TESTS),
+          "unprotected_db.resolve(), sessions, live)", "asec_db.resolve(), sessions, live)",
+          tests=TESTS),
     Break("(9) Streamlit listens on every interface", LAUNCH,
           '            "--server.address", "127.0.0.1", "--server.port", str(port),\n',
           '            "--server.port", str(port),\n', tests=TESTS),

@@ -12,6 +12,7 @@ from helpers import (
     consume,
     insert_address_history,
     insert_decision,
+    insert_request_event,
     insert_run,
     new_uuid,
 )
@@ -82,6 +83,59 @@ def test_incomplete_minimum_age_boundary(db, raw) -> None:
         assert incomplete_runs(conn, now=NOW + timedelta(seconds=61), min_age=age) == [d]
     finally:
         conn.close()
+
+
+# ── request_events (M7.5) ───────────────────────────────────────────────────────────────────
+
+
+def decided_request(raw, request_id: str = "a" * 32) -> str:
+    d = new_uuid()
+    insert_run(raw, d, request_id=request_id, task_id="t1")
+    insert_decision(raw, d, routed="BLOCK")  # reason_code TEST
+    return d
+
+
+def test_request_events_that_match_their_run_are_clean(db, raw) -> None:
+    d = decided_request(raw)
+    insert_request_event(raw, kind="DUPLICATE_RETURNED", result="TEST", original=d)
+    insert_request_event(raw, kind="STATUS_QUERY", result="DECIDED", original=d)
+    insert_request_event(raw, kind="STATUS_QUERY", result="UNKNOWN")
+    assert check(db) == []
+
+
+def test_a_duplicate_answered_for_a_run_with_no_decision_is_flagged(db, raw) -> None:
+    d = new_uuid()
+    insert_run(raw, d, request_id="a" * 32, task_id="t1")  # never decided
+    e = insert_request_event(raw, kind="DUPLICATE_RETURNED", result="TEST", original=d)
+    assert [(v.invariant, v.record_id) for v in check(db)] == [("DUPLICATE_WITHOUT_DECISION", e)]
+
+
+def test_a_duplicate_that_was_told_to_wait_needs_no_decision(db, raw) -> None:
+    d = new_uuid()
+    insert_run(raw, d, request_id="a" * 32, task_id="t1")
+    insert_request_event(raw, kind="DUPLICATE_RETURNED", result="REQUEST_IN_PROGRESS",
+                         original=d)
+    assert check(db) == []
+
+
+def test_a_duplicate_recorded_with_another_answer_than_the_decision_is_flagged(db, raw) -> None:
+    d = decided_request(raw)
+    e = insert_request_event(raw, kind="DUPLICATE_RETURNED", result="ALL_OBLIGATIONS_PASSED",
+                             original=d)
+    assert [(v.invariant, v.record_id) for v in check(db)] == [
+        ("DUPLICATE_DISAGREES_WITH_DECISION", e)]
+
+
+def test_an_event_naming_another_request_actor_or_task_than_its_run_is_flagged(db, raw) -> None:
+    d = decided_request(raw)
+    wrong = [insert_request_event(raw, kind="STATUS_QUERY", original=d, request_id="b" * 32,
+                                  task_id="t1"),
+             insert_request_event(raw, kind="STATUS_QUERY", original=d, actor_id="ACT-1002",
+                                  request_id="a" * 32, task_id="t1"),
+             insert_request_event(raw, kind="STATUS_QUERY", original=d, request_id="a" * 32,
+                                  task_id="other")]
+    flagged = {(v.invariant, v.record_id) for v in check(db)}
+    assert flagged == {("EVENT_DISAGREES_WITH_RUN", e) for e in wrong}
 
 
 def test_decided_runs_are_never_incomplete(db, raw) -> None:

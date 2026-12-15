@@ -76,9 +76,9 @@ def test_a_message_cannot_set_the_recorded_model(service, raw) -> None:
     proposal = json.dumps({"op": "lookup_order", "target_id": "ORD-1001", "params": {},
                            "evidence_refs": {}, "model_id": "claimed"})
     with connect_raw(credentials) as sock:
-        send(sock, {"type": "submit", "request_id": "r1", "proposal": "{}", "model_id": "x"})
+        send(sock, {"type": "submit", "request_id": "1" * 32, "proposal": "{}", "model_id": "x"})
         assert read(sock)["type"] == "error"
-        send(sock, {"type": "submit", "request_id": "r2", "proposal": proposal})
+        send(sock, {"type": "submit", "request_id": "2" * 32, "proposal": proposal})
         assert read(sock)["response"]["reason_code"] == "SCHEMA_INVALID"
     assert runs(raw) == [("ollama", "m@1", "S2", "BLOCK", "PROTOCOL_VIOLATION"),
                          ("ollama", "m@1", "S2", "BLOCK", "SCHEMA_INVALID")]

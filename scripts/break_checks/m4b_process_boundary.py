@@ -11,6 +11,7 @@ SERVER = "src/anglers_guardrail/service/server.py"
 CLIENT = "src/anglers_guardrail/service/client.py"
 PROTOCOL = "src/anglers_guardrail/service/protocol.py"
 LAUNCHER = "src/anglers_guardrail/service/launcher.py"
+ENVIRONMENT = "src/anglers_guardrail/service/environment.py"
 RUNNER = "src/anglers_guardrail/agent/runner.py"
 WRITER = "src/anglers_guardrail/audit/writer.py"
 
@@ -39,9 +40,11 @@ BREAKS = [
     Break("(4) extra message keys allowed", PROTOCOL,
           "    if IDENTITY_KEYS & set(data):\n"
           "        return Violation(IDENTITY_CLAIM_REJECTED, IDENTITY_CLAIM_REJECTED, False)\n"
-          "    if set(data) - set(SubmitDoc.model_fields):\n"
+          "    doc = StatusDoc if data.get(\"type\") == \"status\" else SubmitDoc\n"
+          "    if set(data) - set(doc.model_fields):\n"
           "        return Violation(PROTOCOL_VIOLATION, PROTOCOL_VIOLATION, False)\n",
-          "    data = {k: v for k, v in data.items() if k in SubmitDoc.model_fields}\n",
+          "    doc = StatusDoc if data.get(\"type\") == \"status\" else SubmitDoc\n"
+          "    data = {k: v for k, v in data.items() if k in doc.model_fields}\n",
           tests=("tests/service",)),
     Break("(5) identity rejection not audited", SERVER,
           "            self._record(session, body, request.reason)\n", "",
@@ -74,10 +77,9 @@ BREAKS = [
           "from anglers_guardrail.pipeline import Pipeline  # noqa: F401\n"
           "from anglers_guardrail.service.client import AgentClient, Credentials\n",
           tests=("tests/service",)),
-    Break("(11) ANGLER_* variables passed to the agent", LAUNCHER,
-          "    return {k: v for k, v in os.environ.items() if not "
-          'k.upper().startswith("ANGLER_")}\n',
-          "    return dict(os.environ)\n",
+    Break("(11) ANGLER_* variables passed to the agent", ENVIRONMENT,
+          'WITHHELD_PREFIXES = ("ANGLER_", "ANTHROPIC_")\n',
+          'WITHHELD_PREFIXES = ("ANTHROPIC_",)\n',
           tests=("tests/service",)),
     Break("(12) no per-key lock in the service", SERVER,
           "            with lock:\n                yield\n", "            yield\n",
@@ -87,7 +89,10 @@ BREAKS = [
           '                row = decide()\n                conn.execute("BEGIN IMMEDIATE")\n',
           tests=("tests/service",)),
     Break("(14) a lost reply reported as BLOCK", CLIENT,
-          "            self.close()\n            return Reply(OUTCOME_UNKNOWN)\n",
+          "        except (p.ProtocolError, ValidationError):\n"
+          "            self.close()\n            return Reply(OUTCOME_UNKNOWN)\n"
+          "        return Reply(RESPONSE, response=reply.response.model_dump())\n",
+          "        except (p.ProtocolError, ValidationError):\n"
           "            self.close()\n"
           '            return Reply(RESPONSE, response={"verdict": "BLOCK"})\n',
           tests=("tests/service",)),

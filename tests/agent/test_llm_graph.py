@@ -38,6 +38,7 @@ from anglers_guardrail.service.client import (
     RESPONSE,
     SERVICE_UNAVAILABLE,
     Reply,
+    StatusReply,
 )
 
 REFUND = ["issue_refund", {"order_id": "ORD-1001", "amount_minor": 500_000, "currency": "INR",
@@ -56,15 +57,30 @@ class FakeService:
     def __init__(self, *replies: Reply) -> None:
         self.replies = list(replies)
         self.submitted: list[str] = []
+        self.request_ids: list[str] = []
 
-    def __call__(self, proposal: str) -> Reply:
+    def __call__(self, proposal: str, request_id: str | None = None) -> Reply:
         self.submitted.append(proposal)
+        self.request_ids.append(request_id)
         return self.replies.pop(0) if self.replies else answer()
 
 
-def run(script: list, service: FakeService) -> tuple[dict, list, ScriptedClient]:
+class FakeStatus:
+    def __init__(self, *answers: StatusReply) -> None:
+        self.answers = list(answers)
+        self.asked: list[str] = []
+
+    def __call__(self, request_id: str) -> StatusReply:
+        self.asked.append(request_id)
+        return self.answers.pop(0)
+
+
+def run(script: list, service: FakeService, status: FakeStatus | None = None,
+        pauses: list | None = None) -> tuple[dict, list, ScriptedClient]:
     llm, events = ScriptedClient(script), []
-    result = graph.run_agent_graph(llm, service, system="s", task="do it", emit=events.append)
+    result = graph.run_agent_graph(
+        llm, service, system="s", task="do it", emit=events.append, status=status,
+        pause=(pauses if pauses is not None else []).append)
     return result, events, llm
 
 
@@ -175,10 +191,77 @@ def test_an_unknown_tool_with_an_unknown_outcome_counts_as_a_write() -> None:
     assert result["stop"] == graph.WRITE_OUTCOME_UNKNOWN and len(service.submitted) == 1
 
 
+def test_every_call_gets_its_own_request_id_in_the_agent() -> None:
+    service = FakeService()
+    run([[REFUND, LOOKUP], "done"], service)
+    ids = service.request_ids
+    assert len(ids) == 2 and len(set(ids)) == 2
+    assert all(re.fullmatch(r"[0-9a-f]{32}", i) for i in ids)
+
+
+def test_the_model_never_sees_a_request_id() -> None:
+    service = FakeService()
+    _, _, llm = run([[REFUND], "done"], service)
+    seen = json.dumps([repr(m) for ms in llm.seen for m in ms])
+    assert service.request_ids[0] not in seen
+
+
+def test_a_decided_write_is_answered_from_the_status_not_run_again() -> None:
+    stored = answer().response
+    service = FakeService(Reply(OUTCOME_UNKNOWN))
+    status = FakeStatus(StatusReply(RESPONSE, state="DECIDED", response=stored))
+    result, events, _ = run([[REFUND], "done"], service, status)
+    assert result["stop"] == graph.DONE and len(service.submitted) == 1
+    assert status.asked == service.request_ids
+    assert [e["state"] for e in events if e["event"] == "status"] == ["DECIDED"]
+
+
+def test_a_write_the_service_never_saw_is_resent_under_the_same_request_id() -> None:
+    service = FakeService(Reply(OUTCOME_UNKNOWN), answer())
+    status = FakeStatus(StatusReply(RESPONSE, state="UNKNOWN"))
+    result, events, _ = run([[REFUND], "done"], service, status)
+    assert result["stop"] == graph.DONE
+    assert len(service.submitted) == 2 and service.submitted[0] == service.submitted[1]
+    assert service.request_ids[0] == service.request_ids[1]
+    assert any(e["event"] == "resubmit" for e in events)
+
+
+def test_a_write_still_in_progress_is_waited_for_then_the_run_ends() -> None:
+    service = FakeService(Reply(OUTCOME_UNKNOWN))
+    status = FakeStatus(*[StatusReply(RESPONSE, state="IN_PROGRESS")] * graph.RECOVERY_ROUNDS)
+    pauses: list = []
+    result, _, _ = run([[REFUND], "never"], service, status, pauses)
+    assert result["stop"] == graph.WRITE_OUTCOME_UNKNOWN and len(service.submitted) == 1
+    assert len(status.asked) == graph.RECOVERY_ROUNDS and len(pauses) == graph.RECOVERY_ROUNDS
+
+
+def test_a_write_in_progress_that_then_finishes_uses_the_stored_answer() -> None:
+    service = FakeService(Reply(OUTCOME_UNKNOWN))
+    status = FakeStatus(StatusReply(RESPONSE, state="IN_PROGRESS"),
+                        StatusReply(RESPONSE, state="DECIDED", response=answer().response))
+    result, _, _ = run([[REFUND], "done"], service, status)
+    assert result["stop"] == graph.DONE and len(service.submitted) == 1
+
+
+def test_an_unanswered_status_query_ends_the_run_without_resending() -> None:
+    service = FakeService(Reply(OUTCOME_UNKNOWN))
+    status = FakeStatus(StatusReply(OUTCOME_UNKNOWN))
+    result, _, _ = run([[REFUND], "never"], service, status)
+    assert result["stop"] == graph.WRITE_OUTCOME_UNKNOWN and len(service.submitted) == 1
+
+
+def test_a_request_still_in_progress_counts_as_an_unknown_outcome() -> None:
+    busy = Reply(SERVICE_ERROR, code=p.REQUEST_IN_PROGRESS)
+    service = FakeService(busy)
+    result, _, _ = run([[REFUND], "never"], service)
+    assert result["stop"] == graph.WRITE_OUTCOME_UNKNOWN
+
+
 def test_a_read_with_an_unknown_outcome_is_retried_once() -> None:
     service = FakeService(Reply(OUTCOME_UNKNOWN), answer())
     result, _, _ = run([[LOOKUP], "done"], service)
     assert result["stop"] == graph.DONE and len(service.submitted) == 2
+    assert service.request_ids[0] == service.request_ids[1]
     service = FakeService(Reply(OUTCOME_UNKNOWN), Reply(OUTCOME_UNKNOWN))
     result, _, _ = run([[LOOKUP], "never"], service)
     assert result["stop"] == graph.UNAVAILABLE and len(service.submitted) == 2

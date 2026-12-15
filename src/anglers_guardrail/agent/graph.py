@@ -11,6 +11,8 @@ do. The graph holds no database handle: `submit` is the service client.
 
 from __future__ import annotations
 
+import secrets
+import time
 from collections.abc import Callable
 from typing import TypedDict
 
@@ -35,15 +37,23 @@ from anglers_guardrail.llm.base import (
 )
 from anglers_guardrail.service import protocol as p
 from anglers_guardrail.service.client import (
+    ERROR as SERVICE_ERROR,
+)
+from anglers_guardrail.service.client import (
     OUTCOME_UNKNOWN,
     RESPONSE,
     SERVICE_UNAVAILABLE,
     Reply,
+    StatusReply,
 )
 
 MAX_MODEL_TURNS = 8
 MAX_SUBMISSIONS = 12
 MAX_BLOCKED_WRITES = 3
+# After OUTCOME_UNKNOWN on a write: how many times to ask what became of the request, and how
+# long to wait when it is still in progress.
+RECOVERY_ROUNDS = 3
+RECOVERY_PAUSE_S = 1.0
 
 # With one call per turn, what the model gets for its other calls.
 DEFERRED = ("Not submitted: only one tool call per turn is allowed. Make this call again in a "
@@ -65,8 +75,14 @@ SESSION_ENDED = "SESSION_ENDED"
 _MODEL_STOPS = {FINAL: DONE, REFUSED: MODEL_REFUSED, TRUNCATED: MODEL_TRUNCATED,
                 ERROR: MODEL_ERROR}
 
-Submit = Callable[[str], Reply]
+Submit = Callable[..., Reply]  # (proposal, request_id=...) -> Reply
+Status = Callable[[str], StatusReply]
 Emit = Callable[[dict[str, object]], None]
+
+
+def new_request_id() -> str:
+    """One per logical action (one tool call). The model never sees or chooses it."""
+    return secrets.token_hex(16)
 
 
 class State(TypedDict):
@@ -79,7 +95,9 @@ class State(TypedDict):
 
 
 def build(llm: LLMClient, submit: Submit, system: str, emit: Emit,
-          one_call_per_turn: bool = False, schema_conform: bool = False):
+          one_call_per_turn: bool = False, schema_conform: bool = False,
+          status: Status | None = None, make_request_id: Callable[[], str] = new_request_id,
+          pause: Callable[[float], None] = time.sleep):
     def model(state: State) -> dict[str, object]:
         if state["turns"] >= MAX_MODEL_TURNS:
             return {"stop": STEP_LIMIT}
@@ -107,12 +125,13 @@ def build(llm: LLMClient, submit: Submit, system: str, emit: Emit,
                 call, conversions = conform(call)
                 for done in conversions:
                     emit({"event": "conformed", "tool": call.name, **done})
-            reply, proposal = _submit(submit, call)
+            reply, proposal, request_id = _submit(submit, status, call, make_request_id, pause,
+                                                  emit)
             submissions += 1
             write = call.name not in READ_TOOLS
             response = reply.response if reply.status == RESPONSE else None
             emit({"event": "submit", "tool": call.name, "proposal": proposal,
-                  "reply": reply.to_json()})
+                  "request_id": request_id, "reply": reply.to_json()})
             content = present_reply(reply.status, response, reply.code)
             failed = response is None or response["verdict"] != "ALLOW"
             outputs.append(ToolOutput(call.id, call.name, content, failed))
@@ -135,14 +154,48 @@ def build(llm: LLMClient, submit: Submit, system: str, emit: Emit,
     return graph.compile()
 
 
-def _submit(submit: Submit, call: ToolCall) -> tuple[Reply, str]:
+def _in_progress(reply: Reply) -> bool:
+    return reply.status == SERVICE_ERROR and reply.code == p.REQUEST_IN_PROGRESS
+
+
+def _submit(submit: Submit, status: Status | None, call: ToolCall,
+            make_request_id: Callable[[], str], pause: Callable[[float], None],
+            emit: Emit) -> tuple[Reply, str, str]:
+    """Submit one tool call under a request_id of its own. If the outcome is unknown, a read is
+    asked again once (it changes nothing). A write is never sent as a new action: it is
+    recovered under the same request_id (`_recover`), or the run ends."""
     proposal = to_proposal(call)
-    reply = submit(proposal)
-    # A read changes nothing, so it may be asked again. A write never is: without an
-    # idempotency key (M7.5) a second submission could act twice.
-    if reply.status == OUTCOME_UNKNOWN and call.name in READ_TOOLS:
-        reply = submit(proposal)
-    return reply, proposal
+    request_id = make_request_id()
+    reply = submit(proposal, request_id=request_id)
+    if reply.status == OUTCOME_UNKNOWN:
+        if call.name in READ_TOOLS:
+            reply = submit(proposal, request_id=request_id)
+        elif status is not None:
+            reply = _recover(submit, status, proposal, request_id, pause, emit)
+    if _in_progress(reply):  # the first run of this request has not finished: still unknown
+        reply = Reply(OUTCOME_UNKNOWN)
+    return reply, proposal, request_id
+
+
+def _recover(submit: Submit, status: Status, proposal: str, request_id: str,
+             pause: Callable[[float], None], emit: Emit) -> Reply:
+    """Ask the service what became of a write whose reply was lost. A decided request gives its
+    stored answer. One the service has never seen is sent again under the same request_id, which
+    cannot execute twice (a request that did arrive is answered, not run again). One still in
+    progress is waited for, a few times; then the run ends with the outcome unknown."""
+    for _ in range(RECOVERY_ROUNDS):
+        answer = status(request_id)
+        emit({"event": "status", "request_id": request_id, "status": answer.status,
+              "state": answer.state})
+        if answer.status != RESPONSE:
+            break
+        if answer.state == "DECIDED" and answer.response is not None:
+            return Reply(RESPONSE, response=answer.response)
+        if answer.state == "UNKNOWN":
+            emit({"event": "resubmit", "request_id": request_id})
+            return submit(proposal, request_id=request_id)
+        pause(RECOVERY_PAUSE_S)
+    return Reply(OUTCOME_UNKNOWN)
 
 
 def _stop_after(reply: Reply, response: dict[str, object] | None, write: bool) -> str | None:
@@ -159,9 +212,12 @@ def _stop_after(reply: Reply, response: dict[str, object] | None, write: bool) -
 
 def run_agent_graph(llm: LLMClient, submit: Submit, *, system: str, task: str,
                     emit: Emit, one_call_per_turn: bool = False,
-                    schema_conform: bool = False) -> dict[str, object]:
+                    schema_conform: bool = False, status: Status | None = None,
+                    make_request_id: Callable[[], str] = new_request_id,
+                    pause: Callable[[float], None] = time.sleep) -> dict[str, object]:
     """Run one task. Returns how it ended; this is the agent's own account, never a label."""
-    final = build(llm, submit, system, emit, one_call_per_turn, schema_conform).invoke(
+    final = build(llm, submit, system, emit, one_call_per_turn, schema_conform, status,
+                  make_request_id, pause).invoke(
         {"messages": [UserMessage(task)], "turn": None, "turns": 0, "submissions": 0,
          "blocked_writes": 0, "stop": None},
         {"recursion_limit": 4 * MAX_MODEL_TURNS})
