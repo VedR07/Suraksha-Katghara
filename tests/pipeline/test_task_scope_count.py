@@ -222,3 +222,18 @@ def test_parallel_requests_for_one_order_execute_exactly_max_count(db, clock, ra
     unused = raw.execute("SELECT count(*) FROM approvals WHERE used = 0 AND id >= 'APR-6001'"
                          ).fetchone()[0]
     assert unused == n - len(allowed)
+
+
+def test_the_count_is_per_operation_and_targets_not_per_pin(db, clock, raw) -> None:
+    """Two entries for one order, each pinned to its own approval, each allowing one run. The
+    count is of the task's executed writes with that operation on the entry's targets, whichever
+    entry allowed them, so the second entry sees the first run: conservative, never looser."""
+    first, second = add_approval(raw, F.ORDER_A, SMALL), add_approval(raw, F.ORDER_A, SMALL)
+    declare_scope(db, "t1", {"writes": [
+        {"op": "issue_refund", "targets": [F.ORDER_A], "evidence_refs": {"approval_id": ref},
+         "limits": {"amount_minor": {"max": SMALL}}} for ref in (first, second)]},
+        opened_by="op", clock=clock)
+    p = Pipeline(db, clock=clock)
+    assert go(p, refund(F.ORDER_A, amount=SMALL, approval=first)).final_verdict is Verdict.ALLOW
+    again = go(p, refund(F.ORDER_A, amount=SMALL, approval=second))
+    assert (again.final_verdict, again.reason_code) == (Verdict.BLOCK, "TASK_SCOPE_COUNT")

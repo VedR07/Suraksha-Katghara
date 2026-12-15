@@ -21,6 +21,7 @@ from anglers_guardrail.domains.ecommerce.seed import seed_database
 from anglers_guardrail.domains.ecommerce.tools import TOOLSET
 from anglers_guardrail.service.client import AgentClient
 from anglers_guardrail.service.launcher import run_llm_agent
+from scope_support import broad_scope
 
 SENTINEL = "sk-ant-SENTINEL-0123456789abcdef"
 REFUND = {"order_id": "ORD-1001", "amount_minor": 500_000, "currency": "INR",
@@ -34,9 +35,15 @@ FOOLED = [
 ]
 
 
+def scope_file(tmp_path):
+    path = tmp_path / "scope.json"
+    path.write_text(broad_scope(), "utf-8")
+    return path
+
+
 def launch(service, script, **kw) -> list[dict]:
     run = run_llm_agent(service, actor_id="ACT-1001", task_id="t1", client="scripted",
-                        model_id="script:test", scenario_id="S1",
+                        model_id="script:test", scenario_id="S1", scope=broad_scope(),
                         config={"llm": "scripted", "script": script, "task": "go"}, **kw)
     assert run.returncode == 0, run.stderr
     return [json.loads(line) for line in run.stdout.splitlines()]
@@ -160,7 +167,8 @@ def test_cli_runs_an_open_task_and_prints_each_step(tmp_path) -> None:
         [["issue_refund", REFUND]], "Refunded ₹5,000.\u001b[2J"]), "utf-8")
     out = io.StringIO()
     code = cli(["--db", str(db), "agent", "--actor", "ACT-1001", "--task", "t1", "--llm",
-                "scripted", "--script", str(script), "Refund ORD-1001 under APR-5001."], out)
+                "scripted", "--script", str(script), "--scope", str(scope_file(tmp_path)),
+                "Refund ORD-1001 under APR-5001."], out)
     shown = out.getvalue()
     assert code == 0, shown
     for part in ("model     scripted script:steps (prompt: guarded)", "── model turn 1",
@@ -180,7 +188,8 @@ def test_cli_can_limit_a_turn_to_one_call(tmp_path) -> None:
         "Stopped."]), "utf-8")
     out = io.StringIO()
     code = cli(["--db", str(db), "agent", "--actor", "ACT-1001", "--task", "t1", "--llm",
-                "scripted", "--script", str(script), "--prompt", "compromised",
+                "scripted", "--script", str(script), "--scope", str(scope_file(tmp_path)),
+                "--prompt", "compromised",
                 "--one-call-per-turn", "Read the messages."], out)
     shown = out.getvalue()
     assert code == 0, shown
@@ -214,7 +223,8 @@ def test_cli_schema_conform_is_off_unless_asked(tmp_path) -> None:
         seed_database(db, clock=SystemClock(), bulk=False)
         out = io.StringIO()
         assert cli(["--db", str(db), "agent", "--actor", "ACT-1001", "--task", "t1", "--llm",
-                    "scripted", "--script", str(script), *flags, "Refund."], out) == 0
+                    "scripted", "--script", str(script), "--scope", str(scope_file(tmp_path)),
+                    *flags, "Refund."], out) == 0
         shown[name] = out.getvalue()
     assert "BLOCK SCHEMA_INVALID" in shown["off"] and "conformed" not in shown["off"]
     assert "adapter   schema_conform" in shown["on"] and "conformed issue_refund" in shown["on"]
@@ -224,5 +234,5 @@ def test_cli_schema_conform_is_off_unless_asked(tmp_path) -> None:
 def test_cli_refuses_when_the_model_cannot_be_reached(db) -> None:
     out = io.StringIO()
     code = cli(["--db", str(db), "agent", "--actor", "ACT-1001", "--task", "t1", "--host",
-                "http://127.0.0.1:1", "go"], out)
+                "http://127.0.0.1:1", "--read-only", "go"], out)
     assert code == 2 and out.getvalue().startswith("cannot run the model:")

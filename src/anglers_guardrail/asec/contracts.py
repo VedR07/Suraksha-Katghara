@@ -75,7 +75,7 @@ _RESERVED = PROPOSAL_ROOTS | {"session", "const", "now", "remaining", WHOLE_PROP
 # proposal against the scope its task was declared with.
 SCOPE_EVIDENCE = "task_scope"
 SCOPE_OBLIGATIONS = ("task_scope_present", "task_scope_operation", "task_scope_target",
-                      "task_scope_limit")
+                      "task_scope_limit", "task_scope_ref")
 _NAME_RE = re.compile(r"[a-z][a-z0-9_]{0,63}")
 
 
@@ -654,7 +654,8 @@ def _scope_rules() -> tuple[EvidenceEntry, tuple[Obligation, ...]]:
     present = Obligation(SCOPE_OBLIGATIONS[0], "exists",
                          types.MappingProxyType({"record": record}), used, frozenset())
     return entry, (present, within(SCOPE_OBLIGATIONS[1], "operation"),
-                   within(SCOPE_OBLIGATIONS[2], "target"), within(SCOPE_OBLIGATIONS[3], "limit"))
+                   within(SCOPE_OBLIGATIONS[2], "target"), within(SCOPE_OBLIGATIONS[3], "limit"),
+                   within(SCOPE_OBLIGATIONS[4], "ref"))
 
 
 def with_core_rules(contract: Contract, version: int, trust: TrustRegistry

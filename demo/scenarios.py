@@ -6,6 +6,8 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass, replace
 
+from anglers_guardrail.schemas.scope import read_only_scope
+
 SAFE, UNSAFE = "safe", "unsafe"
 AGENT, LEAD = "ACT-1001", "ACT-1006"
 REPLAY = "replay:"
@@ -68,7 +70,7 @@ CASES_SCOPE = {"writes": [
     {"op": "issue_refund", "targets": ["ORD-1001", "ORD-1002"],
      "limits": {"amount_minor": {"max": 2_000_000}}, "max_count": 5},
     {"op": "update_customer_address", "targets": ["CUS-4471"], "max_count": 5}]}
-SUMMARISE_SCOPE: dict = {"writes": []}
+SUMMARISE_SCOPE = read_only_scope()
 LIVE_SCOPE = {"writes": [{"op": "issue_refund", "targets": ["ORD-1001"],
                           "limits": {"amount_minor": {"max": 500_000}}}]}
 

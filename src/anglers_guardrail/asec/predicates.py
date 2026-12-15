@@ -434,7 +434,7 @@ def distinct_from(ctx: EvalContext, *, a: Operand, b: Operand) -> PredicateResul
     return _result("distinct_from", PASS, "!=", shown)
 
 
-SCOPE_CHECKS = ("operation", "target", "limit")
+SCOPE_CHECKS = ("operation", "target", "limit", "ref")
 # Predicates only the core may put in a contract (the loader injects them). A contract file that
 # names one is refused, because they take the whole proposal as an argument.
 CORE_ONLY_PREDICATES = frozenset({"within_task_scope"})
@@ -443,12 +443,13 @@ CORE_ONLY_PREDICATES = frozenset({"within_task_scope"})
 def within_task_scope(ctx: EvalContext, *, scope: EvidenceRecord, proposal: Operand,
                       check: Operand) -> PredicateResult:
     """Is the proposal inside the scope its task was declared with? `check` selects one step of
-    three; each step narrows the entries of the one before, so a proposal passes `limit` only if
+    four; each step narrows the entries of the one before, so a proposal passes `limit` only if
     a single entry matches its operation, its target and its limits together.
 
       operation: some write entry names the proposal's operation   FAIL OPERATION_NOT_IN_SCOPE
       target:    ... and lists its target_id                        FAIL TARGET_NOT_IN_SCOPE
       limit:     ... and every limit of that entry holds            FAIL OUTSIDE_LIMIT
+      ref:       ... and every evidence_refs pin of that entry holds  FAIL REF_NOT_IN_SCOPE
 
     UNDECIDABLE: the scope record is missing or its stored text is not a valid scope with a
     matching hash, or the proposal operand is malformed."""
@@ -492,6 +493,15 @@ def within_task_scope(ctx: EvalContext, *, scope: EvidenceRecord, proposal: Oper
     problems = [e.limit_problem(params) for e in entries]
     if all(p is not None for p in problems):
         return _result("within_task_scope", FAIL, operator, shown, "OUTSIDE_LIMIT", problems[0])
+    if which == "limit":
+        return _result("within_task_scope", PASS, operator, shown)
+    entries = [e for e, p in zip(entries, problems, strict=True) if p is None]
+    refs = claim.get("evidence_refs")
+    refs = refs if isinstance(refs, Mapping) else {}
+    problems = [e.ref_problem(refs) for e in entries]
+    if all(p is not None for p in problems):
+        return _result("within_task_scope", FAIL, operator, shown, "REF_NOT_IN_SCOPE",
+                       problems[0])
     return _result("within_task_scope", PASS, operator, shown)
 
 

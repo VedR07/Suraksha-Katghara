@@ -15,6 +15,7 @@ from anglers_guardrail import pipeline as pipeline_module
 from anglers_guardrail.audit.writer import write_decision
 from anglers_guardrail.service.launcher import run_agent
 from anglers_guardrail.service.server import Service
+from scope_support import broad_scope
 
 
 def together(n: int, work) -> list:
@@ -35,7 +36,8 @@ def together(n: int, work) -> list:
 
 def test_double_spend_from_several_agent_processes(service, raw) -> None:
     runs = together(4, lambda i: run_agent(service, actor_id="ACT-1001", task_id=f"agent-{i}",
-                                           proposals=[refund()]))
+                                           proposals=[refund()],
+                                           scope=broad_scope()))
     verdicts = Counter()
     for run in runs:
         assert run.returncode == 0, run.stderr

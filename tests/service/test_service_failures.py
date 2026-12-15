@@ -21,6 +21,7 @@ from anglers_guardrail.service.client import AgentClient, Credentials
 from anglers_guardrail.service.launcher import run_agent
 from anglers_guardrail.service.server import Service
 from conftest import NOW
+from scope_support import read_only_scope
 
 WORKER = Path(__file__).with_name("service_worker.py")
 
@@ -96,6 +97,7 @@ def test_agent_dies_mid_request(service, raw) -> None:
 
 def test_hung_agent_is_killed_and_its_session_revoked(service) -> None:
     run = run_agent(service, actor_id="ACT-1001", task_id="t1", proposals=[],
+                    scope=read_only_scope(),
                     command=(sys.executable, "-I", "-c", "import time; time.sleep(60)"),
                     timeout=1.0)
     assert run.returncode is None

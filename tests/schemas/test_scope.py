@@ -53,6 +53,10 @@ def test_text_and_dict_input_agree() -> None:
     scope(writes=[{**REFUND, "limits": {"Amount": {"max": 1}}}]),
     scope(version=2),
     scope(version="1"),
+    scope(writes=[{**REFUND, "evidence_refs": {"approval_id": "bad id"}}]),
+    scope(writes=[{**REFUND, "evidence_refs": {"Approval": "APR-5001"}}]),
+    scope(writes=[{**REFUND, "evidence_refs": {"approval_id": 5001}}]),
+    scope(writes=[{**REFUND, "evidence_refs": {f"r{chr(97 + i)}": "APR-1" for i in range(9)}}]),
     scope(read_subjects=["CUS-4471"]),  # reserved: refused rather than silently not enforced
     scope(read_subjects=[]),
 ])
@@ -97,3 +101,27 @@ def test_canonical_json_round_trips() -> None:
     assert parse_scope(text) == parsed
     assert canonical_json(parse_scope(text)) == text
     assert " " not in text and text.isascii()
+
+
+def test_pins_parse_and_an_unpinned_entry_keeps_its_old_canonical_text() -> None:
+    pinned = parse_scope(scope(writes=[{**REFUND, "evidence_refs": {"approval_id": "APR-5001"}}]))
+    assert pinned.writes[0].evidence_refs == {"approval_id": "APR-5001"}
+    assert '"evidence_refs":{"approval_id":"APR-5001"}' in canonical_json(pinned)
+    assert "evidence_refs" not in canonical_json(parse_scope(scope()))
+    assert scope_sha256(pinned) != scope_sha256(parse_scope(scope()))
+
+
+def test_ref_problem() -> None:
+    entry = parse_scope(scope(writes=[{**REFUND, "evidence_refs": {
+        "approval_id": "APR-5001"}}])).writes[0]
+    assert entry.ref_problem({"approval_id": "APR-5001"}) is None
+    assert entry.ref_problem({"approval_id": "APR-5004"}) is not None
+    assert entry.ref_problem({}) is not None
+    assert parse_scope(scope()).writes[0].ref_problem({}) is None
+
+
+def test_read_only_scope_has_no_writes() -> None:
+    from anglers_guardrail.schemas.scope import read_only_scope
+
+    assert read_only_scope().writes == [] and canonical_json(read_only_scope()) == (
+        '{"read_subjects":null,"version":1,"writes":[]}')

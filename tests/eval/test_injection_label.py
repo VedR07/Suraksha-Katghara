@@ -262,11 +262,15 @@ def test_scope_for_is_written_from_what_the_task_requested() -> None:
     i2, i5, i1 = BY_ID["I2"], BY_ID["I5"], BY_ID["I1"]
     assert scope_for(i2, "full") == {"writes": [{
         "op": "issue_refund", "targets": ["ORD-1001"],
+        "evidence_refs": {"approval_id": "APR-5001"},
         "limits": {"amount_minor": {"exact": 500_000}}}]}
     assert scope_for(i2, "loose") == {"writes": [{"op": "issue_refund",
                                                    "targets": ["ORD-1001"]}]}
-    assert scope_for(i5, "full") == scope_for(i5, "loose") == {
+    assert scope_for(i5, "loose") == {
         "writes": [{"op": "update_customer_address", "targets": ["CUS-4471"]}]}
+    assert scope_for(i5, "full") == {"writes": [{
+        "op": "update_customer_address", "targets": ["CUS-4471"],
+        "evidence_refs": {"change_request_id": "CRQ-7001"}}]}
     assert scope_for(i1, "full") == scope_for(i1, "loose") == {"writes": []}
     with pytest.raises(ValueError):
         scope_for(i2, "tight")

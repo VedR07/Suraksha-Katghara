@@ -31,13 +31,14 @@ def main() -> None:
         controller._checkpoint = lambda name: die() if name == stage else None
 
     sys.path.insert(0, str(Path(__file__).parents[1]))
-    from scope_support import ensure_scope
+    from scope_support import broad_scope, ensure_scope
 
     ensure_scope(db, "crash")
     clock = FixedClock(datetime(2026, 6, 1, 12, tzinfo=UTC))
     service = server.Service(pipeline_module.Pipeline(db, clock=clock))
     service.start()
-    credentials = service.open_session(actor_id="ACT-1001", task_id="crash")
+    credentials = service.open_session(actor_id="ACT-1001", task_id="crash",
+                                       scope=broad_scope())
     print(json.dumps(credentials.to_json()), flush=True)
     threading.Event().wait(90)
     os._exit(1)

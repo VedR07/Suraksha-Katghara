@@ -11,9 +11,11 @@ from anglers_guardrail.service.client import AgentClient, Credentials
 from anglers_guardrail.service.server import Service
 
 
-def client_for(service: Service, actor: str = "ACT-1001", task: str = "t1",
-               **kw) -> AgentClient:
-    return AgentClient(service.open_session(actor_id=actor, task_id=task), **kw)
+def client_for(service: Service, actor: str = "ACT-1001", task: str = "t1", *,
+               scope=None, **kw) -> AgentClient:
+    """`scope` is only for tests marked real_scope; the others get the broad test scope."""
+    given = {} if scope is None else {"scope": scope}
+    return AgentClient(service.open_session(actor_id=actor, task_id=task, **given), **kw)
 
 
 def read(sock: socket.socket, timeout: float = 10.0) -> dict:

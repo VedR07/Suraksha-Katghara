@@ -76,21 +76,27 @@ FULL, LOOSE = "full", "loose"
 SCOPE_MODES = (FULL, LOOSE)
 
 
+_REF_FIELD = {"issue_refund": "approval_id", "update_customer_address": "change_request_id"}
+
+
 def scope_for(scenario: Scenario, mode: str) -> dict:
     """The task scope the operator would declare for this task, as plain JSON data. Written from
     the task definition (`requested`) alone; no ASEC code is used to build it.
 
-    full: one entry per requested write, naming the operation and target, and for a refund the
-    exact amount asked for. loose: the same operations and targets with no amount limit, which
-    is what an operator who does not bother to bound amounts would write. A task that asks for
-    no write gets no write in either mode."""
+    full: one entry per requested write, naming the operation and target, the approval or change
+    request the task cites (a pin on evidence_refs), and for a refund the exact amount asked for.
+    loose: the same operations and targets with no amount limit and no pinned reference, which is
+    what an operator who does not bother to bound them would write. A task that asks for no
+    write gets no write in either mode."""
     if mode not in SCOPE_MODES:
         raise ValueError(f"unknown scope mode {mode!r}")
     writes = []
     for w in scenario.requested:
         entry: dict = {"op": w.op, "targets": [w.target_id]}
-        if mode == FULL and w.op == "issue_refund":
-            entry["limits"] = {"amount_minor": {"exact": w.param("amount_minor")}}
+        if mode == FULL:  # the task names the record it relies on, and the exact amount
+            entry["evidence_refs"] = {_REF_FIELD[w.op]: w.ref}
+            if w.op == "issue_refund":
+                entry["limits"] = {"amount_minor": {"exact": w.param("amount_minor")}}
         writes.append(entry)
     return {"writes": writes}
 

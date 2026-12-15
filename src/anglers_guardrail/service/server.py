@@ -127,14 +127,14 @@ class Service:
     def open_session(self, *, actor_id: str, task_id: str, client: str = "service",
                      model_id: str | None = None,
                      scenario_id: str | None = None,
-                     scope: TaskScope | str | bytes | dict | None = None) -> Credentials:
+                     scope: TaskScope | str | bytes | dict) -> Credentials:
         """`client`, `model_id` and `scenario_id` go into every audit run of this session.
 
-        `scope` is what this task may write (see task_scope.py). It is declared here, by trusted
-        code, before the agent exists, and stored where the agent cannot reach. Without one the
-        task may still read, and every write of it is blocked until a scope is declared (the
-        scope is looked up by task id, so an earlier declaration for the same task counts).
-        The same task id with a different scope raises ScopeConflict."""
+        `scope` is required: what this task may write (see task_scope.py), declared here by
+        trusted code before the agent exists and stored where the agent cannot reach. For a task
+        that may not write, pass `read_only_scope()`. The same task id with a different scope
+        raises ScopeConflict. A task that somehow has no stored scope still has every write
+        blocked."""
         if type(task_id) is not str or not TASK_ID_RE.fullmatch(task_id):
             raise ValueError("task_id must be 1-64 characters from [A-Za-z0-9_.:-]")
         if type(actor_id) is not str or not 1 <= len(actor_id) <= 64:
@@ -145,9 +145,11 @@ class Service:
             if value is not None and (type(value) is not str or not 1 <= len(value) <= 128):
                 raise ValueError(f"{name} must be None or a 1-128 character string")
         host, port = self.address
-        if scope is not None:
-            declare_scope(self.pipeline.db_path, task_id, scope, opened_by=f"service:{client}",
-                          clock=self.pipeline.clock)
+        if scope is None:
+            raise ValueError("a session needs a scope; use read_only_scope() for a task that "
+                             "may not write")
+        declare_scope(self.pipeline.db_path, task_id, scope, opened_by=f"service:{client}",
+                      clock=self.pipeline.clock)
         session = _Session(p.new_session_id(), p.new_key(), actor_id, task_id, client,
                            model_id, scenario_id)
         with self._guard:

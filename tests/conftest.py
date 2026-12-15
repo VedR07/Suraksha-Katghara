@@ -62,6 +62,19 @@ def _tasks_have_a_broad_scope(request, monkeypatch) -> None:
 
     monkeypatch.setattr(Pipeline, "submit", submit)
 
+    # open_session needs a scope (the product requires one); a test that is not about scopes
+    # gets the broad one unless it names its own.
+    from anglers_guardrail.service.server import Service
+    from scope_support import broad_scope
+
+    opener = Service.open_session
+
+    def open_session(self, **kw):
+        kw.setdefault("scope", broad_scope())
+        return opener(self, **kw)
+
+    monkeypatch.setattr(Service, "open_session", open_session)
+
 
 @pytest.fixture(autouse=True)
 def _invariants_hold_after_each_pipeline_test(request) -> Iterator[None]:

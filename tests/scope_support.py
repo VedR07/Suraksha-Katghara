@@ -68,3 +68,11 @@ def ensure_scope(db_path: str | Path, task_id: str, raw_proposal: str | bytes | 
         return
     finally:
         conn.close()
+
+
+def read_only_scope() -> str:
+    """Canonical JSON of a scope that allows no write (the product's own helper, as text)."""
+    from anglers_guardrail.schemas.scope import canonical_json
+    from anglers_guardrail.schemas.scope import read_only_scope as helper
+
+    return canonical_json(helper())

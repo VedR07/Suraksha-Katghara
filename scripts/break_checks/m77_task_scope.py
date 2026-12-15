@@ -72,7 +72,23 @@ BREAKS = [
           "    if set(data) - set(doc.model_fields):\n", "    if False:\n",
           tests=SERVICE_TESTS),
     Break("(12) opening a session does not declare the scope it was given", SERVER,
-          "        if scope is not None:\n", "        if False:\n", tests=SERVICE_TESTS),
+          "        declare_scope(self.pipeline.db_path, task_id, scope, "
+          'opened_by=f"service:{client}",\n'
+          "                      clock=self.pipeline.clock)\n", "        pass\n",
+          tests=SERVICE_TESTS),
+    Break("(21) a session can be opened without a scope", SERVER,
+          "        if scope is None:\n", "        if False:\n", tests=SERVICE_TESTS),
+    Break("(22) pinned evidence_refs are not compared with the proposal's", SCOPE,
+          "            if refs.get(name) != pinned:\n", "            if False:\n",
+          tests=SCOPE_TESTS),
+    Break("(23) the ref check of the scope predicate is skipped", PREDICATES,
+          "    refs = claim.get(\"evidence_refs\")\n",
+          "    return _result(\"within_task_scope\", PASS, operator, shown)\n"
+          "    refs = claim.get(\"evidence_refs\")\n", tests=SCOPE_TESTS),
+    Break("(24) max_count counts runs of an entry whose pinned reference was not the proposal's",
+          SCOPE_COUNT,
+          "            and e.limit_problem(params) is None and e.ref_problem(refs) is None]",
+          "            and e.limit_problem(params) is None]", tests=COUNT_TESTS),
     Break("(13) read_subjects is accepted although nothing enforces it", SCOPE,
           '            raise ValueError("read_subjects is not enforced in this version, '
           'so it is refused")\n', "            pass\n", tests=SCHEMA_TESTS),

@@ -16,6 +16,7 @@ from pipeline_support import refund
 import anglers_guardrail
 from anglers_guardrail.agent.runner import printable
 from anglers_guardrail.service.launcher import AGENT_COMMAND, child_environment, run_agent
+from scope_support import broad_scope
 
 SRC = Path(anglers_guardrail.__file__).parent
 PROBE = Path(__file__).with_name("agent_probe.py")
@@ -33,7 +34,7 @@ def probe(service, monkeypatch, db) -> dict:
     monkeypatch.setenv("ANGLER_DB_PATH", str(db))
     monkeypatch.setenv("ANGLER_HASH_CHAIN", "0")
     run = run_agent(service, actor_id="ACT-1001", task_id="t1",
-                    proposals=[refund(), refund()],
+                    proposals=[refund(), refund()], scope=broad_scope(),
                     command=(sys.executable, "-I", str(PROBE)))
     assert run.returncode == 0, run.stderr
     return json.loads(run.stdout)

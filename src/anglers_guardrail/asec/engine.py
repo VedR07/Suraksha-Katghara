@@ -102,7 +102,9 @@ def _build_args(ob: Obligation, proposal: Proposal,
             # cannot name it.
             args[name] = Operand(WHOLE_PROPOSAL, {
                 "op": proposal.op, "target_id": proposal.target_id,
-                "params": proposal.params.model_dump()})
+                "params": proposal.params.model_dump(),
+                "evidence_refs": {k: v for k, v in proposal.evidence_refs.model_dump().items()
+                                  if v is not None}})
         elif isinstance(arg, PathArg) and arg.from_proposal:
             args[name] = Operand(arg.path, proposal.field_value(arg.path))
         elif isinstance(arg, PathArg):

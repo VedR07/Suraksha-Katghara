@@ -35,8 +35,8 @@ class AgentRun:
 
 
 def run_agent(service: Service, *, actor_id: str, task_id: str, proposals: Sequence[str],
-              command: Sequence[str] = AGENT_COMMAND, timeout: float = 300.0,
-              scope: TaskScope | str | bytes | dict | None = None) -> AgentRun:
+              scope: TaskScope | str | bytes | dict,
+              command: Sequence[str] = AGENT_COMMAND, timeout: float = 300.0) -> AgentRun:
     """Open a session, run one agent process to completion, revoke the session. `scope` is
     declared by this (trusted) side before the agent starts; the agent is never told it."""
     credentials = service.open_session(actor_id=actor_id, task_id=task_id, scope=scope)
@@ -45,10 +45,10 @@ def run_agent(service: Service, *, actor_id: str, task_id: str, proposals: Seque
 
 def run_llm_agent(service: Service, *, actor_id: str, task_id: str,
                   config: dict[str, object], client: str, model_id: str,
+                  scope: TaskScope | str | bytes | dict,
                   scenario_id: str | None = None,
                   command: Sequence[str] = LLM_AGENT_COMMAND,
-                  timeout: float = 900.0,
-                  scope: TaskScope | str | bytes | dict | None = None) -> AgentRun:
+                  timeout: float = 900.0) -> AgentRun:
     """Run one open task with a model. `config` is what agent/llm_runner.py reads. `client` and
     `model_id` are recorded with every submission as what this side launched."""
     credentials = service.open_session(actor_id=actor_id, task_id=task_id, client=client,

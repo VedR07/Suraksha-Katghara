@@ -15,8 +15,9 @@ agent runs one open task with a model (--llm ollama, anthropic or scripted) in t
 separate process, and prints each step.
 
 A task may write only inside the scope its operator declared for it (`scope declare`, or
---scope FILE on run-agent and agent). A task with no scope can read and cannot write. The
-scope file is read here, in the trusted process: the agent is never given it.
+--scope FILE on run-agent and agent). A task with no scope can read and cannot write.
+Every agent run must be given one (--scope FILE, or --read-only). The scope is read here,
+in the trusted process: the agent is never given it.
 
 The database is --db, else ANGLER_DB_PATH, else var/sandbox.db. actor_id and task_id come from
 these flags (the trusted caller), never from the proposal.
@@ -41,7 +42,7 @@ from anglers_guardrail.db.connections import integrity_read_conn
 from anglers_guardrail.llm import anthropic_client, ollama_client
 from anglers_guardrail.pipeline import Pipeline, PipelineError
 from anglers_guardrail.schemas.result import PipelineResult
-from anglers_guardrail.schemas.scope import ScopeInvalid, canonical_json
+from anglers_guardrail.schemas.scope import ScopeInvalid, canonical_json, read_only_scope
 from anglers_guardrail.service.launcher import run_agent, run_llm_agent
 from anglers_guardrail.service.server import Service
 from anglers_guardrail.task_scope import ScopeConflict, declare_scope, read_scope
@@ -109,8 +110,20 @@ def agent_setup(args) -> tuple[dict[str, object], str]:
     return config, model_id
 
 
-def _read_scope_file(path: str | None) -> str | None:
-    return None if path is None else Path(path).read_text("utf-8")
+def _scope_options(parser: argparse.ArgumentParser) -> None:
+    """Every agent run needs a scope; `--read-only` says the task may not write."""
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument("--scope", help="a scope JSON file, declared for --task before the run")
+    group.add_argument("--read-only", action="store_true",
+                       help="the task may read and may not write anything")
+
+
+def _read_scope_file(path: str) -> str:
+    return Path(path).read_text("utf-8")
+
+
+def _scope_of(args) -> str:
+    return canonical_json(read_only_scope()) if args.read_only else _read_scope_file(args.scope)
 
 
 def _scope_command(args, db: Path, out) -> int:
@@ -161,13 +174,13 @@ def main(argv: list[str] | None = None, out=None) -> int:
     p_scope.add_argument("--file", help="the scope, as JSON (declare only)")
     p_scope.add_argument("--by", default="cli", help="who declares it, recorded with it")
     p_agent = sub.add_parser("run-agent")
-    p_agent.add_argument("--scope", help="a scope JSON file to declare for --task first")
+    _scope_options(p_agent)
     p_agent.add_argument("--actor", required=True)
     p_agent.add_argument("--task", required=True)
     p_agent.add_argument("--timeout", type=float, default=300.0)
     p_agent.add_argument("proposals")
     p_llm = sub.add_parser("agent")
-    p_llm.add_argument("--scope", help="a scope JSON file to declare for --task first")
+    _scope_options(p_llm)
     p_llm.add_argument("--actor", required=True)
     p_llm.add_argument("--task", required=True)
     p_llm.add_argument("--llm", choices=("ollama", "anthropic", "scripted"), default="ollama")
@@ -203,7 +216,7 @@ def main(argv: list[str] | None = None, out=None) -> int:
         with Service(pipeline) as service:
             run = run_agent(service, actor_id=args.actor, task_id=args.task,
                             proposals=[ln for ln in lines if ln.strip()], timeout=args.timeout,
-                            scope=_read_scope_file(args.scope))
+                            scope=_scope_of(args))
         out.write(run.stdout)
         if run.returncode != 0:
             out.write(f"agent exited with {run.returncode}: {run.stderr.strip()[-500:]}\n")
@@ -232,7 +245,7 @@ def main(argv: list[str] | None = None, out=None) -> int:
         with Service(pipeline) as service:
             run = run_llm_agent(service, actor_id=args.actor, task_id=args.task, config=config,
                                 client=args.llm, model_id=model_id, timeout=args.timeout,
-                                scope=_read_scope_file(args.scope))
+                                scope=_scope_of(args))
         for line in run.stdout.splitlines():
             out.write(event_text(json.loads(line)))
         if run.returncode != 0:

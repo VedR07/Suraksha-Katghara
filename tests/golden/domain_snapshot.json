@@ -1329,6 +1329,29 @@
     },
     {
      "args": {
+      "check": {
+       "value": "ref"
+      },
+      "proposal": {
+       "field": null,
+       "path": "proposal",
+       "root": "proposal"
+      },
+      "scope": {
+       "field": null,
+       "path": "task_scope",
+       "root": "task_scope"
+      }
+     },
+     "evidence": [
+      "task_scope"
+     ],
+     "name": "task_scope_ref",
+     "predicate": "within_task_scope",
+     "refs": []
+    },
+    {
+     "args": {
       "record": {
        "field": null,
        "path": "order",
@@ -2038,6 +2061,29 @@
       "task_scope"
      ],
      "name": "task_scope_limit",
+     "predicate": "within_task_scope",
+     "refs": []
+    },
+    {
+     "args": {
+      "check": {
+       "value": "ref"
+      },
+      "proposal": {
+       "field": null,
+       "path": "proposal",
+       "root": "proposal"
+      },
+      "scope": {
+       "field": null,
+       "path": "task_scope",
+       "root": "task_scope"
+      }
+     },
+     "evidence": [
+      "task_scope"
+     ],
+     "name": "task_scope_ref",
      "predicate": "within_task_scope",
      "refs": []
     },
@@ -2973,6 +3019,7 @@
      "const_values": [
       "limit",
       "operation",
+      "ref",
       "target"
      ],
      "kind": "value",

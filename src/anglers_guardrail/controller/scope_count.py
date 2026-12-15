@@ -54,9 +54,10 @@ def matching_entries(scope: TaskScope, proposal: Proposal) -> list[ScopeEntry]:
     """Entries naming the proposal's operation and target whose limits it meets: the entries the
     scope predicate accepted it by."""
     params: Mapping[str, object] = proposal.params.model_dump()
+    refs = {k: v for k, v in proposal.evidence_refs.model_dump().items() if v is not None}
     return [e for e in scope.writes
             if e.op == proposal.op and proposal.target_id in e.targets
-            and e.limit_problem(params) is None]
+            and e.limit_problem(params) is None and e.ref_problem(refs) is None]
 
 
 def exhausted(entries: list[ScopeEntry], executed: list[int]) -> dict[str, object] | None:

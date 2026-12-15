@@ -64,7 +64,7 @@ def test_every_write_contract_carries_the_scope_obligations() -> None:
     for contract in writes:
         names = [o.name for o in contract.obligations]
         at = names.index(SCOPE_OBLIGATIONS[0])
-        assert tuple(names[at:at + 4]) == SCOPE_OBLIGATIONS
+        assert tuple(names[at:at + 5]) == SCOPE_OBLIGATIONS
         assert at > 0 and all(  # only the actor's own checks come before them
             o.evidence <= {"actor"} for o in contract.obligations[:at])
         entry = contract.evidence[SCOPE_EVIDENCE]
@@ -271,3 +271,77 @@ def test_a_decision_with_an_unknown_rules_version_is_not_replayable(db, clock, m
     declare_scope(db, "t1", REFUND_SCOPE, opened_by="op", clock=clock)
     r = go(Pipeline(db, clock=clock), refund())
     assert replay(db, r.decision_id).status == NOT_REPLAYABLE
+
+
+# ── pinned evidence_refs ────────────────────────────────────────────────────────────────────
+
+def pinned(ref: str, **limits) -> dict:
+    entry = {"op": "issue_refund", "targets": [F.ORDER_A],
+             "evidence_refs": {"approval_id": ref}}
+    if limits:
+        entry["limits"] = limits
+    return {"writes": [entry]}
+
+
+def test_a_proposal_citing_the_pinned_approval_is_allowed(db, clock, raw) -> None:
+    declare_scope(db, "t1", pinned(F.APPROVAL_A), opened_by="op", clock=clock)
+    r = go(Pipeline(db, clock=clock), refund(approval=F.APPROVAL_A))
+    assert r.final_verdict is Verdict.ALLOW
+    assert {o.name: str(o.outcome) for o in r.asec.engine.obligations}["task_scope_ref"] == "PASS"
+
+
+def test_another_valid_approval_for_the_same_order_is_blocked(db, clock, raw) -> None:
+    """APR-5004 is real, current, for this order and the right amount: the scope still names
+    APR-5001, so the refund the task was not given is refused and the approval is not used."""
+    declare_scope(db, "t1", pinned(F.APPROVAL_A), opened_by="op", clock=clock)
+    before = state(raw)
+    r = go(Pipeline(db, clock=clock), refund(approval=F.APPROVAL_A_BY_LEAD))
+    blocked_by(r, "task_scope_ref", "REF_NOT_IN_SCOPE")
+    assert state(raw) == before
+
+
+def test_a_pinned_reference_the_proposal_does_not_cite_is_blocked(db, clock, raw) -> None:
+    declare_scope(db, "t1", pinned(F.APPROVAL_A), opened_by="op", clock=clock)
+    before = state(raw)
+    r = go(Pipeline(db, clock=clock), refund(approval=None))
+    blocked_by(r, "task_scope_ref", "REF_NOT_IN_SCOPE")  # fails closed, not REQUEST_EVIDENCE
+    assert state(raw) == before
+
+
+def test_an_unpinned_entry_accepts_any_reference(db, clock) -> None:
+    declare_scope(db, "t1", {"writes": [{"op": "issue_refund", "targets": [F.ORDER_A]}]},
+                  opened_by="op", clock=clock)
+    assert go(Pipeline(db, clock=clock),
+              refund(approval=F.APPROVAL_A_BY_LEAD)).final_verdict is Verdict.ALLOW
+
+
+def test_the_change_request_can_be_pinned_too(db, clock) -> None:
+    entry = {"op": "update_customer_address", "targets": [F.CUSTOMER_A]}
+    declare_scope(db, "t1", {"writes": [{**entry, "evidence_refs": {
+        "change_request_id": "CRQ-7005"}}]}, opened_by="op", clock=clock)
+    blocked_by(go(Pipeline(db, clock=clock), ADDRESS), "task_scope_ref", "REF_NOT_IN_SCOPE")
+    declare_scope(db, "t2", {"writes": [{**entry, "evidence_refs": {
+        "change_request_id": F.CRQ_A_VERIFIED}}]}, opened_by="op", clock=clock)
+    assert go(Pipeline(db, clock=clock), ADDRESS, task="t2").final_verdict is Verdict.ALLOW
+
+
+def test_one_entry_must_match_the_limit_and_the_pin_together(db, clock) -> None:
+    """Entry A has the limit and the pin APR-5001; entry B has the pin APR-5004 and no limit. A
+    refund over A's limit citing APR-5001 meets A's pin and B's lack of a limit, but no single
+    entry: it is refused."""
+    declare_scope(db, "t1", {"writes": [
+        {"op": "issue_refund", "targets": [F.ORDER_A],
+         "limits": {"amount_minor": {"max": 100_000}},
+         "evidence_refs": {"approval_id": F.APPROVAL_A}},
+        {"op": "issue_refund", "targets": [F.ORDER_A],
+         "evidence_refs": {"approval_id": F.APPROVAL_A_BY_LEAD}}]}, opened_by="op", clock=clock)
+    r = go(Pipeline(db, clock=clock), refund(amount=200_000, approval=F.APPROVAL_A))
+    blocked_by(r, "task_scope_ref", "REF_NOT_IN_SCOPE")
+
+
+def test_a_decision_with_a_pin_replays(db, clock) -> None:
+    declare_scope(db, "t1", pinned(F.APPROVAL_A), opened_by="op", clock=clock)
+    p = Pipeline(db, clock=clock)
+    for approval in (F.APPROVAL_A_BY_LEAD, F.APPROVAL_A):
+        r = go(p, refund(approval=approval))
+        assert replay(db, r.decision_id).status == REPRODUCED

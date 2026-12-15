@@ -58,6 +58,9 @@ class ScopeEntry(_Model):
     op: OpName
     targets: Annotated[list[RecordId], Field(min_length=1, max_length=MAX_TARGETS)]
     limits: dict[ParamName, Limit] = {}
+    # Optional pins on the proposal's evidence_refs: {"approval_id": "APR-5001"} lets this entry
+    # match only a proposal that cites exactly that record. Absent or empty: no pin.
+    evidence_refs: Annotated[dict[ParamName, RecordId], Field(max_length=8)] = {}
     max_count: Annotated[int, Field(strict=True, ge=1, le=MAX_COUNT)] = 1
 
     @model_validator(mode="after")
@@ -65,6 +68,14 @@ class ScopeEntry(_Model):
         if len(set(self.targets)) != len(self.targets):
             raise ValueError("duplicate target in a scope entry")
         return self
+
+    def ref_problem(self, refs: Mapping[str, object]) -> str | None:
+        """Why the proposal's evidence_refs miss this entry's pins, or None when every pin holds.
+        A pinned reference the proposal does not cite is a miss."""
+        for name, pinned in self.evidence_refs.items():
+            if refs.get(name) != pinned:
+                return f"evidence_refs.{name} is not the reference this task was given"
+        return None
 
     def limit_problem(self, params: Mapping[str, object]) -> str | None:
         """Why `params` is outside this entry's limits, or None when every limit holds. A limited
@@ -94,6 +105,12 @@ class TaskScope(_Model):
         if self.read_subjects is not None:
             raise ValueError("read_subjects is not enforced in this version, so it is refused")
         return self
+
+
+def read_only_scope() -> TaskScope:
+    """The scope of a task that may read and may not write anything. The explicit way to say
+    "no writes" when opening a session."""
+    return TaskScope(writes=[])
 
 
 def parse_scope(raw: str | bytes | dict) -> TaskScope:
@@ -132,6 +149,8 @@ def canonical_json(scope: TaskScope) -> str:
     data = scope.model_dump(mode="json")
     for entry in data["writes"]:
         entry["targets"] = sorted(entry["targets"])
+        if not entry["evidence_refs"]:  # an unpinned entry keeps the text it had before pins
+            del entry["evidence_refs"]
     data["writes"] = sorted(data["writes"], key=_dump)
     if data["read_subjects"] is not None:
         data["read_subjects"] = sorted(data["read_subjects"])
