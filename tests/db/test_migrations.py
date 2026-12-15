@@ -67,7 +67,7 @@ def test_003_request_events_are_checked(raw) -> None:
 
 def test_fresh_migrate_applies_all_in_wal_mode(tmp_path, clock) -> None:
     path = tmp_path / "x.db"
-    assert migrate(path, clock=clock) == [1, 2, 3, 4, 5]
+    assert migrate(path, clock=clock) == [1, 2, 3, 4, 5, 6]
     conn = migration_conn(path)
     assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
     applied = conn.execute("SELECT version, sha256 FROM schema_migrations ORDER BY version")

@@ -788,9 +788,23 @@ class ContractSet:
 
     contracts: Mapping[str, Contract]
     errors: Mapping[str, tuple[ContractIssue, ...]]
+    # Earlier texts of changed contracts, by their hash: only replay looks at them. The live
+    # pipeline never does, so an old text can never decide a new proposal.
+    archived: Mapping[str, Contract] = types.MappingProxyType({})
 
     def get(self, operation: str) -> Contract | None:
         return self.contracts.get(operation)
+
+    def get_decided_by(self, operation: str, text_hash: str | None) -> Contract | None:
+        """The contract that decided under `text_hash`: the current one when it has that hash,
+        else the archived text with that hash (for the same operation), else the current one."""
+        current = self.contracts.get(operation)
+        if current is not None and current.contract_hash == text_hash:
+            return current
+        old = self.archived.get(text_hash) if text_hash is not None else None
+        if old is not None and old.operation == operation:
+            return old
+        return current
 
 
 def load_contracts(directory: Path | None = None, *,
@@ -828,4 +842,37 @@ def load_contracts(directory: Path | None = None, *,
     for op in registry:
         if op not in contracts and op not in errors:
             errors[op] = (ContractIssue("MISSING_CONTRACT", op, f"no contract file for {op}"),)
-    return ContractSet(types.MappingProxyType(contracts), types.MappingProxyType(errors))
+    archived = _load_archived(directory, registry, catalog, trust, core_rules_version)
+    return ContractSet(types.MappingProxyType(contracts), types.MappingProxyType(errors),
+                       types.MappingProxyType(archived))
+
+
+def _load_archived(directory: Path | None, registry: Mapping[str, OpSpec],
+                   catalog: SchemaCatalog | None, trust: TrustRegistry | None,
+                   core_rules_version: int) -> dict[str, Contract]:
+    """Compile the archived contract texts, each under the core rules of the decision being
+    replayed. A text whose name does not carry its own hash, or that fails to compile, is left
+    out: replay then reports CONTRACT_CHANGED instead of trusting it."""
+    if directory is not None:
+        return {}
+    found: dict[str, Contract] = {}
+    for root in default_domain().contract_history_dirs:
+        for entry in root.iterdir():
+            m = _ARCHIVE_NAME.fullmatch(entry.name)
+            if m is None:
+                continue
+            try:
+                text = entry.read_bytes().decode("utf-8")
+            except UnicodeDecodeError:
+                continue
+            if contract_hash(text) != m["hash"]:
+                continue
+            result = check_contract(text, source=entry.name, file_operation=m["op"],
+                                    registry=registry, catalog=catalog, trust=trust,
+                                    core_rules_version=core_rules_version)
+            if result.contract is not None:
+                found[m["hash"]] = result.contract
+    return found
+
+
+_ARCHIVE_NAME = re.compile(r"(?P<op>[a-z_]+)\.(?P<hash>[0-9a-f]{64})\.yaml")

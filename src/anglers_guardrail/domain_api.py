@@ -91,6 +91,9 @@ class DomainPack:
     read_tools: frozenset[str] = frozenset()
     # tool name -> (argument naming the target, argument naming the evidence reference)
     tool_shapes: Mapping[str, tuple[str, str | None]] = field(default_factory=dict)
+    # Earlier texts of contracts that were later changed, one <operation>.<sha256>.yaml each, so
+    # a decision made under an old text can still be replayed under exactly that text.
+    contract_history: Traversable | None = None
 
 
 @dataclass(frozen=True)
@@ -123,6 +126,7 @@ class Domain:
     tools: tuple[ToolSpec, ...]
     read_tools: frozenset[str]
     tool_shapes: Mapping[str, tuple[str, str | None]]
+    contract_history_dirs: tuple[Traversable, ...] = ()
 
     @property
     def consumable_tables(self) -> frozenset[str]:
@@ -306,6 +310,7 @@ def build_domain(packs: Sequence[DomainPack], core: CoreParts) -> Domain:
         tools=tools,
         read_tools=read_tools,
         tool_shapes=MappingProxyType(shapes),
+        contract_history_dirs=tuple(p.contract_history for p in packs if p.contract_history),
     )
 
 

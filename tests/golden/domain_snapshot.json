@@ -336,6 +336,12 @@
    }
   },
   "approvals": {
+   "amount_mode": {
+    "name": "amount_mode",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
    "approved_by": {
     "name": "approved_by",
     "not_null": true,
@@ -1159,7 +1165,7 @@
     ]
    },
    "consumes": "approval",
-   "contract_hash": "9ad3bf651ad8a1148b473cfba866470ff19df4fb7ab5a898e0575d23d07c353c",
+   "contract_hash": "c730a0cd89edc8e3c79e1fced05704390d0623ac0e10dcb9d217e11a9c370971",
    "effect": "write",
    "evidence": {
     "actor": {
@@ -1556,13 +1562,18 @@
        "field": "max_amount_minor",
        "path": "approval.max_amount_minor",
        "root": "approval"
+      },
+      "mode": {
+       "field": "amount_mode",
+       "path": "approval.amount_mode",
+       "root": "approval"
       }
      },
      "evidence": [
       "approval"
      ],
      "name": "amount_within_approval",
-     "predicate": "within_amount",
+     "predicate": "within_approved_amount",
      "refs": [
       "approval_id"
      ]
@@ -2453,6 +2464,11 @@
    5,
    "task_scopes",
    "79a11b4ae09c6491eedd442e538ac3c91d8a131c9d3aae755c8b0e4d112af60d"
+  ],
+  [
+   6,
+   "approval_amount_mode",
+   "bb62c887f5b4fc4960b0157db067be9efed863489cb7f4800a59e695a96ce21e"
   ]
  ],
  "operations": {
@@ -2881,6 +2897,47 @@
      "required": false,
      "types": [
       "int"
+     ]
+    }
+   ],
+   "same_type": []
+  },
+  "within_approved_amount": {
+   "args": [
+    {
+     "const_values": null,
+     "kind": "value",
+     "name": "amount",
+     "needs_permissions": false,
+     "provenance": "claim",
+     "record_tables": null,
+     "required": true,
+     "types": [
+      "int"
+     ]
+    },
+    {
+     "const_values": null,
+     "kind": "value",
+     "name": "limit",
+     "needs_permissions": false,
+     "provenance": "trusted",
+     "record_tables": null,
+     "required": true,
+     "types": [
+      "int"
+     ]
+    },
+    {
+     "const_values": null,
+     "kind": "value",
+     "name": "mode",
+     "needs_permissions": false,
+     "provenance": "trusted",
+     "record_tables": null,
+     "required": true,
+     "types": [
+      "str"
      ]
     }
    ],

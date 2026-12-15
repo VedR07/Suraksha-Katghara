@@ -143,7 +143,9 @@ def replay(db_path: str | Path, decision_id: str, *, contracts: ContractSet | No
         rejected = None
     except ProposalRejected as exc:
         proposal, rejected = None, exc
-    contract = None if proposal is None else contracts.get(proposal.op)
+    # The text that decided: the current contract, or the archived one with the stored hash.
+    contract = (None if proposal is None
+                else contracts.get_decided_by(proposal.op, dec["contract_hash"]))
     risk = None if proposal is None else assess(policy, proposal.op)
     if dec["contract_hash"] != (None if contract is None else contract.contract_hash):
         return report.stop("CONTRACT_CHANGED: the contract differs from the one that decided")

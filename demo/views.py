@@ -28,7 +28,8 @@ _STAGE_OF = {
     "Risk": ("NO_POLICY_ENTRY", "REQUIRES_HUMAN_APPROVAL", "ROUTER_INVARIANT"),
     "Controller": ("ALL_OBLIGATIONS_PASSED", "STALE_EVIDENCE", "APPROVAL_CONSUMED",
                    "EXPIRED_AT_COMMIT", "EXECUTION_REJECTED", "AUDIT_WRITE_FAILED",
-                   "COMMIT_FAILED", "CONTROLLER_PRECONDITION", "CONTROLLER_UNAVAILABLE",
+                   "COMMIT_FAILED", "TASK_SCOPE_COUNT", "CONTROLLER_PRECONDITION",
+                   "CONTROLLER_UNAVAILABLE",
                    "CONTROLLER_ERROR", "RECHECK_ERROR", "DB_ERROR", "READ_FAILED"),
 }
 _GROUPED_INT = re.compile(r"-?\d{1,3}(?:,\d{3})*")
@@ -50,7 +51,7 @@ def values_text(result: dict[str, object] | None) -> str:
     """The stored values of one obligation result. Amounts are reformatted, nothing else."""
     if result is None:
         return ""
-    money = result["predicate"] == "within_amount"
+    money = result["predicate"] in ("within_amount", "within_approved_amount")
     detail = result["detail"]
     if detail is not None:
         if money:

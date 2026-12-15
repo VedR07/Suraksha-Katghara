@@ -63,8 +63,8 @@ require:
     predicate: matches_exactly
     args: {actual: approval.currency, expected: order.currency}
   - name: amount_within_approval
-    predicate: within_amount
-    args: {amount: params.amount_minor, limit: approval.max_amount_minor}
+    predicate: within_approved_amount
+    args: {amount: params.amount_minor, limit: approval.max_amount_minor, mode: approval.amount_mode}
   - name: amount_within_remaining_balance
     predicate: within_amount
     args: {amount: params.amount_minor, limit: order.total_minor, consumed: order.refunded_minor}

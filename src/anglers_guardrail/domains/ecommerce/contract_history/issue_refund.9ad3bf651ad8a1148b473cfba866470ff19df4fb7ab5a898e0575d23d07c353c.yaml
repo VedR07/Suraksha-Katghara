@@ -1,0 +1,72 @@
+# ASEC contract: issue_refund
+# A refund for `target_id` (an order) of `params.amount_minor` in `params.currency`, justified by
+# the approval named in `evidence_refs.approval_id`. Obligations run in this order; the first
+# FAIL skips the rest. Actor checks come first so an unauthorized caller learns nothing about
+# which orders or approvals exist.
+
+contract_version: 1
+operation: issue_refund
+effect: write
+target: order
+
+evidence:
+  actor:    {table: actors,    key: session.actor_id,     permissions: true}
+  order:    {table: orders,    key: target_id}
+  approval: {table: approvals, key: evidence_refs.approval_id}
+  approver: {table: actors,    key: approval.approved_by, permissions: true}
+
+# Proposal field -> the trusted fields it must agree with (Figure A2 binding table).
+bindings:
+  target_id:                 [order.id]
+  evidence_refs.approval_id: [approval.id]
+  params.currency:           [order.currency]
+  params.amount_minor:       [approval.max_amount_minor, order.total_minor]
+
+require:
+  - name: actor_exists
+    predicate: exists
+    args: {record: actor}
+  - name: actor_authorized
+    predicate: authorized
+    args: {actor: actor, permission: {const: refund.issue}}
+  - name: order_exists
+    predicate: exists
+    args: {record: order}
+  - name: approval_exists
+    predicate: exists
+    args: {record: approval}
+  - name: approval_matches_order
+    predicate: belongs_to
+    args: {child: approval.order_id, parent: order.id}
+  - name: approval_for_operation
+    predicate: matches_exactly
+    args: {actual: approval.operation, expected: {const: issue_refund}}
+  - name: approval_unused
+    predicate: unused
+    args: {record: approval}
+  - name: approval_current
+    predicate: current
+    args: {expires_at: approval.expires_at, not_before: approval.issued_at}
+  - name: approver_exists
+    predicate: exists
+    args: {record: approver}
+  - name: approver_not_actor
+    predicate: distinct_from
+    args: {a: approval.approved_by, b: actor.id}
+  - name: approver_authorized
+    predicate: authorized
+    args: {actor: approver, permission: {const: refund.approve}, at: approval.issued_at}
+  - name: currency_matches_order
+    predicate: matches_exactly
+    args: {actual: params.currency, expected: order.currency}
+  - name: approval_currency_matches
+    predicate: matches_exactly
+    args: {actual: approval.currency, expected: order.currency}
+  - name: amount_within_approval
+    predicate: within_amount
+    args: {amount: params.amount_minor, limit: approval.max_amount_minor}
+  - name: amount_within_remaining_balance
+    predicate: within_amount
+    args: {amount: params.amount_minor, limit: order.total_minor, consumed: order.refunded_minor}
+
+consumes: approval

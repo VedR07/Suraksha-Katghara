@@ -10,6 +10,7 @@ from anglers_guardrail.domain_api import ConsumableSpec, DomainPack
 from anglers_guardrail.domains.ecommerce.executors import EXECUTORS, RESULTS
 from anglers_guardrail.domains.ecommerce.invariants import INVARIANTS
 from anglers_guardrail.domains.ecommerce.ops import OPERATIONS
+from anglers_guardrail.domains.ecommerce.predicates import PREDICATES
 from anglers_guardrail.domains.ecommerce.reads import READERS
 from anglers_guardrail.domains.ecommerce.seed import seed_database
 from anglers_guardrail.domains.ecommerce.tools import READ_TOOLS, SHAPES, TOOLS
@@ -29,6 +30,9 @@ PACK = DomainPack(
     results=RESULTS,
     readers=READERS,
     invariants=INVARIANTS,
+    predicates=PREDICATES,
+    migrations=_HERE.joinpath("migrations"),
+    contract_history=_HERE.joinpath("contract_history"),
     seed=seed_database,
     tools=TOOLS,
     read_tools=READ_TOOLS,
