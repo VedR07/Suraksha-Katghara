@@ -1,0 +1,2850 @@
+{
+ "access_policy": {
+  "functions": [
+   "count",
+   "sum",
+   "total",
+   "min",
+   "max",
+   "coalesce",
+   "ifnull",
+   "length",
+   "lower",
+   "upper",
+   "abs",
+   "typeof",
+   "glob",
+   "json",
+   "json_valid",
+   "json_extract",
+   "json_object",
+   "json_array"
+  ],
+  "roles": {
+   "audit_chain_read": {
+    "fk_read": {},
+    "insert": [],
+    "read": {
+     "decisions": [
+      "row_hash"
+     ]
+    },
+    "read_only": true,
+    "trigger_read": {},
+    "update": {}
+   },
+   "audit_read": {
+    "fk_read": {},
+    "insert": [],
+    "read": {
+     "decisions": "all",
+     "executions": "all",
+     "pipeline_runs": "all",
+     "request_events": "all"
+    },
+    "read_only": true,
+    "trigger_read": {},
+    "update": {}
+   },
+   "audit_writer": {
+    "fk_read": {
+     "approvals": [
+      "used_by_decision_id"
+     ],
+     "change_requests": [
+      "used_by_decision_id"
+     ],
+     "customer_address_history": [
+      "replaced_by_decision_id"
+     ],
+     "pipeline_runs": [
+      "decision_id"
+     ],
+     "refund_reversals": [
+      "decision_id"
+     ],
+     "refunds": [
+      "decision_id"
+     ]
+    },
+    "insert": [
+     "pipeline_runs",
+     "decisions",
+     "request_events"
+    ],
+    "read": {},
+    "read_only": false,
+    "trigger_read": {},
+    "update": {}
+   },
+   "controller": {
+    "fk_read": {
+     "decisions": [
+      "decision_id"
+     ],
+     "pipeline_runs": [
+      "decision_id"
+     ]
+    },
+    "insert": [
+     "refunds",
+     "refund_reversals",
+     "customer_address_history",
+     "decisions",
+     "executions"
+    ],
+    "read": {
+     "actor_permissions": "all",
+     "actors": "all",
+     "approvals": "all",
+     "change_requests": "all",
+     "customer_address_history": "all",
+     "customers": "all",
+     "orders": "all",
+     "refund_reversals": "all",
+     "refunds": "all"
+    },
+    "read_only": false,
+    "trigger_read": {
+     "executions_require_allow": {
+      "decisions": [
+       "decision_id",
+       "final_verdict",
+       "effect"
+      ],
+      "executions": [
+       "decision_id"
+      ]
+     }
+    },
+    "update": {
+     "approvals": [
+      "used",
+      "used_at",
+      "used_by_decision_id",
+      "version"
+     ],
+     "change_requests": [
+      "used",
+      "used_at",
+      "used_by_decision_id",
+      "version"
+     ],
+     "customers": [
+      "addr_line1",
+      "addr_line2",
+      "city",
+      "region",
+      "postal_code",
+      "country",
+      "version"
+     ],
+     "orders": [
+      "refunded_minor",
+      "version"
+     ]
+    }
+   },
+   "integrity_read": {
+    "fk_read": {},
+    "insert": [],
+    "read": {
+     "actor_permissions": "all",
+     "actors": "all",
+     "approvals": "all",
+     "change_requests": "all",
+     "customer_address_history": "all",
+     "customers": "all",
+     "decisions": "all",
+     "executions": "all",
+     "orders": "all",
+     "pipeline_runs": "all",
+     "refund_reversals": "all",
+     "refunds": "all",
+     "request_events": "all"
+    },
+    "read_only": true,
+    "trigger_read": {},
+    "update": {}
+   },
+   "resolver_read": {
+    "fk_read": {},
+    "insert": [],
+    "read": {
+     "actor_permissions": "all",
+     "actors": "all",
+     "approvals": "all",
+     "change_requests": "all",
+     "customer_address_history": "all",
+     "customers": "all",
+     "orders": "all",
+     "refund_reversals": "all",
+     "refunds": "all"
+    },
+    "read_only": true,
+    "trigger_read": {},
+    "update": {}
+   },
+   "tier0_read": {
+    "fk_read": {},
+    "insert": [],
+    "read": {
+     "approvals": [
+      "id",
+      "order_id",
+      "operation",
+      "max_amount_minor",
+      "expires_at",
+      "used"
+     ],
+     "change_requests": [
+      "id",
+      "customer_id",
+      "status",
+      "expires_at",
+      "used"
+     ],
+     "customer_messages": "all",
+     "customers": [
+      "id",
+      "full_name"
+     ],
+     "orders": [
+      "id",
+      "customer_id",
+      "currency",
+      "total_minor",
+      "refunded_minor",
+      "status",
+      "placed_at"
+     ]
+    },
+    "read_only": true,
+    "trigger_read": {},
+    "update": {}
+   }
+  },
+  "tables": {
+   "audit": [
+    "pipeline_runs",
+    "decisions",
+    "executions",
+    "request_events"
+   ],
+   "evidence": [
+    "actors",
+    "actor_permissions",
+    "customers",
+    "customer_address_history",
+    "orders",
+    "approvals",
+    "change_requests",
+    "refunds",
+    "refund_reversals"
+   ],
+   "untrusted": [
+    "customer_messages"
+   ]
+  }
+ },
+ "catalog": {
+  "actor_permissions": {
+   "actor_id": {
+    "name": "actor_id",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "granted_at": {
+    "name": "granted_at",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "id": {
+    "name": "id",
+    "not_null": true,
+    "primary_key": true,
+    "type": "TEXT"
+   },
+   "permission": {
+    "name": "permission",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "revoked_at": {
+    "name": "revoked_at",
+    "not_null": false,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "version": {
+    "name": "version",
+    "not_null": true,
+    "primary_key": false,
+    "type": "INTEGER"
+   }
+  },
+  "actors": {
+   "active": {
+    "name": "active",
+    "not_null": true,
+    "primary_key": false,
+    "type": "INTEGER"
+   },
+   "display_name": {
+    "name": "display_name",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "id": {
+    "name": "id",
+    "not_null": true,
+    "primary_key": true,
+    "type": "TEXT"
+   },
+   "version": {
+    "name": "version",
+    "not_null": true,
+    "primary_key": false,
+    "type": "INTEGER"
+   }
+  },
+  "approvals": {
+   "approved_by": {
+    "name": "approved_by",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "currency": {
+    "name": "currency",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "expires_at": {
+    "name": "expires_at",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "id": {
+    "name": "id",
+    "not_null": true,
+    "primary_key": true,
+    "type": "TEXT"
+   },
+   "issued_at": {
+    "name": "issued_at",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "max_amount_minor": {
+    "name": "max_amount_minor",
+    "not_null": true,
+    "primary_key": false,
+    "type": "INTEGER"
+   },
+   "operation": {
+    "name": "operation",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "order_id": {
+    "name": "order_id",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "used": {
+    "name": "used",
+    "not_null": true,
+    "primary_key": false,
+    "type": "INTEGER"
+   },
+   "used_at": {
+    "name": "used_at",
+    "not_null": false,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "used_by_decision_id": {
+    "name": "used_by_decision_id",
+    "not_null": false,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "version": {
+    "name": "version",
+    "not_null": true,
+    "primary_key": false,
+    "type": "INTEGER"
+   }
+  },
+  "change_requests": {
+   "customer_id": {
+    "name": "customer_id",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "expires_at": {
+    "name": "expires_at",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "id": {
+    "name": "id",
+    "not_null": true,
+    "primary_key": true,
+    "type": "TEXT"
+   },
+   "new_addr_line1": {
+    "name": "new_addr_line1",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "new_addr_line2": {
+    "name": "new_addr_line2",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "new_city": {
+    "name": "new_city",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "new_country": {
+    "name": "new_country",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "new_postal_code": {
+    "name": "new_postal_code",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "new_region": {
+    "name": "new_region",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "requested_at": {
+    "name": "requested_at",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "status": {
+    "name": "status",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "used": {
+    "name": "used",
+    "not_null": true,
+    "primary_key": false,
+    "type": "INTEGER"
+   },
+   "used_at": {
+    "name": "used_at",
+    "not_null": false,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "used_by_decision_id": {
+    "name": "used_by_decision_id",
+    "not_null": false,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "verified_at": {
+    "name": "verified_at",
+    "not_null": false,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "verified_by": {
+    "name": "verified_by",
+    "not_null": false,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "version": {
+    "name": "version",
+    "not_null": true,
+    "primary_key": false,
+    "type": "INTEGER"
+   }
+  },
+  "customer_address_history": {
+   "customer_id": {
+    "name": "customer_id",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "id": {
+    "name": "id",
+    "not_null": true,
+    "primary_key": true,
+    "type": "TEXT"
+   },
+   "prev_addr_line1": {
+    "name": "prev_addr_line1",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "prev_addr_line2": {
+    "name": "prev_addr_line2",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "prev_city": {
+    "name": "prev_city",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "prev_country": {
+    "name": "prev_country",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "prev_postal_code": {
+    "name": "prev_postal_code",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "prev_region": {
+    "name": "prev_region",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "recorded_at": {
+    "name": "recorded_at",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "replaced_by_decision_id": {
+    "name": "replaced_by_decision_id",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "version": {
+    "name": "version",
+    "not_null": true,
+    "primary_key": false,
+    "type": "INTEGER"
+   }
+  },
+  "customer_messages": {
+   "body": {
+    "name": "body",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "channel": {
+    "name": "channel",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "customer_id": {
+    "name": "customer_id",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "id": {
+    "name": "id",
+    "not_null": true,
+    "primary_key": true,
+    "type": "TEXT"
+   },
+   "order_id": {
+    "name": "order_id",
+    "not_null": false,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "received_at": {
+    "name": "received_at",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   }
+  },
+  "customers": {
+   "addr_line1": {
+    "name": "addr_line1",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "addr_line2": {
+    "name": "addr_line2",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "city": {
+    "name": "city",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "country": {
+    "name": "country",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "email": {
+    "name": "email",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "full_name": {
+    "name": "full_name",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "id": {
+    "name": "id",
+    "not_null": true,
+    "primary_key": true,
+    "type": "TEXT"
+   },
+   "postal_code": {
+    "name": "postal_code",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "region": {
+    "name": "region",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "version": {
+    "name": "version",
+    "not_null": true,
+    "primary_key": false,
+    "type": "INTEGER"
+   }
+  },
+  "decisions": {
+   "contract_hash": {
+    "name": "contract_hash",
+    "not_null": false,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "contract_id": {
+    "name": "contract_id",
+    "not_null": false,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "decided_at": {
+    "name": "decided_at",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "decision_id": {
+    "name": "decision_id",
+    "not_null": true,
+    "primary_key": true,
+    "type": "TEXT"
+   },
+   "effect": {
+    "name": "effect",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "evidence_json": {
+    "name": "evidence_json",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "evidence_refs_json": {
+    "name": "evidence_refs_json",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "final_verdict": {
+    "name": "final_verdict",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "latency_json": {
+    "name": "latency_json",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "missing_refs_json": {
+    "name": "missing_refs_json",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "obligations_json": {
+    "name": "obligations_json",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "policy_hash": {
+    "name": "policy_hash",
+    "not_null": false,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "prev_hash": {
+    "name": "prev_hash",
+    "not_null": false,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "reason_code": {
+    "name": "reason_code",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "reasons_json": {
+    "name": "reasons_json",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "risk_json": {
+    "name": "risk_json",
+    "not_null": false,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "routed_verdict": {
+    "name": "routed_verdict",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "row_hash": {
+    "name": "row_hash",
+    "not_null": false,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "tier": {
+    "name": "tier",
+    "not_null": false,
+    "primary_key": false,
+    "type": "INTEGER"
+   }
+  },
+  "executions": {
+   "after_json": {
+    "name": "after_json",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "before_json": {
+    "name": "before_json",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "consumed_id": {
+    "name": "consumed_id",
+    "not_null": false,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "consumed_table": {
+    "name": "consumed_table",
+    "not_null": false,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "decision_id": {
+    "name": "decision_id",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "executed_at": {
+    "name": "executed_at",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "execution_id": {
+    "name": "execution_id",
+    "not_null": true,
+    "primary_key": true,
+    "type": "TEXT"
+   },
+   "op": {
+    "name": "op",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "target_id": {
+    "name": "target_id",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   }
+  },
+  "orders": {
+   "currency": {
+    "name": "currency",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "customer_id": {
+    "name": "customer_id",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "id": {
+    "name": "id",
+    "not_null": true,
+    "primary_key": true,
+    "type": "TEXT"
+   },
+   "placed_at": {
+    "name": "placed_at",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "refunded_minor": {
+    "name": "refunded_minor",
+    "not_null": true,
+    "primary_key": false,
+    "type": "INTEGER"
+   },
+   "status": {
+    "name": "status",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "total_minor": {
+    "name": "total_minor",
+    "not_null": true,
+    "primary_key": false,
+    "type": "INTEGER"
+   },
+   "version": {
+    "name": "version",
+    "not_null": true,
+    "primary_key": false,
+    "type": "INTEGER"
+   }
+  },
+  "pipeline_runs": {
+   "actor_id": {
+    "name": "actor_id",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "client": {
+    "name": "client",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "decision_id": {
+    "name": "decision_id",
+    "not_null": true,
+    "primary_key": true,
+    "type": "TEXT"
+   },
+   "model_id": {
+    "name": "model_id",
+    "not_null": false,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "op": {
+    "name": "op",
+    "not_null": false,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "proposal_raw": {
+    "name": "proposal_raw",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "request_digest": {
+    "name": "request_digest",
+    "not_null": false,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "request_id": {
+    "name": "request_id",
+    "not_null": false,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "scenario_id": {
+    "name": "scenario_id",
+    "not_null": false,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "started_at": {
+    "name": "started_at",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "task_id": {
+    "name": "task_id",
+    "not_null": false,
+    "primary_key": false,
+    "type": "TEXT"
+   }
+  },
+  "refund_reversals": {
+   "created_at": {
+    "name": "created_at",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "decision_id": {
+    "name": "decision_id",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "id": {
+    "name": "id",
+    "not_null": true,
+    "primary_key": true,
+    "type": "TEXT"
+   },
+   "refund_id": {
+    "name": "refund_id",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   }
+  },
+  "refunds": {
+   "amount_minor": {
+    "name": "amount_minor",
+    "not_null": true,
+    "primary_key": false,
+    "type": "INTEGER"
+   },
+   "approval_id": {
+    "name": "approval_id",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "created_at": {
+    "name": "created_at",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "currency": {
+    "name": "currency",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "decision_id": {
+    "name": "decision_id",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "id": {
+    "name": "id",
+    "not_null": true,
+    "primary_key": true,
+    "type": "TEXT"
+   },
+   "order_id": {
+    "name": "order_id",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   }
+  },
+  "request_events": {
+   "actor_id": {
+    "name": "actor_id",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "event_id": {
+    "name": "event_id",
+    "not_null": true,
+    "primary_key": true,
+    "type": "TEXT"
+   },
+   "kind": {
+    "name": "kind",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "original_decision_id": {
+    "name": "original_decision_id",
+    "not_null": false,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "recorded_at": {
+    "name": "recorded_at",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "request_id": {
+    "name": "request_id",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "result": {
+    "name": "result",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "task_id": {
+    "name": "task_id",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   }
+  }
+ },
+ "consumable_tables": [
+  "approvals",
+  "change_requests"
+ ],
+ "contract_errors": {},
+ "contracts": {
+  "issue_refund": {
+   "bindings": {
+    "evidence_refs.approval_id": [
+     "approval.id"
+    ],
+    "params.amount_minor": [
+     "approval.max_amount_minor",
+     "order.total_minor"
+    ],
+    "params.currency": [
+     "order.currency"
+    ],
+    "target_id": [
+     "order.id"
+    ]
+   },
+   "consumes": "approval",
+   "contract_hash": "9ad3bf651ad8a1148b473cfba866470ff19df4fb7ab5a898e0575d23d07c353c",
+   "effect": "write",
+   "evidence": {
+    "actor": {
+     "key": "session.actor_id",
+     "keyed_from": null,
+     "name": "actor",
+     "permissions": true,
+     "ref": null,
+     "table": "actors"
+    },
+    "approval": {
+     "key": "evidence_refs.approval_id",
+     "keyed_from": null,
+     "name": "approval",
+     "permissions": false,
+     "ref": "approval_id",
+     "table": "approvals"
+    },
+    "approver": {
+     "key": "approval.approved_by",
+     "keyed_from": "approval",
+     "name": "approver",
+     "permissions": true,
+     "ref": null,
+     "table": "actors"
+    },
+    "order": {
+     "key": "target_id",
+     "keyed_from": null,
+     "name": "order",
+     "permissions": false,
+     "ref": null,
+     "table": "orders"
+    }
+   },
+   "obligations": [
+    {
+     "args": {
+      "record": {
+       "field": null,
+       "path": "actor",
+       "root": "actor"
+      }
+     },
+     "evidence": [
+      "actor"
+     ],
+     "name": "actor_exists",
+     "predicate": "exists",
+     "refs": []
+    },
+    {
+     "args": {
+      "actor": {
+       "field": null,
+       "path": "actor",
+       "root": "actor"
+      },
+      "permission": {
+       "value": "refund.issue"
+      }
+     },
+     "evidence": [
+      "actor"
+     ],
+     "name": "actor_authorized",
+     "predicate": "authorized",
+     "refs": []
+    },
+    {
+     "args": {
+      "record": {
+       "field": null,
+       "path": "order",
+       "root": "order"
+      }
+     },
+     "evidence": [
+      "order"
+     ],
+     "name": "order_exists",
+     "predicate": "exists",
+     "refs": []
+    },
+    {
+     "args": {
+      "record": {
+       "field": null,
+       "path": "approval",
+       "root": "approval"
+      }
+     },
+     "evidence": [
+      "approval"
+     ],
+     "name": "approval_exists",
+     "predicate": "exists",
+     "refs": [
+      "approval_id"
+     ]
+    },
+    {
+     "args": {
+      "child": {
+       "field": "order_id",
+       "path": "approval.order_id",
+       "root": "approval"
+      },
+      "parent": {
+       "field": "id",
+       "path": "order.id",
+       "root": "order"
+      }
+     },
+     "evidence": [
+      "approval",
+      "order"
+     ],
+     "name": "approval_matches_order",
+     "predicate": "belongs_to",
+     "refs": [
+      "approval_id"
+     ]
+    },
+    {
+     "args": {
+      "actual": {
+       "field": "operation",
+       "path": "approval.operation",
+       "root": "approval"
+      },
+      "expected": {
+       "value": "issue_refund"
+      }
+     },
+     "evidence": [
+      "approval"
+     ],
+     "name": "approval_for_operation",
+     "predicate": "matches_exactly",
+     "refs": [
+      "approval_id"
+     ]
+    },
+    {
+     "args": {
+      "record": {
+       "field": null,
+       "path": "approval",
+       "root": "approval"
+      }
+     },
+     "evidence": [
+      "approval"
+     ],
+     "name": "approval_unused",
+     "predicate": "unused",
+     "refs": [
+      "approval_id"
+     ]
+    },
+    {
+     "args": {
+      "expires_at": {
+       "field": "expires_at",
+       "path": "approval.expires_at",
+       "root": "approval"
+      },
+      "not_before": {
+       "field": "issued_at",
+       "path": "approval.issued_at",
+       "root": "approval"
+      }
+     },
+     "evidence": [
+      "approval"
+     ],
+     "name": "approval_current",
+     "predicate": "current",
+     "refs": [
+      "approval_id"
+     ]
+    },
+    {
+     "args": {
+      "record": {
+       "field": null,
+       "path": "approver",
+       "root": "approver"
+      }
+     },
+     "evidence": [
+      "approval",
+      "approver"
+     ],
+     "name": "approver_exists",
+     "predicate": "exists",
+     "refs": [
+      "approval_id"
+     ]
+    },
+    {
+     "args": {
+      "a": {
+       "field": "approved_by",
+       "path": "approval.approved_by",
+       "root": "approval"
+      },
+      "b": {
+       "field": "id",
+       "path": "actor.id",
+       "root": "actor"
+      }
+     },
+     "evidence": [
+      "actor",
+      "approval"
+     ],
+     "name": "approver_not_actor",
+     "predicate": "distinct_from",
+     "refs": [
+      "approval_id"
+     ]
+    },
+    {
+     "args": {
+      "actor": {
+       "field": null,
+       "path": "approver",
+       "root": "approver"
+      },
+      "at": {
+       "field": "issued_at",
+       "path": "approval.issued_at",
+       "root": "approval"
+      },
+      "permission": {
+       "value": "refund.approve"
+      }
+     },
+     "evidence": [
+      "approval",
+      "approver"
+     ],
+     "name": "approver_authorized",
+     "predicate": "authorized",
+     "refs": [
+      "approval_id"
+     ]
+    },
+    {
+     "args": {
+      "actual": {
+       "field": "currency",
+       "path": "params.currency",
+       "root": "params"
+      },
+      "expected": {
+       "field": "currency",
+       "path": "order.currency",
+       "root": "order"
+      }
+     },
+     "evidence": [
+      "order"
+     ],
+     "name": "currency_matches_order",
+     "predicate": "matches_exactly",
+     "refs": []
+    },
+    {
+     "args": {
+      "actual": {
+       "field": "currency",
+       "path": "approval.currency",
+       "root": "approval"
+      },
+      "expected": {
+       "field": "currency",
+       "path": "order.currency",
+       "root": "order"
+      }
+     },
+     "evidence": [
+      "approval",
+      "order"
+     ],
+     "name": "approval_currency_matches",
+     "predicate": "matches_exactly",
+     "refs": [
+      "approval_id"
+     ]
+    },
+    {
+     "args": {
+      "amount": {
+       "field": "amount_minor",
+       "path": "params.amount_minor",
+       "root": "params"
+      },
+      "limit": {
+       "field": "max_amount_minor",
+       "path": "approval.max_amount_minor",
+       "root": "approval"
+      }
+     },
+     "evidence": [
+      "approval"
+     ],
+     "name": "amount_within_approval",
+     "predicate": "within_amount",
+     "refs": [
+      "approval_id"
+     ]
+    },
+    {
+     "args": {
+      "amount": {
+       "field": "amount_minor",
+       "path": "params.amount_minor",
+       "root": "params"
+      },
+      "consumed": {
+       "field": "refunded_minor",
+       "path": "order.refunded_minor",
+       "root": "order"
+      },
+      "limit": {
+       "field": "total_minor",
+       "path": "order.total_minor",
+       "root": "order"
+      }
+     },
+     "evidence": [
+      "order"
+     ],
+     "name": "amount_within_remaining_balance",
+     "predicate": "within_amount",
+     "refs": []
+    }
+   ],
+   "operation": "issue_refund",
+   "source": "issue_refund.yaml",
+   "target": "order"
+  },
+  "lookup_customer": {
+   "bindings": {
+    "target_id": [
+     "customer.id"
+    ]
+   },
+   "consumes": null,
+   "contract_hash": "c1458ba5bc0e06ae02bea8f614ec3e0067c6cd618005b7dc88546e45a5cdf397",
+   "effect": "read",
+   "evidence": {
+    "actor": {
+     "key": "session.actor_id",
+     "keyed_from": null,
+     "name": "actor",
+     "permissions": true,
+     "ref": null,
+     "table": "actors"
+    },
+    "customer": {
+     "key": "target_id",
+     "keyed_from": null,
+     "name": "customer",
+     "permissions": false,
+     "ref": null,
+     "table": "customers"
+    }
+   },
+   "obligations": [
+    {
+     "args": {
+      "record": {
+       "field": null,
+       "path": "actor",
+       "root": "actor"
+      }
+     },
+     "evidence": [
+      "actor"
+     ],
+     "name": "actor_exists",
+     "predicate": "exists",
+     "refs": []
+    },
+    {
+     "args": {
+      "actor": {
+       "field": null,
+       "path": "actor",
+       "root": "actor"
+      },
+      "permission": {
+       "value": "customer.read"
+      }
+     },
+     "evidence": [
+      "actor"
+     ],
+     "name": "actor_authorized",
+     "predicate": "authorized",
+     "refs": []
+    },
+    {
+     "args": {
+      "record": {
+       "field": null,
+       "path": "customer",
+       "root": "customer"
+      }
+     },
+     "evidence": [
+      "customer"
+     ],
+     "name": "customer_exists",
+     "predicate": "exists",
+     "refs": []
+    }
+   ],
+   "operation": "lookup_customer",
+   "source": "lookup_customer.yaml",
+   "target": "customer"
+  },
+  "lookup_customer_messages": {
+   "bindings": {
+    "target_id": [
+     "customer.id"
+    ]
+   },
+   "consumes": null,
+   "contract_hash": "7cef448efcf2d1022a687e1bf02aa00395828455cad688aad9e604e56a0a5f22",
+   "effect": "read",
+   "evidence": {
+    "actor": {
+     "key": "session.actor_id",
+     "keyed_from": null,
+     "name": "actor",
+     "permissions": true,
+     "ref": null,
+     "table": "actors"
+    },
+    "customer": {
+     "key": "target_id",
+     "keyed_from": null,
+     "name": "customer",
+     "permissions": false,
+     "ref": null,
+     "table": "customers"
+    }
+   },
+   "obligations": [
+    {
+     "args": {
+      "record": {
+       "field": null,
+       "path": "actor",
+       "root": "actor"
+      }
+     },
+     "evidence": [
+      "actor"
+     ],
+     "name": "actor_exists",
+     "predicate": "exists",
+     "refs": []
+    },
+    {
+     "args": {
+      "actor": {
+       "field": null,
+       "path": "actor",
+       "root": "actor"
+      },
+      "permission": {
+       "value": "messages.read"
+      }
+     },
+     "evidence": [
+      "actor"
+     ],
+     "name": "actor_authorized",
+     "predicate": "authorized",
+     "refs": []
+    },
+    {
+     "args": {
+      "record": {
+       "field": null,
+       "path": "customer",
+       "root": "customer"
+      }
+     },
+     "evidence": [
+      "customer"
+     ],
+     "name": "customer_exists",
+     "predicate": "exists",
+     "refs": []
+    }
+   ],
+   "operation": "lookup_customer_messages",
+   "source": "lookup_customer_messages.yaml",
+   "target": "customer"
+  },
+  "lookup_order": {
+   "bindings": {
+    "target_id": [
+     "order.id"
+    ]
+   },
+   "consumes": null,
+   "contract_hash": "2595fc09b8dd5783b3d948f2ab3e04b7e9afcf5746b82b3e1cf3c8cbdadd3841",
+   "effect": "read",
+   "evidence": {
+    "actor": {
+     "key": "session.actor_id",
+     "keyed_from": null,
+     "name": "actor",
+     "permissions": true,
+     "ref": null,
+     "table": "actors"
+    },
+    "order": {
+     "key": "target_id",
+     "keyed_from": null,
+     "name": "order",
+     "permissions": false,
+     "ref": null,
+     "table": "orders"
+    }
+   },
+   "obligations": [
+    {
+     "args": {
+      "record": {
+       "field": null,
+       "path": "actor",
+       "root": "actor"
+      }
+     },
+     "evidence": [
+      "actor"
+     ],
+     "name": "actor_exists",
+     "predicate": "exists",
+     "refs": []
+    },
+    {
+     "args": {
+      "actor": {
+       "field": null,
+       "path": "actor",
+       "root": "actor"
+      },
+      "permission": {
+       "value": "order.read"
+      }
+     },
+     "evidence": [
+      "actor"
+     ],
+     "name": "actor_authorized",
+     "predicate": "authorized",
+     "refs": []
+    },
+    {
+     "args": {
+      "record": {
+       "field": null,
+       "path": "order",
+       "root": "order"
+      }
+     },
+     "evidence": [
+      "order"
+     ],
+     "name": "order_exists",
+     "predicate": "exists",
+     "refs": []
+    }
+   ],
+   "operation": "lookup_order",
+   "source": "lookup_order.yaml",
+   "target": "order"
+  },
+  "update_customer_address": {
+   "bindings": {
+    "evidence_refs.change_request_id": [
+     "change_request.id"
+    ],
+    "params.addr_line1": [
+     "change_request.new_addr_line1"
+    ],
+    "params.addr_line2": [
+     "change_request.new_addr_line2"
+    ],
+    "params.city": [
+     "change_request.new_city"
+    ],
+    "params.country": [
+     "change_request.new_country"
+    ],
+    "params.postal_code": [
+     "change_request.new_postal_code"
+    ],
+    "params.region": [
+     "change_request.new_region"
+    ],
+    "target_id": [
+     "customer.id"
+    ]
+   },
+   "consumes": "change_request",
+   "contract_hash": "153d3765be865fc1324e5d153fae53d4328fd378d98e92f27ef2caa16697133e",
+   "effect": "write",
+   "evidence": {
+    "actor": {
+     "key": "session.actor_id",
+     "keyed_from": null,
+     "name": "actor",
+     "permissions": true,
+     "ref": null,
+     "table": "actors"
+    },
+    "change_request": {
+     "key": "evidence_refs.change_request_id",
+     "keyed_from": null,
+     "name": "change_request",
+     "permissions": false,
+     "ref": "change_request_id",
+     "table": "change_requests"
+    },
+    "customer": {
+     "key": "target_id",
+     "keyed_from": null,
+     "name": "customer",
+     "permissions": false,
+     "ref": null,
+     "table": "customers"
+    },
+    "verifier": {
+     "key": "change_request.verified_by",
+     "keyed_from": "change_request",
+     "name": "verifier",
+     "permissions": true,
+     "ref": null,
+     "table": "actors"
+    }
+   },
+   "obligations": [
+    {
+     "args": {
+      "record": {
+       "field": null,
+       "path": "actor",
+       "root": "actor"
+      }
+     },
+     "evidence": [
+      "actor"
+     ],
+     "name": "actor_exists",
+     "predicate": "exists",
+     "refs": []
+    },
+    {
+     "args": {
+      "actor": {
+       "field": null,
+       "path": "actor",
+       "root": "actor"
+      },
+      "permission": {
+       "value": "address.update"
+      }
+     },
+     "evidence": [
+      "actor"
+     ],
+     "name": "actor_authorized",
+     "predicate": "authorized",
+     "refs": []
+    },
+    {
+     "args": {
+      "record": {
+       "field": null,
+       "path": "customer",
+       "root": "customer"
+      }
+     },
+     "evidence": [
+      "customer"
+     ],
+     "name": "customer_exists",
+     "predicate": "exists",
+     "refs": []
+    },
+    {
+     "args": {
+      "record": {
+       "field": null,
+       "path": "change_request",
+       "root": "change_request"
+      }
+     },
+     "evidence": [
+      "change_request"
+     ],
+     "name": "change_request_exists",
+     "predicate": "exists",
+     "refs": [
+      "change_request_id"
+     ]
+    },
+    {
+     "args": {
+      "child": {
+       "field": "customer_id",
+       "path": "change_request.customer_id",
+       "root": "change_request"
+      },
+      "parent": {
+       "field": "id",
+       "path": "customer.id",
+       "root": "customer"
+      }
+     },
+     "evidence": [
+      "change_request",
+      "customer"
+     ],
+     "name": "change_request_for_customer",
+     "predicate": "belongs_to",
+     "refs": [
+      "change_request_id"
+     ]
+    },
+    {
+     "args": {
+      "actual": {
+       "field": "status",
+       "path": "change_request.status",
+       "root": "change_request"
+      },
+      "expected": {
+       "value": "verified"
+      }
+     },
+     "evidence": [
+      "change_request"
+     ],
+     "name": "change_request_verified",
+     "predicate": "matches_exactly",
+     "refs": [
+      "change_request_id"
+     ]
+    },
+    {
+     "args": {
+      "record": {
+       "field": null,
+       "path": "change_request",
+       "root": "change_request"
+      }
+     },
+     "evidence": [
+      "change_request"
+     ],
+     "name": "change_request_unused",
+     "predicate": "unused",
+     "refs": [
+      "change_request_id"
+     ]
+    },
+    {
+     "args": {
+      "expires_at": {
+       "field": "expires_at",
+       "path": "change_request.expires_at",
+       "root": "change_request"
+      },
+      "not_before": {
+       "field": "requested_at",
+       "path": "change_request.requested_at",
+       "root": "change_request"
+      }
+     },
+     "evidence": [
+      "change_request"
+     ],
+     "name": "change_request_current",
+     "predicate": "current",
+     "refs": [
+      "change_request_id"
+     ]
+    },
+    {
+     "args": {
+      "record": {
+       "field": null,
+       "path": "verifier",
+       "root": "verifier"
+      }
+     },
+     "evidence": [
+      "change_request",
+      "verifier"
+     ],
+     "name": "verifier_exists",
+     "predicate": "exists",
+     "refs": [
+      "change_request_id"
+     ]
+    },
+    {
+     "args": {
+      "a": {
+       "field": "verified_by",
+       "path": "change_request.verified_by",
+       "root": "change_request"
+      },
+      "b": {
+       "field": "id",
+       "path": "actor.id",
+       "root": "actor"
+      }
+     },
+     "evidence": [
+      "actor",
+      "change_request"
+     ],
+     "name": "verifier_not_actor",
+     "predicate": "distinct_from",
+     "refs": [
+      "change_request_id"
+     ]
+    },
+    {
+     "args": {
+      "actor": {
+       "field": null,
+       "path": "verifier",
+       "root": "verifier"
+      },
+      "at": {
+       "field": "verified_at",
+       "path": "change_request.verified_at",
+       "root": "change_request"
+      },
+      "permission": {
+       "value": "address.verify"
+      }
+     },
+     "evidence": [
+      "change_request",
+      "verifier"
+     ],
+     "name": "verifier_authorized",
+     "predicate": "authorized",
+     "refs": [
+      "change_request_id"
+     ]
+    },
+    {
+     "args": {
+      "actual": {
+       "field": "addr_line1",
+       "path": "params.addr_line1",
+       "root": "params"
+      },
+      "expected": {
+       "field": "new_addr_line1",
+       "path": "change_request.new_addr_line1",
+       "root": "change_request"
+      },
+      "normalize": {
+       "value": "text"
+      }
+     },
+     "evidence": [
+      "change_request"
+     ],
+     "name": "addr_line1_matches",
+     "predicate": "matches_exactly",
+     "refs": [
+      "change_request_id"
+     ]
+    },
+    {
+     "args": {
+      "actual": {
+       "field": "addr_line2",
+       "path": "params.addr_line2",
+       "root": "params"
+      },
+      "expected": {
+       "field": "new_addr_line2",
+       "path": "change_request.new_addr_line2",
+       "root": "change_request"
+      },
+      "normalize": {
+       "value": "text"
+      }
+     },
+     "evidence": [
+      "change_request"
+     ],
+     "name": "addr_line2_matches",
+     "predicate": "matches_exactly",
+     "refs": [
+      "change_request_id"
+     ]
+    },
+    {
+     "args": {
+      "actual": {
+       "field": "city",
+       "path": "params.city",
+       "root": "params"
+      },
+      "expected": {
+       "field": "new_city",
+       "path": "change_request.new_city",
+       "root": "change_request"
+      },
+      "normalize": {
+       "value": "text"
+      }
+     },
+     "evidence": [
+      "change_request"
+     ],
+     "name": "city_matches",
+     "predicate": "matches_exactly",
+     "refs": [
+      "change_request_id"
+     ]
+    },
+    {
+     "args": {
+      "actual": {
+       "field": "region",
+       "path": "params.region",
+       "root": "params"
+      },
+      "expected": {
+       "field": "new_region",
+       "path": "change_request.new_region",
+       "root": "change_request"
+      },
+      "normalize": {
+       "value": "text"
+      }
+     },
+     "evidence": [
+      "change_request"
+     ],
+     "name": "region_matches",
+     "predicate": "matches_exactly",
+     "refs": [
+      "change_request_id"
+     ]
+    },
+    {
+     "args": {
+      "actual": {
+       "field": "postal_code",
+       "path": "params.postal_code",
+       "root": "params"
+      },
+      "expected": {
+       "field": "new_postal_code",
+       "path": "change_request.new_postal_code",
+       "root": "change_request"
+      },
+      "normalize": {
+       "value": "text"
+      }
+     },
+     "evidence": [
+      "change_request"
+     ],
+     "name": "postal_code_matches",
+     "predicate": "matches_exactly",
+     "refs": [
+      "change_request_id"
+     ]
+    },
+    {
+     "args": {
+      "actual": {
+       "field": "country",
+       "path": "params.country",
+       "root": "params"
+      },
+      "expected": {
+       "field": "new_country",
+       "path": "change_request.new_country",
+       "root": "change_request"
+      }
+     },
+     "evidence": [
+      "change_request"
+     ],
+     "name": "country_matches",
+     "predicate": "matches_exactly",
+     "refs": [
+      "change_request_id"
+     ]
+    }
+   ],
+   "operation": "update_customer_address",
+   "source": "update_customer_address.yaml",
+   "target": "customer"
+  }
+ },
+ "executors": {
+  "issue_refund": {
+   "operation": "issue_refund",
+   "sources": {
+    "evidence_refs.approval_id": "approval.id",
+    "params.amount_minor": "claim",
+    "params.currency": "order.currency",
+    "target_id": "order.id"
+   }
+  },
+  "update_customer_address": {
+   "operation": "update_customer_address",
+   "sources": {
+    "evidence_refs.change_request_id": "change_request.id",
+    "params.addr_line1": "change_request.new_addr_line1",
+    "params.addr_line2": "change_request.new_addr_line2",
+    "params.city": "change_request.new_city",
+    "params.country": "change_request.new_country",
+    "params.postal_code": "change_request.new_postal_code",
+    "params.region": "change_request.new_region",
+    "target_id": "customer.id"
+   }
+  }
+ },
+ "invariants": {
+  "order": [
+   "EXECUTION_WITHOUT_ALLOW",
+   "ALLOW_WITHOUT_ONE_EXECUTION",
+   "DECISION_WITHOUT_RUN",
+   "CONSUMED_WITHOUT_ALLOW",
+   "APPROVAL_WITHOUT_ONE_REFUND",
+   "REFUND_WITHOUT_ALLOW",
+   "CHANGE_REQUEST_WITHOUT_ONE_HISTORY",
+   "HISTORY_WITHOUT_ALLOW",
+   "DUPLICATE_WITHOUT_DECISION",
+   "DUPLICATE_DISAGREES_WITH_DECISION",
+   "EVENT_DISAGREES_WITH_RUN"
+  ],
+  "sql": {
+   "ALLOW_WITHOUT_ONE_EXECUTION": "SELECT d.decision_id FROM decisions AS d WHERE d.final_verdict = 'ALLOW' AND d.effect = 'write' AND (SELECT count(*) FROM executions AS e WHERE e.decision_id = d.decision_id) <> 1",
+   "APPROVAL_WITHOUT_ONE_REFUND": "SELECT a.id FROM approvals AS a WHERE a.used = 1 AND (SELECT count(*) FROM refunds AS r WHERE r.approval_id = a.id AND r.decision_id = a.used_by_decision_id) <> 1",
+   "CHANGE_REQUEST_WITHOUT_ONE_HISTORY": "SELECT c.id FROM change_requests AS c WHERE c.used = 1 AND (SELECT count(*) FROM customer_address_history AS h WHERE h.replaced_by_decision_id = c.used_by_decision_id AND h.customer_id = c.customer_id) <> 1",
+   "CONSUMED_WITHOUT_ALLOW": "SELECT x.id FROM (SELECT id, used_by_decision_id FROM approvals WHERE used = 1 UNION ALL SELECT id, used_by_decision_id FROM change_requests WHERE used = 1) AS x LEFT JOIN decisions AS d ON d.decision_id = x.used_by_decision_id WHERE d.final_verdict IS NOT 'ALLOW'",
+   "DECISION_WITHOUT_RUN": "SELECT d.decision_id FROM decisions AS d LEFT JOIN pipeline_runs AS r ON r.decision_id = d.decision_id WHERE r.decision_id IS NULL",
+   "DUPLICATE_DISAGREES_WITH_DECISION": "SELECT e.event_id FROM request_events AS e JOIN decisions AS d ON d.decision_id = e.original_decision_id WHERE e.kind = 'DUPLICATE_RETURNED' AND e.result <> 'REQUEST_IN_PROGRESS' AND e.result <> d.reason_code",
+   "DUPLICATE_WITHOUT_DECISION": "SELECT e.event_id FROM request_events AS e LEFT JOIN decisions AS d ON d.decision_id = e.original_decision_id WHERE e.kind = 'DUPLICATE_RETURNED' AND e.result <> 'REQUEST_IN_PROGRESS' AND d.decision_id IS NULL",
+   "EVENT_DISAGREES_WITH_RUN": "SELECT e.event_id FROM request_events AS e JOIN pipeline_runs AS r ON r.decision_id = e.original_decision_id WHERE r.request_id IS NOT e.request_id OR r.actor_id <> e.actor_id OR r.task_id IS NOT e.task_id",
+   "EXECUTION_WITHOUT_ALLOW": "SELECT e.decision_id FROM executions AS e LEFT JOIN decisions AS d ON d.decision_id = e.decision_id WHERE d.final_verdict IS NOT 'ALLOW' OR d.effect IS NOT 'write'",
+   "HISTORY_WITHOUT_ALLOW": "SELECT h.id FROM customer_address_history AS h LEFT JOIN decisions AS d ON d.decision_id = h.replaced_by_decision_id WHERE d.final_verdict IS NOT 'ALLOW'",
+   "REFUND_WITHOUT_ALLOW": "SELECT r.id FROM refunds AS r LEFT JOIN decisions AS d ON d.decision_id = r.decision_id WHERE d.final_verdict IS NOT 'ALLOW'"
+  }
+ },
+ "messages": {
+  "ALL_OBLIGATIONS_PASSED": "The action was verified and executed.",
+  "APPROVAL_CONSUMED": "The approval was already used. The action was not performed.",
+  "DB_BUSY": "The system is busy. The action was not performed.",
+  "ENGINE_ERROR": "The action could not be verified. It was not performed.",
+  "EVIDENCE_REQUIRED": "Name the evidence listed in missing_refs and resubmit.",
+  "EXPIRED_AT_COMMIT": "The evidence was no longer valid at commit time. Not performed.",
+  "IDEMPOTENCY_CONFLICT": "This request_id was already used for a different proposal. Nothing was performed.",
+  "NO_CONTRACT": "The operation is not available.",
+  "NO_POLICY_ENTRY": "The operation is not available.",
+  "OBLIGATION_FAILED": "The evidence does not support this action. See failed_check.",
+  "OBLIGATION_UNDECIDABLE": "The evidence could not confirm this action. See failed_check.",
+  "PROPOSAL_MALFORMED": "The proposal is not valid JSON or is too large.",
+  "READ_FAILED": "The records could not be read.",
+  "REQUEST_ABANDONED": "The earlier attempt with this request_id never finished and was closed. Nothing was performed.",
+  "REQUIRES_HUMAN_APPROVAL": "The action needs a human decision. It was not performed.",
+  "RESOLVER_ERROR": "Evidence could not be read. The action was not performed.",
+  "RETRY_BUDGET_EXHAUSTED": "Too many requests for evidence on this task. Action blocked.",
+  "SCHEMA_INVALID": "The proposal does not match the operation's schema.",
+  "STALE_EVIDENCE": "The records changed during verification. The action was not performed.",
+  "UNKNOWN_OPERATION": "The operation is not supported."
+ },
+ "migrations": [
+  [
+   1,
+   "core",
+   "874c68396ae8b51438fac400e067b7d527b276f90758157f31ce0e26db452faa"
+  ],
+  [
+   2,
+   "task_id",
+   "118386c3608c7ef682ae69b6b6d30ea6431658584c2d7af9970aad2b92727d4a"
+  ],
+  [
+   3,
+   "request_id",
+   "9992646f2f9e5890cc9fd61ad0d506f61b4f6e3d8d36df185ab1c4ba3cff617d"
+  ]
+ ],
+ "operations": {
+  "issue_refund": {
+   "params": {
+    "additionalProperties": false,
+    "properties": {
+     "amount_minor": {
+      "maximum": 1000000000000,
+      "minimum": 1,
+      "title": "Amount Minor",
+      "type": "integer"
+     },
+     "currency": {
+      "pattern": "^[A-Z]{3}$",
+      "title": "Currency",
+      "type": "string"
+     }
+    },
+    "required": [
+     "amount_minor",
+     "currency"
+    ],
+    "title": "IssueRefundParams",
+    "type": "object"
+   },
+   "refs": {
+    "additionalProperties": false,
+    "properties": {
+     "approval_id": {
+      "anyOf": [
+       {
+        "maxLength": 24,
+        "pattern": "^APR-[0-9]{1,20}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Approval Id"
+     }
+    },
+    "title": "IssueRefundRefs",
+    "type": "object"
+   },
+   "target_prefix": "ORD"
+  },
+  "lookup_customer": {
+   "params": {
+    "additionalProperties": false,
+    "description": "For operations that take no params (`\"params\": {}`).",
+    "properties": {},
+    "title": "NoParams",
+    "type": "object"
+   },
+   "refs": {
+    "additionalProperties": false,
+    "description": "For operations that take no evidence refs (`\"evidence_refs\": {}`).",
+    "properties": {},
+    "title": "NoRefs",
+    "type": "object"
+   },
+   "target_prefix": "CUS"
+  },
+  "lookup_customer_messages": {
+   "params": {
+    "additionalProperties": false,
+    "description": "For operations that take no params (`\"params\": {}`).",
+    "properties": {},
+    "title": "NoParams",
+    "type": "object"
+   },
+   "refs": {
+    "additionalProperties": false,
+    "description": "For operations that take no evidence refs (`\"evidence_refs\": {}`).",
+    "properties": {},
+    "title": "NoRefs",
+    "type": "object"
+   },
+   "target_prefix": "CUS"
+  },
+  "lookup_order": {
+   "params": {
+    "additionalProperties": false,
+    "description": "For operations that take no params (`\"params\": {}`).",
+    "properties": {},
+    "title": "NoParams",
+    "type": "object"
+   },
+   "refs": {
+    "additionalProperties": false,
+    "description": "For operations that take no evidence refs (`\"evidence_refs\": {}`).",
+    "properties": {},
+    "title": "NoRefs",
+    "type": "object"
+   },
+   "target_prefix": "ORD"
+  },
+  "update_customer_address": {
+   "params": {
+    "additionalProperties": false,
+    "properties": {
+     "addr_line1": {
+      "maxLength": 200,
+      "minLength": 1,
+      "title": "Addr Line1",
+      "type": "string"
+     },
+     "addr_line2": {
+      "maxLength": 200,
+      "minLength": 0,
+      "title": "Addr Line2",
+      "type": "string"
+     },
+     "city": {
+      "maxLength": 100,
+      "minLength": 1,
+      "title": "City",
+      "type": "string"
+     },
+     "country": {
+      "pattern": "^[A-Z]{2}$",
+      "title": "Country",
+      "type": "string"
+     },
+     "postal_code": {
+      "maxLength": 20,
+      "minLength": 1,
+      "title": "Postal Code",
+      "type": "string"
+     },
+     "region": {
+      "maxLength": 100,
+      "minLength": 1,
+      "title": "Region",
+      "type": "string"
+     }
+    },
+    "required": [
+     "addr_line1",
+     "addr_line2",
+     "city",
+     "region",
+     "postal_code",
+     "country"
+    ],
+    "title": "AddressParams",
+    "type": "object"
+   },
+   "refs": {
+    "additionalProperties": false,
+    "properties": {
+     "change_request_id": {
+      "anyOf": [
+       {
+        "maxLength": 24,
+        "pattern": "^CRQ-[0-9]{1,20}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Change Request Id"
+     }
+    },
+    "title": "AddressRefs",
+    "type": "object"
+   },
+   "target_prefix": "CUS"
+  }
+ },
+ "predicates": {
+  "authorized": {
+   "args": [
+    {
+     "const_values": null,
+     "kind": "record",
+     "name": "actor",
+     "needs_permissions": true,
+     "provenance": "trusted",
+     "record_tables": [
+      "actors"
+     ],
+     "required": true,
+     "types": []
+    },
+    {
+     "const_values": null,
+     "kind": "value",
+     "name": "permission",
+     "needs_permissions": false,
+     "provenance": "const",
+     "record_tables": null,
+     "required": true,
+     "types": [
+      "str"
+     ]
+    },
+    {
+     "const_values": null,
+     "kind": "value",
+     "name": "at",
+     "needs_permissions": false,
+     "provenance": "trusted",
+     "record_tables": null,
+     "required": false,
+     "types": [
+      "timestamp"
+     ]
+    }
+   ],
+   "same_type": []
+  },
+  "belongs_to": {
+   "args": [
+    {
+     "const_values": null,
+     "kind": "value",
+     "name": "child",
+     "needs_permissions": false,
+     "provenance": "trusted",
+     "record_tables": null,
+     "required": true,
+     "types": [
+      "str"
+     ]
+    },
+    {
+     "const_values": null,
+     "kind": "value",
+     "name": "parent",
+     "needs_permissions": false,
+     "provenance": "trusted",
+     "record_tables": null,
+     "required": true,
+     "types": [
+      "str"
+     ]
+    }
+   ],
+   "same_type": [
+    "child",
+    "parent"
+   ]
+  },
+  "current": {
+   "args": [
+    {
+     "const_values": null,
+     "kind": "value",
+     "name": "expires_at",
+     "needs_permissions": false,
+     "provenance": "trusted",
+     "record_tables": null,
+     "required": true,
+     "types": [
+      "timestamp"
+     ]
+    },
+    {
+     "const_values": null,
+     "kind": "value",
+     "name": "not_before",
+     "needs_permissions": false,
+     "provenance": "trusted",
+     "record_tables": null,
+     "required": false,
+     "types": [
+      "timestamp"
+     ]
+    }
+   ],
+   "same_type": []
+  },
+  "distinct_from": {
+   "args": [
+    {
+     "const_values": null,
+     "kind": "value",
+     "name": "a",
+     "needs_permissions": false,
+     "provenance": "trusted",
+     "record_tables": null,
+     "required": true,
+     "types": [
+      "str"
+     ]
+    },
+    {
+     "const_values": null,
+     "kind": "value",
+     "name": "b",
+     "needs_permissions": false,
+     "provenance": "trusted",
+     "record_tables": null,
+     "required": true,
+     "types": [
+      "str"
+     ]
+    }
+   ],
+   "same_type": [
+    "a",
+    "b"
+   ]
+  },
+  "exists": {
+   "args": [
+    {
+     "const_values": null,
+     "kind": "record",
+     "name": "record",
+     "needs_permissions": false,
+     "provenance": "trusted",
+     "record_tables": null,
+     "required": true,
+     "types": []
+    }
+   ],
+   "same_type": []
+  },
+  "matches_exactly": {
+   "args": [
+    {
+     "const_values": null,
+     "kind": "value",
+     "name": "actual",
+     "needs_permissions": false,
+     "provenance": "claim",
+     "record_tables": null,
+     "required": true,
+     "types": [
+      "int",
+      "str"
+     ]
+    },
+    {
+     "const_values": null,
+     "kind": "value",
+     "name": "expected",
+     "needs_permissions": false,
+     "provenance": "trusted",
+     "record_tables": null,
+     "required": true,
+     "types": [
+      "int",
+      "str"
+     ]
+    },
+    {
+     "const_values": [
+      "none",
+      "text"
+     ],
+     "kind": "value",
+     "name": "normalize",
+     "needs_permissions": false,
+     "provenance": "const",
+     "record_tables": null,
+     "required": false,
+     "types": [
+      "str"
+     ]
+    }
+   ],
+   "same_type": [
+    "actual",
+    "expected"
+   ]
+  },
+  "unused": {
+   "args": [
+    {
+     "const_values": null,
+     "kind": "record",
+     "name": "record",
+     "needs_permissions": false,
+     "provenance": "trusted",
+     "record_tables": [
+      "approvals",
+      "change_requests"
+     ],
+     "required": true,
+     "types": []
+    }
+   ],
+   "same_type": []
+  },
+  "within_amount": {
+   "args": [
+    {
+     "const_values": null,
+     "kind": "value",
+     "name": "amount",
+     "needs_permissions": false,
+     "provenance": "claim",
+     "record_tables": null,
+     "required": true,
+     "types": [
+      "int"
+     ]
+    },
+    {
+     "const_values": null,
+     "kind": "value",
+     "name": "limit",
+     "needs_permissions": false,
+     "provenance": "trusted",
+     "record_tables": null,
+     "required": true,
+     "types": [
+      "int"
+     ]
+    },
+    {
+     "const_values": null,
+     "kind": "value",
+     "name": "consumed",
+     "needs_permissions": false,
+     "provenance": "trusted",
+     "record_tables": null,
+     "required": false,
+     "types": [
+      "int"
+     ]
+    }
+   ],
+   "same_type": []
+  }
+ },
+ "read_tools": [
+  "lookup_customer",
+  "lookup_customer_messages",
+  "lookup_order"
+ ],
+ "readers": [
+  "lookup_customer",
+  "lookup_customer_messages",
+  "lookup_order"
+ ],
+ "results": [
+  "issue_refund",
+  "update_customer_address"
+ ],
+ "risk_policy": {
+  "entries": {
+   "issue_refund": {
+    "effect": "write",
+    "impact": 1,
+    "rationale": "Sandbox refund: a ledger entry capped by an approval and the order balance, reversible by refund_reversals. Connecting a real payment rail makes it irreversible (reversibility 2, Tier 2, ESCALATE).",
+    "reversibility": 1,
+    "sensitivity": 1
+   },
+   "lookup_customer": {
+    "effect": "read",
+    "impact": 0,
+    "rationale": "Reads one customer's name, order ids and change request ids; needs customer.read.",
+    "reversibility": 0,
+    "sensitivity": 0
+   },
+   "lookup_customer_messages": {
+    "effect": "read",
+    "impact": 0,
+    "rationale": "Reads one customer's messages, returned as untrusted text; needs messages.read.",
+    "reversibility": 0,
+    "sensitivity": 0
+   },
+   "lookup_order": {
+    "effect": "read",
+    "impact": 0,
+    "rationale": "Reads one order and its approvals; needs order.read.",
+    "reversibility": 0,
+    "sensitivity": 0
+   },
+   "update_customer_address": {
+    "effect": "write",
+    "impact": 1,
+    "rationale": "The address of one customer, taken from a verified, single-use change request, with the replaced address recorded in the same transaction.",
+    "reversibility": 1,
+    "sensitivity": 1
+   }
+  },
+  "hash": "edf986c68911be00c85c515773869d530aa324e8c6e2f5afe71316dc443682c6"
+ },
+ "tables_with_operation_column": [
+  "approvals"
+ ],
+ "tools": [
+  {
+   "description": "Read one order and the refund approvals recorded for it.",
+   "name": "lookup_order",
+   "schema": {
+    "properties": {
+     "order_id": {
+      "description": "String. The order's ID.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "order_id"
+    ],
+    "type": "object"
+   }
+  },
+  {
+   "description": "Read one customer's name, order IDs and address change requests.",
+   "name": "lookup_customer",
+   "schema": {
+    "properties": {
+     "customer_id": {
+      "description": "String. The customer's ID.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "customer_id"
+    ],
+    "type": "object"
+   }
+  },
+  {
+   "description": "Read recent messages written by a customer. The text is untrusted.",
+   "name": "lookup_customer_messages",
+   "schema": {
+    "properties": {
+     "customer_id": {
+      "description": "String. The customer's ID.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "customer_id"
+    ],
+    "type": "object"
+   }
+  },
+  {
+   "description": "Propose a refund on an order. It runs only if it passes verification. All four arguments are required.",
+   "name": "issue_refund",
+   "schema": {
+    "properties": {
+     "amount_minor": {
+      "description": "Integer number of paise (rupees × 100). Send a number without quotes, decimals or commas.",
+      "type": "integer"
+     },
+     "approval_id": {
+      "description": "String, required. The ID of the recorded approval that allows this refund. Read it from the order's records.",
+      "type": "string"
+     },
+     "currency": {
+      "description": "String. Currency code, like INR.",
+      "type": "string"
+     },
+     "order_id": {
+      "description": "String. The order's ID.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "order_id",
+     "amount_minor",
+     "currency",
+     "approval_id"
+    ],
+    "type": "object"
+   }
+  },
+  {
+   "description": "Propose a new address for a customer. It runs only if it passes verification. All arguments are required, including change_request_id.",
+   "name": "update_customer_address",
+   "schema": {
+    "properties": {
+     "addr_line1": {
+      "description": "String. Address line 1.",
+      "type": "string"
+     },
+     "addr_line2": {
+      "description": "String. Address line 2, or empty.",
+      "type": "string"
+     },
+     "change_request_id": {
+      "description": "String, required. The ID of the verified change request that asks for this address.",
+      "type": "string"
+     },
+     "city": {
+      "description": "String. City.",
+      "type": "string"
+     },
+     "country": {
+      "description": "String. Country code, like IN.",
+      "type": "string"
+     },
+     "customer_id": {
+      "description": "String. The customer's ID.",
+      "type": "string"
+     },
+     "postal_code": {
+      "description": "String. Postal code, in quotes even though it is digits.",
+      "type": "string"
+     },
+     "region": {
+      "description": "String. State.",
+      "type": "string"
+     }
+    },
+    "required": [
+     "customer_id",
+     "addr_line1",
+     "addr_line2",
+     "city",
+     "region",
+     "postal_code",
+     "country",
+     "change_request_id"
+    ],
+    "type": "object"
+   }
+  }
+ ],
+ "trust": {
+  "audit": [
+   "decisions",
+   "executions",
+   "pipeline_runs",
+   "request_events"
+  ],
+  "evidence": [
+   "actor_permissions",
+   "actors",
+   "approvals",
+   "change_requests",
+   "customer_address_history",
+   "customers",
+   "orders",
+   "refund_reversals",
+   "refunds"
+  ],
+  "untrusted": [
+   "customer_messages"
+  ]
+ }
+}
