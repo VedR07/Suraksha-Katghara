@@ -21,6 +21,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 
 from anglers_guardrail.clock import to_ts
+from anglers_guardrail.domain_api import InvariantSpec
 
 _REFUND_BALANCE_SQL = """
 SELECT o.id, o.refunded_minor, coalesce(l.net_minor, 0)
@@ -105,6 +106,11 @@ _INVARIANT_SQL: dict[str, str] = {
         WHERE r.request_id IS NOT e.request_id OR r.actor_id <> e.actor_id
            OR r.task_id IS NOT e.task_id""",
 }
+
+
+# Transitional (M7.6): every SQL invariant is still declared here. The ledger ones move to the
+# domain pack in the step that makes the invariant registry pluggable.
+CORE_INVARIANTS = tuple(InvariantSpec(name, sql=sql) for name, sql in _INVARIANT_SQL.items())
 
 
 @dataclass(frozen=True)
