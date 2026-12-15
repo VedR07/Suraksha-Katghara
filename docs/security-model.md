@@ -538,3 +538,68 @@ interface cannot check this for an implementation; it is a rule for whoever writ
   fallback proposal keys (`target_id`, `order_id`, `customer_id`) in the agent's tool code are
   e-commerce wording; they are untrusted-side or application code, and they do not affect what
   the core decides.
+
+## Implemented in M7.7 (task scope, exact-amount approvals)
+
+The gap at the top of this document, an action the evidence supports but nobody asked for, is
+closed by a second authority: **the operator's declaration of what one task may do.** The agent
+never sets or widens it.
+
+**What is enforced where.**
+
+- **A scope is declared once, by trusted code, and stored immutably.** `task_scopes` (migration
+  005) holds one row per task id: strict JSON (`schemas/scope.py`: write entries naming an
+  operation, up to 100 targets, optional integer limits `max` or `exact` per parameter, and
+  `max_count`, default 1), its canonical text and its SHA-256. Only the `scope_writer` role can
+  insert, nobody can update or delete (triggers, and the authorizer), and the agent process has no
+  database handle. Declaring the identical scope again returns the existing one; a different scope
+  for the same task id is refused (`ScopeConflict`). Widening a scope means a new task id.
+- **No message or tool carries a scope.** A submit message with an extra key is rejected at the
+  protocol (tested for `scope`, `task_scope`, `limits`, `max_count`), a proposal with one is
+  `SCHEMA_INVALID`, and the protocol and client modules have no field with that name. The
+  scope is attached by `Service.open_session(scope=...)`, `angler scope declare`, or `--scope`, all
+  of which run in the trusted process before the agent exists.
+- **Core rules, version 2.** Every write contract is compiled with a scope evidence entry (the
+  `task_scopes` row of the session's task id) and four obligations placed right after the leading
+  actor-only checks, so an unauthorized caller still learns nothing else: `task_scope_present`,
+  `task_scope_operation`, `task_scope_target`, `task_scope_limit` (the core predicate
+  `within_task_scope`, which needs one entry to match the operation, the target and every limit
+  together). A task with no scope, or a scope that fails its stored hash, blocks every write:
+  the system fails closed. A scope failure is BLOCK `OBLIGATION_FAILED`, never a request for more
+  evidence. Reads need no scope. A contract file cannot use the predicate or the reserved names.
+- **`max_count` is counted under the controller's write lock** (step C6b, after the recheck and
+  before the approval is consumed): the executed ALLOW decisions of the same task and entry, in
+  the same `BEGIN IMMEDIATE` transaction as the insert, so parallel in-scope duplicates with
+  distinct request ids cannot exceed it (tested with 8 threads). Exceeding it is BLOCK
+  `TASK_SCOPE_COUNT`. An entry with several targets is one total across them. A blocked attempt
+  does not use a run up.
+- **Exact-amount approvals.** The e-commerce pack adds `approvals.amount_mode` (`max` default,
+  `exact`; migration 006) and the pack predicate `within_approved_amount`: `exact` requires the
+  amount to equal the approved amount, an unknown mode is undecidable (fail closed).
+- **Old decisions still replay.** Every decision records `core_rules_version` (existing rows are
+  1, M7.7 writes 2) and replay compiles the contracts with the stored version, so a version-1
+  decision has no scope obligation and a version-2 decision replays with it. The live pipeline
+  always uses the current version; there is no legacy path in it. Changing `issue_refund.yaml`
+  changed its hash, so the previous text is kept in the pack's `contract_history/` (named by its
+  own hash) and replay finds the contract by the stored hash. The live pipeline never reads the
+  archive.
+- **The agent still sees only a failing check's name and reason code**, never a limit, a target
+  list or a count (tested: the amounts of the scope do not appear in any response).
+
+**What this does not do.**
+
+- **A sloppy operator scope is sloppy enforcement.** The scope is only as tight as the person
+  declaring it. A scope with no amount limit lets any amount the approval supports through.
+- **Limits are per request, not running totals**, except `max_count`. Two refunds that each fit
+  the limit are both allowed if `max_count` allows two. `max_count` counts executed writes of an
+  entry in total, not per target.
+- **Limits apply to integer parameters only.** A scope cannot say which address values or which
+  approval id a task may use: for an address change it limits the operation and the customer,
+  and the change request's own checks decide the rest.
+- **A task that repeats an in-scope action is limited by single-use approvals, the order balance
+  and `max_count`**, not by the scope's limits.
+- **Per-subject read scoping is not implemented.** `read_subjects` is reserved in the schema; a
+  scope that sets it is refused instead of being accepted and not enforced.
+- **The scope is declared by whoever runs the trusted side.** Someone who can call
+  `declare_scope`, or open the database file, can declare what they like; this is the same
+  process-boundary limit as the rest of the model (X1, X7).
