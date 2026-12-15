@@ -63,13 +63,17 @@ src/anglers_guardrail/
   llm/                 LLMClient protocol; Ollama, Anthropic, scripted clients
   agent/               LangGraph graph, prompts, tools (proposal submission only)
   service/             trusted service process: IPC server, client, wire protocol
-  db/                  migrations, connection factories with authorizers, seed
+  db/                  core migrations, connection factories with authorizers, angler-setup
   asec/                contract model/loader, predicate library, engine
-  contracts/           declarative YAML contracts (one per operation)
-  evidence/            resolver
-  risk/                assessor + rule table (policy.yaml)
+  evidence/            resolver (SqliteEvidenceSource)
+  risk/                assessor (the rule table is each pack's risk_policy.yaml)
   router/              verdict router
-  controller/          trusted controller + per-operation executors
+  controller/          trusted controller (SqliteExecutionAdapter); executors are the pack's
+  domain_api.py        DomainPack and Domain: merge and validation of what the packs contribute
+  bootstrap.py         the list of enabled packs (explicit; nothing is scanned)
+  ports.py             EvidenceSource and ExecutionAdapter interfaces
+  domains/<pack>/      one domain: contracts/ (one YAML per operation), ops, executors, reads,
+                       tools, seed, invariants, migrations/, access_policy.yaml, risk_policy.yaml
   audit/               audit writer, audit reader, integrity check, replay
   pipeline.py          stages ①–⑤ + router + audit, as a library
   cli.py               CLI (proposal, bindings, tier, verdict)
@@ -500,6 +504,36 @@ language). The loader's full rule list (L1–L11) is in `asec/contracts.py`.
   `used`), never the new address, so an agent can find the request to cite.
 - **Cost per action** is measured by `scripts/measure_action_cost.py` from the M5 commits.
 
+### M7.6 additions (approved during M7.6 design review)
+
+A refactor with no behaviour change. Three choices the review settled:
+
+- **Invariant order.** The core's invariants run first, then the one generated for each
+  declared consumable table, then each pack's. This changes the order in which violations are
+  *reported* (not which are found); a test pins the new order.
+- **Migrations 001–003 stay unsplit** and byte-identical, because their checksums are recorded in
+  existing databases. They mix core and ecommerce tables, so every installation gets the
+  ecommerce tables until a later baseline squash. A pack's own migrations continue the numbering
+  after the core's (`load_migrations` takes one gap-free sequence across the directories).
+- **No import shims.** Every importer was rewritten to the new location; the old modules are gone.
+
+How a pack is found: `bootstrap.ENABLED` is an explicit list, and nothing is scanned or loaded
+by name at run time. The core reads what the packs contribute only through
+`domain_api.default_domain()`, which imports `bootstrap` lazily; the import-boundary test
+(`tests/domain/test_import_boundary.py`) fails if any other core module names a pack.
+
+The single-pack risk-policy hash is unchanged. With several packs the policy hash is the SHA-256
+of the packs' hashes joined by newlines, in pack order, and an operation declared by two packs is
+an error.
+
+Proof of no behaviour change, each produced by a script or test and not written by hand:
+`tests/golden/` (a snapshot of every contract hash, policy, schema, registry and checksum a pack
+contributes, generated from the code before the refactor), `scripts/replay_sample.py` (replays
+stored decisions from experiment databases) and `scripts/differential.py` (the I1–I5 injection
+scenarios run through the pipeline on a fixed clock, without a model; it prints every verdict,
+audit row, business table and replay), the last two run on the commit before the refactor and on
+the last commit and compared byte for byte, the full suite, and every break script.
+
 ### R8 — Actor identity
 
 Comes from the trusted session (in evaluation, the harness sets it per case). A proposal with an
@@ -610,7 +644,7 @@ Order after M7: M7.5 → M7.6 → M7.7 → M8 → M9 → M10.
 | **M6** | Demo UI **[addition]** | Streamlit (`demo` extra), scripted client; side-by-side unprotected vs ASEC on two cloned DB files; ASEC panel shows proposal, evidence ids/versions, each obligation with values, tier, verdict, reason, audit row; replay-attack button. UI imports no writing connection factory and renders only the audit row plus agent response; Streamlit reruns cannot execute twice. Tag `demo-v1`. |
 | **M7** | LLM + LangGraph agent + injection scenarios | Ollama, Claude and scripted clients behind one interface; LangGraph agent submitting proposals over IPC; seeded injection messages; scripted "fooled" proposals BLOCKed in tests; live smoke run on Ollama. |
 | **M7.5** | Idempotency | An agent-generated `request_id` (one per tool call, 32 lowercase hex, never seen or set by the model) persisted with each run with a digest of the exact proposal text (migration `003_request_id.sql`). **The scope of a request is (actor_id, task_id, request_id)**, enforced by a unique index, not the session, so a retry survives a new session or a restarted service. The same id with the same proposal returns the stored `AgentResponse` rebuilt from the audit row and never re-executes; the same id with another proposal is a BLOCK `IDEMPOTENCY_CONFLICT`. A run that never got a decision is `REQUEST_IN_PROGRESS` until a minimum age, then sealed by a BLOCK `REQUEST_ABANDONED` decision under the original's `decision_id` (the primary key fences the original: it can never commit afterwards); the agent then uses a new id. A repeat of an allowed read runs again as a new audited run (customer text is not kept). A "status of request_id" query (UNKNOWN / IN_PROGRESS / DECIDED) scoped to the session's actor and task. A new append-only audit table `request_events` (migration 003, written only by the audit writer, with append-only triggers, in the integrity checks and authorizer tests) records every duplicate returned and every status query: request_id, actor_id, task_id, the original decision_id, the kind (`DUPLICATE_RETURNED` / `STATUS_QUERY`), the result, and a timestamp. Idempotency covers transport retries only, not the model repeating an action (see docs/security-model.md). Reason: `submit_order` is not protected by single-use approvals, and the M7 LLM agent will retry after `OUTCOME_UNKNOWN`. |
-| **M7.6** | Domain-pack refactor (no behaviour change) | `domains/<name>/` packs holding contracts, op models, executors, policy entries, migrations, trust entries, invariants and reads; declarative consumables replace `CONSUMABLE_TABLES`; pluggable predicate and invariant registries. Exit: verdicts, reason codes, audit records and database effects are unchanged; the existing tests and break scripts pass. |
+| **M7.6** | Domain-pack refactor (no behaviour change) | `domains/<name>/` packs holding contracts, op models, executors, policy entries, migrations, access-policy fragments, trust entries, invariants, reads and agent tools; declarative consumables replace `CONSUMABLE_TABLES`; pluggable predicate and invariant registries; evidence-source and execution-adapter interfaces (`ports.py`) with SQLite as the only implementation. The core never imports a pack (import-boundary test). **Limit: migrations 001–003 mix core and ecommerce tables, so every installation gets the ecommerce tables until a later baseline squash.** Exit: verdicts, reason codes, audit records and database effects are unchanged, shown by a golden snapshot of everything a pack contributes, a replay of existing audit rows and the I1–I5 differential run before and after, the full suite and all break scripts (see M7.6 additions). |
 | **M7.7** | Task-scoped authorization (moved up from M9.5) | (a) The operator's task scope declares the allowed operations, targets and, where relevant, amounts; the trusted side stores it with the session (never read from a message); a contract obligation checks each proposal is within it, with no engine change. (b) An option for an approval to require an exact amount (`matches_exactly`) instead of "up to". Re-run I2 and the injection cells against both: a refund backed by a real approval but not asked for (I4, an injected amount, a guessed amount) must be blocked and must not use up the approval. |
 | **M8** | `reverse_refund`, `revert_customer_address`, `submit_order` **[`submit_order` is an addition]** | `reverse_refund` and `revert_customer_address` contracts + executors (see M1 additions). `004_trading.sql` (instruments, reference prices, mandates, positions, `trade_orders`), YAML contract + executor, zero engine changes; new predicates counted. Tier 1 because the sandbox has no matching engine and orders stay cancellable; fills or a real exchange → Tier 2. Concurrency test: orders that each fit but together exceed the position limit. |
 | **M9** | Evaluation + groundedness-gap cases | Generator (labels from construction spec, import-boundary test); eval-only contract loading path for obligation ablations (see R11); dev/test split; all baselines and ablations; 50 open tasks; bootstrap CIs and per-class results; injection, gap and trading suites reported separately; reproducible result files. || **M10** | Packaging | README with architecture diagram, threat-model summary, results table/chart rendered by script from result files; one-command demo (`uv run --extra demo angler-demo`) documented for PowerShell; scripted 3-minute demo flow (`docs/demo-script.md`) for a backup video. |

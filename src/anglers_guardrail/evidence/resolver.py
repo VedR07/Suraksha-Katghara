@@ -163,3 +163,14 @@ def resolve(contract: Contract, proposal: Proposal, *, actor_id: str,
                 conn.execute("ROLLBACK")
         finally:
             conn.close()
+
+
+class SqliteEvidenceSource:
+    """The `ports.EvidenceSource` over a SQLite file: `resolve` on a fresh `resolver_read_conn`,
+    which can read only the tables the access policy lists as evidence."""
+
+    def __init__(self, db_path: str | Path) -> None:
+        self.db_path = Path(db_path)
+
+    def resolve(self, contract: Contract, proposal: Proposal, *, actor_id: str) -> EvidenceBundle:
+        return resolve(contract, proposal, actor_id=actor_id, db_path=self.db_path)

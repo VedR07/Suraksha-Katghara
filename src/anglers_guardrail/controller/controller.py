@@ -180,6 +180,25 @@ def commit_allow(*, db_path: str | Path, contract: Contract, proposal: Proposal,
             conn.close()
 
 
+class SqliteExecutionAdapter:
+    """The `ports.ExecutionAdapter` over a SQLite file: `commit_allow` on the controller
+    connection. The business write, the consumption of single-use evidence and the decision and
+    execution rows commit in one SQLite transaction, which is what lets the system call an ALLOW
+    atomic. An adapter that cannot do that must not claim it (see ports.ExecutionAdapter)."""
+
+    def __init__(self, db_path: str | Path, *, busy_timeout_s: float) -> None:
+        self.db_path = Path(db_path)
+        self.busy_timeout_s = busy_timeout_s
+
+    def commit_allow(self, *, contract: Contract, proposal: Proposal, actor_id: str,
+                     decision_id: str, verified: AsecResult, clock: Clock,
+                     make_decision: DecisionFactory) -> CommitOutcome:
+        return commit_allow(
+            db_path=self.db_path, contract=contract, proposal=proposal, actor_id=actor_id,
+            decision_id=decision_id, verified=verified, clock=clock,
+            make_decision=make_decision, busy_timeout_s=self.busy_timeout_s)
+
+
 def _classify(stage: str, exc: sqlite3.Error) -> str:
     if _is_busy(exc):
         return "DB_BUSY"

@@ -14,6 +14,7 @@ from anglers_guardrail.asec.verify import AsecResult, verify
 from anglers_guardrail.clock import Clock, FixedClock
 from anglers_guardrail.domain_api import default_domain
 from anglers_guardrail.domains.ecommerce.ops import OPERATIONS, AddressParams
+from anglers_guardrail.evidence.resolver import SqliteEvidenceSource
 from anglers_guardrail.schemas.decisions import ObligationOutcome, SkipReason
 from anglers_guardrail.schemas.proposal import parse_proposal
 from conftest import NOW
@@ -46,7 +47,8 @@ def run(contract: Contract, proposal: dict, actor: str, db: Path,
         clock: Clock | None = None) -> AsecResult:
     """Parse a proposal dict and verify it with the real resolver and engine."""
     parsed = parse_proposal(json.dumps(proposal), registry=REGISTRY)
-    return verify(contract, parsed, actor_id=actor, db_path=db, clock=clock or FixedClock(NOW))
+    return verify(contract, parsed, actor_id=actor, source=SqliteEvidenceSource(db),
+                  clock=clock or FixedClock(NOW))
 
 
 def assert_passes(result: AsecResult) -> None:

@@ -16,7 +16,7 @@ from anglers_guardrail.asec.predicates import EvalContext
 from anglers_guardrail.asec.verify import verify
 from anglers_guardrail.clock import FixedClock, to_ts
 from anglers_guardrail.domains.ecommerce.seed import Fixture as F
-from anglers_guardrail.evidence.resolver import resolve
+from anglers_guardrail.evidence.resolver import SqliteEvidenceSource, resolve
 from anglers_guardrail.schemas.decisions import ObligationOutcome, SkipReason
 from anglers_guardrail.schemas.evidence import EvidenceBundle, EvidenceRecord
 from anglers_guardrail.schemas.proposal import parse_proposal
@@ -120,7 +120,8 @@ def test_engine_exception_is_an_engine_error(contract, db, monkeypatch) -> None:
 
 def test_operation_mismatch_is_an_engine_error(contract, db) -> None:
     address_like = dataclasses.replace(parsed(), op="update_customer_address")
-    result = verify(contract, address_like, actor_id=F.AGENT, db_path=db, clock=FixedClock(NOW))
+    result = verify(contract, address_like, actor_id=F.AGENT, source=SqliteEvidenceSource(db),
+                    clock=FixedClock(NOW))
     assert (result.outcome, result.reason_code) == (AsecOutcome.ERROR, "ENGINE_ERROR")
 
 
@@ -174,7 +175,8 @@ class CountingClock:
 
 def test_clock_is_read_exactly_once(contract, db) -> None:
     clock = CountingClock(NOW)
-    result = verify(contract, parsed(), actor_id=F.AGENT, db_path=db, clock=clock)
+    result = verify(contract, parsed(), actor_id=F.AGENT, source=SqliteEvidenceSource(db),
+                    clock=clock)
     assert clock.calls == 1
     assert result.outcome is AsecOutcome.PASS
     assert result.engine.evaluated_at == to_ts(clock.at)
@@ -185,7 +187,8 @@ def test_naive_clock_is_undecidable(contract, db) -> None:
         def now(self) -> datetime:
             return NOW.replace(tzinfo=None)
 
-    result = verify(contract, parsed(), actor_id=F.AGENT, db_path=db, clock=NaiveClock())
+    result = verify(contract, parsed(), actor_id=F.AGENT, source=SqliteEvidenceSource(db),
+                    clock=NaiveClock())
     assert result.outcome is AsecOutcome.UNDECIDABLE
     assert result.engine.evaluated_at == "invalid-clock"
     reasons = {o.reason_code for o in result.engine.obligations

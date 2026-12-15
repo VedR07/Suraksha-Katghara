@@ -46,11 +46,11 @@ class ExecutionAdapter(Protocol):
         The rule an adapter must meet, and the one this protocol cannot check for it:
 
         An adapter whose effect cannot commit in the same SQLite transaction as the decision row
-        (an external system, a real payment rail, an IAM change) must never be presented as
-        atomic. Its operations are classified Tier 2 or above, so the router answers ESCALATE and
-        a human acts, or it uses an outbox: the decision row and an outbox row commit together,
-        and a separate worker performs the effect and records it, so a crash leaves an effect
-        that is pending, never one that is unrecorded. A decision row whose effect can fail
-        after the commit is not an ALLOW with an execution; the system does not claim one.
+        (an external system, a real payment rail, an IAM change) must be classified Tier 2 or
+        above, so the router answers ESCALATE and a human acts, or it must use an outbox: the
+        decision row and an outbox row commit together, and a separate worker performs the
+        effect and records it, so a crash leaves an effect that is pending, never one that is
+        unrecorded. Such an adapter is never presented as atomic. A decision row whose effect can
+        fail after the commit is not an ALLOW with an execution; the system does not claim one.
         """
         ...

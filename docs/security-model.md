@@ -476,3 +476,65 @@ whichever claims the request_id first is the only one that can run.
 - **The 60 s minimum age is a choice, not a proof.** A run still alive after 60 s is closed, and
   then it cannot commit. That favours never executing twice over finishing every slow request.
 - **Same OS user.** Anyone who can open the database file can write to it directly, as before.
+
+## Implemented in M7.6 (domain packs)
+
+A refactor with no behaviour change: the e-commerce operations moved into `domains/ecommerce/`,
+and the core reads what a domain contributes (contracts, risk policy, executors, readers,
+consumable tables, predicates, invariants, access-policy fragment, migrations, agent tools)
+through one object, `domain_api.default_domain()`. Verdicts, reason codes, audit rows and database
+effects are the same; `tests/golden/` pins every contract hash, policy, schema, registry and
+migration checksum against a snapshot taken before the move.
+
+**What is now enforced where.**
+
+- **The core never imports a pack.** `tests/domain/test_import_boundary.py` scans every core
+  module and fails on an import of a pack or on any string literal that names the pack package.
+  It is a static scan: a module name assembled at run time would not be seen.
+- **Which packs are enabled is a list in the source** (`bootstrap.ENABLED`). Nothing is scanned
+  or discovered. A pack is trusted code: it declares its own evidence tables, consumable tables,
+  executors and invariants, and a pack that declares a table as evidence makes it evidence. The
+  operator enabling a pack is the trust decision; there is no sandbox around pack code.
+- **Pack claims are checked when the domain is built.** A table two packs (or a pack and the
+  core) both claim, a table granted twice to a role, an operation declared twice, a predicate,
+  invariant or tool name reused, an executor, reader or result for an operation nobody declared,
+  and a consumable that is not an evidence table are all refused. The merged access policy is
+  validated as before and enforced by the same per-connection authorizer, which denies anything
+  the merged policy does not grant.
+- **Audit tables stay out of the trust registry.** They are in the core's fragment, as audit
+  tables, and no pack can list them as evidence.
+- **Consumed evidence.** `CONSUMED_WITHOUT_ALLOW` is generated for each declared consumable
+  table, so a pack cannot declare single-use evidence without the check that finds a use with no
+  ALLOW. A contract that consumes a table its pack did not declare is refused when it is loaded.
+- **Integrity reports in a new order**: core invariants, then the generated one for each
+  consumable, then each pack's. The set of violations found is unchanged; the order they are
+  listed in is not, and a test pins the new order.
+- **The agent gets its tools as data.** The trusted launcher puts the pack's tool list in the run
+  config and the agent process reads it with a strict parser. The agent process still imports
+  nothing from the database side (tested: no database-side module is loaded in it).
+
+**Ports.** `ports.py` declares two interfaces, `EvidenceSource` (read all of one proposal's
+evidence in one snapshot) and `ExecutionAdapter` (the whole ALLOW as one commit). SQLite is the
+only implementation, and the pipeline and `verify()` reach evidence and the commit only through
+them.
+
+**The rule for an adapter that is not SQLite.** An adapter whose effect cannot commit in the same
+SQLite transaction as the decision row (an external system, a real payment rail, an IAM change)
+must be classified Tier 2 or above, so the router answers ESCALATE and a human acts, or it must
+use an outbox: the decision row and an outbox row commit together, and a separate worker performs
+the effect and records it, so a crash leaves an effect that is pending, never one that is
+unrecorded. Such an adapter is never presented as atomic. A decision row whose effect can fail
+after the commit is not an ALLOW with an execution, and the system does not claim one. The
+interface cannot check this for an implementation; it is a rule for whoever writes one.
+
+### What the refactor does not do
+
+- **Migrations 001–003 are not split.** They mix core and ecommerce tables (their checksums are
+  recorded in existing databases), so every installation gets the ecommerce tables until a later
+  baseline squash. A second domain's migrations would continue the numbering after the core's.
+- **Only one pack exists.** The merge rules (duplicate tables, grants, operations, names) are
+  tested with synthetic packs; no second real domain has been run through them.
+- **Application code is still ecommerce.** The agent's prompts, the demo's read tools and a few
+  fallback proposal keys (`target_id`, `order_id`, `customer_id`) in the agent's tool code are
+  e-commerce wording; they are untrusted-side or application code, and they do not affect what
+  the core decides.
