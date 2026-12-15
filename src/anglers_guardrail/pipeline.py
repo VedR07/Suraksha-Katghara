@@ -53,9 +53,8 @@ from anglers_guardrail.audit.writer import (
 from anglers_guardrail.clock import Clock, FixedClock, from_ts, to_ts
 from anglers_guardrail.config import Settings
 from anglers_guardrail.controller.controller import CommitOutcome, commit_allow
-from anglers_guardrail.controller.executors import EXECUTORS
 from anglers_guardrail.domain_api import default_domain
-from anglers_guardrail.reads.tier0 import READERS, Reader, ReadError, run_read
+from anglers_guardrail.reads.tier0 import Reader, ReadError, run_read
 from anglers_guardrail.risk.assessor import (
     PolicyError,
     RiskAssessment,
@@ -122,7 +121,7 @@ class Pipeline:
         self.db_path = Path(db_path)
         self.clock = clock
         self.registry = default_domain().operations if registry is None else registry
-        self.readers = READERS if readers is None else readers
+        self.readers = default_domain().readers if readers is None else readers
         self.contracts = (load_contracts(registry=self.registry) if contracts is None
                           else contracts)
         if self.contracts.errors:
@@ -134,7 +133,7 @@ class Pipeline:
         problems = check_against_contracts(self.policy, self.contracts)
         problems += [f"{op}: write contract without an executor"
                      for op, c in self.contracts.contracts.items()
-                     if c.effect == "write" and op not in EXECUTORS]
+                     if c.effect == "write" and op not in default_domain().executors]
         problems += [f"{op}: read contract without a reader"
                      for op, c in self.contracts.contracts.items()
                      if c.effect == "read" and op not in self.readers]

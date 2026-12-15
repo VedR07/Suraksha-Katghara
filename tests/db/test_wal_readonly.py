@@ -16,7 +16,7 @@ from anglers_guardrail.db.connections import (
     tier0_read_conn,
 )
 from anglers_guardrail.db.migrate import migration_conn
-from anglers_guardrail.db.seed import Fixture as F
+from anglers_guardrail.domains.ecommerce.seed import Fixture as F
 
 READ_ONLY_FACTORIES = [resolver_read_conn, tier0_read_conn, audit_read_conn,
                        integrity_read_conn, audit_chain_read_conn]

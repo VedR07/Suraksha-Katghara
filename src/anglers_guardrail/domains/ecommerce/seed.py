@@ -333,30 +333,3 @@ def seed_database(
     finally:
         conn.close()
 
-
-def main(argv: list[str] | None = None) -> int:
-    """angler-setup: create, migrate and seed a sandbox database (setup only)."""
-    import argparse
-    import sys
-
-    from anglers_guardrail.clock import SystemClock
-    from anglers_guardrail.config import Settings
-    from anglers_guardrail.db.migrate import migrate
-
-    parser = argparse.ArgumentParser(prog="angler-setup")
-    parser.add_argument("--db", type=Path, default=None)
-    parser.add_argument("--bulk", action="store_true", help="add bulk synthetic rows")
-    parser.add_argument("--force", action="store_true", help="replace an existing database")
-    args = parser.parse_args(argv)
-    db = args.db if args.db is not None else Settings.from_env().db_path
-    if db.exists():
-        if not args.force:
-            sys.stderr.write(f"{db} exists; pass --force to replace it\n")
-            return 2
-        for suffix in ("", "-wal", "-shm"):
-            Path(f"{db}{suffix}").unlink(missing_ok=True)
-    clock = SystemClock()
-    migrate(db, clock=clock)
-    stats = seed_database(db, clock=clock, bulk=args.bulk)
-    sys.stdout.write(f"created {db}: {stats.total_rows} rows\n")
-    return 0

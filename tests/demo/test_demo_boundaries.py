@@ -13,7 +13,8 @@ UI = ["__init__", "app", "live", "money", "scenarios", "session", "views"]
 FORBIDDEN_IN_UI = (
     "sqlite3", "anglers_guardrail.pipeline", "anglers_guardrail.controller",
     "anglers_guardrail.service.server", "anglers_guardrail.router", "anglers_guardrail.asec",
-    "anglers_guardrail.db.migrate", "anglers_guardrail.db.seed", "demo.launch", "demo.reset",
+    "anglers_guardrail.db.migrate", "anglers_guardrail.db.setup", "anglers_guardrail.domains",
+    "demo.launch", "demo.reset",
     "anglers_guardrail.llm", "anglers_guardrail.service.launcher")
 
 

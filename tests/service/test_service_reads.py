@@ -7,7 +7,7 @@ import json
 from datetime import timedelta
 
 from anglers_guardrail.clock import to_ts
-from anglers_guardrail.db.seed import Fixture as F
+from anglers_guardrail.domains.ecommerce.seed import Fixture as F
 from anglers_guardrail.service import protocol as p
 from anglers_guardrail.service.client import RESPONSE, AgentClient
 from conftest import NOW

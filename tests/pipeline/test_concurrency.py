@@ -9,7 +9,7 @@ from collections import Counter
 
 from pipeline_support import add_approval, refund
 
-from anglers_guardrail.db.seed import Fixture as F
+from anglers_guardrail.domains.ecommerce.seed import Fixture as F
 from anglers_guardrail.pipeline import Pipeline
 from anglers_guardrail.schemas.decisions import Verdict
 from helpers import allow_refund

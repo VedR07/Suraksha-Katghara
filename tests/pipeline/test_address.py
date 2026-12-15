@@ -16,14 +16,14 @@ from pipeline_support import at_stage, decision
 
 from anglers_guardrail.asec.contracts import load_contracts
 from anglers_guardrail.audit.replay import REPRODUCED, replay
-from anglers_guardrail.controller import controller
-from anglers_guardrail.controller.executors import (
-    StaleWrite,
+from anglers_guardrail.controller.executors import StaleWrite
+from anglers_guardrail.db.connections import controller_conn
+from anglers_guardrail.domain_api import default_domain
+from anglers_guardrail.domains.ecommerce.executors import (
     execute_update_customer_address,
     history_id_for,
 )
-from anglers_guardrail.db.connections import controller_conn
-from anglers_guardrail.db.seed import Fixture as F
+from anglers_guardrail.domains.ecommerce.seed import Fixture as F
 from anglers_guardrail.evidence.resolver import resolve
 from anglers_guardrail.pipeline import Pipeline
 from anglers_guardrail.schemas.decisions import Verdict
@@ -231,4 +231,4 @@ def test_executor_never_receives_the_proposal() -> None:
 
     assert list(inspect.signature(execute_update_customer_address).parameters) == [
         "conn", "evidence", "claims", "decision_id", "now"]
-    assert controller.EXECUTORS["update_customer_address"][0].claims == ()
+    assert default_domain().executors["update_customer_address"][0].claims == ()

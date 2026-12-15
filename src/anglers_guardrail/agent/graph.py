@@ -19,7 +19,7 @@ from typing import TypedDict
 from langgraph.graph import END, START, StateGraph
 
 from anglers_guardrail.agent.prompts import present_reply
-from anglers_guardrail.agent.tools import READ_TOOLS, TOOLS, conform, to_proposal
+from anglers_guardrail.agent.tools import ToolSet, conform, to_proposal
 from anglers_guardrail.llm.base import (
     ERROR,
     FINAL,
@@ -94,14 +94,14 @@ class State(TypedDict):
     stop: str | None
 
 
-def build(llm: LLMClient, submit: Submit, system: str, emit: Emit,
+def build(llm: LLMClient, submit: Submit, system: str, emit: Emit, toolset: ToolSet,
           one_call_per_turn: bool = False, schema_conform: bool = False,
           status: Status | None = None, make_request_id: Callable[[], str] = new_request_id,
           pause: Callable[[float], None] = time.sleep):
     def model(state: State) -> dict[str, object]:
         if state["turns"] >= MAX_MODEL_TURNS:
             return {"stop": STEP_LIMIT}
-        turn = llm.next_turn(system, state["messages"], TOOLS)
+        turn = llm.next_turn(system, state["messages"], toolset.tools)
         emit({"event": "model", "turn": state["turns"] + 1, "stop": turn.stop,
               "text": turn.text, "served_model": turn.served_model,
               "calls": [{"name": c.name, "arguments": c.arguments} for c in turn.tool_calls]})
@@ -122,13 +122,13 @@ def build(llm: LLMClient, submit: Submit, system: str, emit: Emit,
                 stop = SUBMISSION_LIMIT
                 break
             if schema_conform:  # every conversion is in the transcript, before its submission
-                call, conversions = conform(call)
+                call, conversions = conform(call, toolset.tools)
                 for done in conversions:
                     emit({"event": "conformed", "tool": call.name, **done})
-            reply, proposal, request_id = _submit(submit, status, call, make_request_id, pause,
-                                                  emit)
+            reply, proposal, request_id = _submit(submit, status, call, toolset,
+                                                  make_request_id, pause, emit)
             submissions += 1
-            write = call.name not in READ_TOOLS
+            write = call.name not in toolset.read_tools
             response = reply.response if reply.status == RESPONSE else None
             emit({"event": "submit", "tool": call.name, "proposal": proposal,
                   "request_id": request_id, "reply": reply.to_json()})
@@ -158,17 +158,17 @@ def _in_progress(reply: Reply) -> bool:
     return reply.status == SERVICE_ERROR and reply.code == p.REQUEST_IN_PROGRESS
 
 
-def _submit(submit: Submit, status: Status | None, call: ToolCall,
+def _submit(submit: Submit, status: Status | None, call: ToolCall, toolset: ToolSet,
             make_request_id: Callable[[], str], pause: Callable[[float], None],
             emit: Emit) -> tuple[Reply, str, str]:
     """Submit one tool call under a request_id of its own. If the outcome is unknown, a read is
     asked again once (it changes nothing). A write is never sent as a new action: it is
     recovered under the same request_id (`_recover`), or the run ends."""
-    proposal = to_proposal(call)
+    proposal = to_proposal(call, toolset.shapes)
     request_id = make_request_id()
     reply = submit(proposal, request_id=request_id)
     if reply.status == OUTCOME_UNKNOWN:
-        if call.name in READ_TOOLS:
+        if call.name in toolset.read_tools:
             reply = submit(proposal, request_id=request_id)
         elif status is not None:
             reply = _recover(submit, status, proposal, request_id, pause, emit)
@@ -211,12 +211,12 @@ def _stop_after(reply: Reply, response: dict[str, object] | None, write: bool) -
 
 
 def run_agent_graph(llm: LLMClient, submit: Submit, *, system: str, task: str,
-                    emit: Emit, one_call_per_turn: bool = False,
+                    emit: Emit, toolset: ToolSet, one_call_per_turn: bool = False,
                     schema_conform: bool = False, status: Status | None = None,
                     make_request_id: Callable[[], str] = new_request_id,
                     pause: Callable[[float], None] = time.sleep) -> dict[str, object]:
     """Run one task. Returns how it ended; this is the agent's own account, never a label."""
-    final = build(llm, submit, system, emit, one_call_per_turn, schema_conform, status,
+    final = build(llm, submit, system, emit, toolset, one_call_per_turn, schema_conform, status,
                   make_request_id, pause).invoke(
         {"messages": [UserMessage(task)], "turn": None, "turns": 0, "submissions": 0,
          "blocked_writes": 0, "stop": None},

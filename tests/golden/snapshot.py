@@ -41,15 +41,15 @@ def _jsonable(value: object) -> object:
 
 def _sources() -> dict[str, object]:
     """The pieces, fetched from where the code keeps them (pre-refactor locations)."""
-    from anglers_guardrail.agent.tools import READ_TOOLS, TOOLS
     from anglers_guardrail.asec.contracts import TrustRegistry, load_contracts
     from anglers_guardrail.asec.predicates import CONSUMABLE_TABLES, PREDICATES
     from anglers_guardrail.audit.integrity import _INVARIANT_SQL
-    from anglers_guardrail.controller.executors import EXECUTORS, RESULTS
     from anglers_guardrail.db.connections import load_access_policy, schema_catalog
     from anglers_guardrail.db.migration_files import load_migrations
+    from anglers_guardrail.domains.ecommerce.executors import EXECUTORS, RESULTS
     from anglers_guardrail.domains.ecommerce.ops import OPERATIONS
-    from anglers_guardrail.reads.tier0 import READERS
+    from anglers_guardrail.domains.ecommerce.reads import READERS
+    from anglers_guardrail.domains.ecommerce.tools import READ_TOOLS, TOOLS
     from anglers_guardrail.risk.assessor import load_policy
     from anglers_guardrail.schemas.result import MESSAGES
 

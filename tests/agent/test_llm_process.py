@@ -17,7 +17,8 @@ from anglers_guardrail.agent import llm_runner
 from anglers_guardrail.cli import main as cli
 from anglers_guardrail.clock import SystemClock
 from anglers_guardrail.db.migrate import migrate
-from anglers_guardrail.db.seed import seed_database
+from anglers_guardrail.domains.ecommerce.seed import seed_database
+from anglers_guardrail.domains.ecommerce.tools import TOOLSET
 from anglers_guardrail.service.client import AgentClient
 from anglers_guardrail.service.launcher import run_llm_agent
 
@@ -127,7 +128,8 @@ def test_an_api_key_never_leaves_the_agent(service, monkeypatch, tmp_path, db) -
                                        model_id="m")
     out = io.StringIO()
     lines = [json.dumps(credentials.to_json()),
-             json.dumps({"llm": "anthropic", "key_file": str(key_file), "task": "go"})]
+             json.dumps({"llm": "anthropic", "key_file": str(key_file), "task": "go",
+                         "toolset": TOOLSET.to_json()})]
     assert llm_runner.run(lines, out) == 0
     assert "my key is [redacted]" in out.getvalue()
     assert SENTINEL not in out.getvalue()

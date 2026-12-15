@@ -89,6 +89,8 @@ class DomainPack:
     seed: Callable[..., Any] | None = None
     tools: tuple[ToolSpec, ...] = ()
     read_tools: frozenset[str] = frozenset()
+    # tool name -> (argument naming the target, argument naming the evidence reference)
+    tool_shapes: Mapping[str, tuple[str, str | None]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -120,10 +122,19 @@ class Domain:
     seeds: Mapping[str, Callable[..., Any]]
     tools: tuple[ToolSpec, ...]
     read_tools: frozenset[str]
+    tool_shapes: Mapping[str, tuple[str, str | None]]
 
     @property
     def consumable_tables(self) -> frozenset[str]:
         return frozenset(self.consumables)
+
+    def toolset_json(self) -> dict[str, object]:
+        """The agent's tools as plain data, in the shape `agent.tools.ToolSet.from_json` reads.
+        The untrusted agent process is given this and imports no domain code."""
+        return {"tools": [{"name": t.name, "description": t.description, "schema": t.schema}
+                          for t in self.tools],
+                "read_tools": sorted(self.read_tools),
+                "shapes": {k: list(v) for k, v in self.tool_shapes.items()}}
 
 
 def _dupes(names: Sequence[str]) -> list[str]:
@@ -248,6 +259,14 @@ def build_domain(packs: Sequence[DomainPack], core: CoreParts) -> Domain:
     read_tools = frozenset().union(*(p.read_tools for p in packs)) if packs else frozenset()
     problems += [f"read tool {n} is not a tool"
                  for n in sorted(read_tools - {t.name for t in tools})]
+    shapes: dict[str, tuple[str, str | None]] = {}
+    for pack in packs:
+        for name, shape in pack.tool_shapes.items():
+            if name in shapes:
+                problems.append(f"tool shape {name} declared twice")
+            shapes[name] = shape
+    problems += [f"tool shape {n} is not a tool"
+                 for n in sorted(set(shapes) - {t.name for t in tools})]
 
     if problems:
         raise DomainError(problems)
@@ -267,6 +286,7 @@ def build_domain(packs: Sequence[DomainPack], core: CoreParts) -> Domain:
         seeds=MappingProxyType({p.name: p.seed for p in packs if p.seed is not None}),
         tools=tools,
         read_tools=read_tools,
+        tool_shapes=MappingProxyType(shapes),
     )
 
 

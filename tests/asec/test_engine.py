@@ -16,7 +16,7 @@ from anglers_guardrail.asec.engine import ENGINE_INVARIANT, AsecOutcome, evaluat
 from anglers_guardrail.asec.predicates import EvalContext
 from anglers_guardrail.asec.verify import verify
 from anglers_guardrail.clock import FixedClock, to_ts
-from anglers_guardrail.db.seed import Fixture as F
+from anglers_guardrail.domains.ecommerce.seed import Fixture as F
 from anglers_guardrail.evidence.resolver import resolve
 from anglers_guardrail.schemas.decisions import ObligationOutcome, SkipReason
 from anglers_guardrail.schemas.evidence import EvidenceBundle, EvidenceRecord

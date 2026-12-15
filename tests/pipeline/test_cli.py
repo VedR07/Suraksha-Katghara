@@ -15,8 +15,8 @@ from pipeline_support import refund
 from anglers_guardrail.cli import main
 from anglers_guardrail.clock import SystemClock
 from anglers_guardrail.db.migrate import migrate
-from anglers_guardrail.db.seed import Fixture as F
-from anglers_guardrail.db.seed import seed_database
+from anglers_guardrail.domains.ecommerce.seed import Fixture as F
+from anglers_guardrail.domains.ecommerce.seed import seed_database
 
 
 @pytest.fixture

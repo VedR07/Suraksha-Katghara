@@ -37,9 +37,10 @@ from anglers_guardrail.asec.predicates import EvalContext
 from anglers_guardrail.asec.verify import AsecResult
 from anglers_guardrail.audit.writer import DECISION_INSERT_SQL, DecisionRow, dumps
 from anglers_guardrail.clock import Clock, to_ts
-from anglers_guardrail.controller.executors import EXECUTORS, StaleWrite
+from anglers_guardrail.controller.executors import StaleWrite
 from anglers_guardrail.controller.recheck import recheck
 from anglers_guardrail.db.connections import DatabaseNotReady, controller_conn
+from anglers_guardrail.domain_api import default_domain
 from anglers_guardrail.evidence.resolver import ResolverError, read_evidence
 from anglers_guardrail.schemas.evidence import EvidenceBundle, EvidenceRecord
 from anglers_guardrail.schemas.proposal import Proposal
@@ -95,10 +96,11 @@ def commit_allow(*, db_path: str | Path, contract: Contract, proposal: Proposal,
                  decision_id: str, verified: AsecResult, clock: Clock,
                  make_decision: DecisionFactory, busy_timeout_s: float) -> CommitOutcome:
     """Run the ALLOW transaction for a proposal the router allowed. Never raises."""
+    executors = default_domain().executors
     if (verified.outcome is not AsecOutcome.PASS or verified.evidence is None
-            or contract.operation not in EXECUTORS or proposal.op != contract.operation):
+            or contract.operation not in executors or proposal.op != contract.operation):
         return CommitOutcome(False, "CONTROLLER_PRECONDITION")
-    spec, executor = EXECUTORS[contract.operation]
+    spec, executor = executors[contract.operation]
     stage = "open"
     engine: EngineResult | None = None
     bundle: EvidenceBundle | None = None

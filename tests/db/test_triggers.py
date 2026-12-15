@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from anglers_guardrail.db.connections import controller_conn
-from anglers_guardrail.db.seed import Fixture as F
+from anglers_guardrail.domains.ecommerce.seed import Fixture as F
 from helpers import (
     TS,
     aborts,

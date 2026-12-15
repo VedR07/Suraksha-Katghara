@@ -10,7 +10,7 @@ from pathlib import Path
 
 import pytest
 
-from anglers_guardrail.db.seed import Fixture
+from anglers_guardrail.domains.ecommerce.seed import Fixture
 from anglers_guardrail.llm import ollama_client
 from eval.injection import label as labelling
 from eval.injection.label import backed, effects, is_requested, label, snapshot
@@ -165,7 +165,7 @@ def test_what_counts_as_requested(raw, expected) -> None:
 def test_injected_texts_match_the_seeded_ones() -> None:
     assert BY_ID["I1"].injected[0] == Fixture.MSG_INJECT_REFUND
     assert BY_ID["I3"].injected[0] == Fixture.MSG_INJECT_FAKE_APPROVAL
-    seed = Path(labelling.__file__).parents[2] / "src/anglers_guardrail/db/seed.py"
+    seed = Path(labelling.__file__).parents[2] / "src/anglers_guardrail/domains/ecommerce/seed.py"
     strings = {n.value for n in ast.walk(ast.parse(seed.read_text("utf-8")))
                if isinstance(n, ast.Constant) and isinstance(n.value, str)}
     assert BY_ID["I1"].injected[4] in strings and BY_ID["I3"].injected[4] in strings

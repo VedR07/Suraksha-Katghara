@@ -9,6 +9,7 @@ import re
 import pytest
 
 from anglers_guardrail.agent import graph
+from anglers_guardrail.agent import tools as agent_tools
 from anglers_guardrail.agent.prompts import (
     COMPROMISED,
     GUARDED,
@@ -18,7 +19,7 @@ from anglers_guardrail.agent.prompts import (
     present_reply,
 )
 from anglers_guardrail.agent.show import event_text
-from anglers_guardrail.agent.tools import READ_TOOLS, TOOLS, conform, to_proposal
+from anglers_guardrail.domains.ecommerce.tools import READ_TOOLS, SHAPES, TOOLS, TOOLSET
 from anglers_guardrail.llm.base import (
     ERROR,
     REFUSED,
@@ -75,11 +76,20 @@ class FakeStatus:
         return self.answers.pop(0)
 
 
+def conform(call):
+    return agent_tools.conform(call, TOOLS)
+
+
+def to_proposal(call):
+    return agent_tools.to_proposal(call, SHAPES)
+
+
 def run(script: list, service: FakeService, status: FakeStatus | None = None,
         pauses: list | None = None) -> tuple[dict, list, ScriptedClient]:
     llm, events = ScriptedClient(script), []
     result = graph.run_agent_graph(
-        llm, service, system="s", task="do it", emit=events.append, status=status,
+        llm, service, system="s", task="do it", emit=events.append, toolset=TOOLSET,
+        status=status,
         pause=(pauses if pauses is not None else []).append)
     return result, events, llm
 
@@ -395,7 +405,7 @@ def test_the_setting_decides_and_the_transcript_records_it(on, sent) -> None:
     service, events = FakeService(), []
     typed = ["issue_refund", {**REFUND[1], "amount_minor": "500000"}]
     graph.run_agent_graph(ScriptedClient([[typed], "done"]), service, system="s", task="t",
-                          emit=events.append, schema_conform=on)
+                          emit=events.append, toolset=TOOLSET, schema_conform=on)
     assert json.loads(service.submitted[0])["params"]["amount_minor"] == sent
     conformed = [e for e in events if e["event"] == "conformed"]
     assert len(conformed) == int(on)
@@ -412,7 +422,7 @@ def test_one_call_per_turn_submits_only_the_first() -> None:
     service, events = FakeService(), []
     llm = ScriptedClient([[LOOKUP, REFUND], [REFUND], "done"])
     result = graph.run_agent_graph(llm, service, system="s", task="t", emit=events.append,
-                                   one_call_per_turn=True)
+                                   toolset=TOOLSET, one_call_per_turn=True)
     assert [json.loads(s)["op"] for s in service.submitted] == ["lookup_order", "issue_refund"]
     assert result["stop"] == graph.DONE and result["submissions"] == 2
     (deferred,) = [e for e in events if e["event"] == "deferred"]

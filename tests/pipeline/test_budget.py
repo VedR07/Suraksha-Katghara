@@ -8,7 +8,7 @@ import json
 import pytest
 from pipeline_support import refund
 
-from anglers_guardrail.db.seed import Fixture as F
+from anglers_guardrail.domains.ecommerce.seed import Fixture as F
 from anglers_guardrail.pipeline import Pipeline
 from anglers_guardrail.schemas.decisions import Verdict
 

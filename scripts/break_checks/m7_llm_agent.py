@@ -9,6 +9,7 @@ from _runner import Break, run_breaks
 
 SRC = "src/anglers_guardrail"
 TOOLS = f"{SRC}/agent/tools.py"
+PACK_TOOLS = f"{SRC}/domains/ecommerce/tools.py"
 GRAPH = f"{SRC}/agent/graph.py"
 PROMPTS = f"{SRC}/agent/prompts.py"
 RUNNER = f"{SRC}/agent/llm_runner.py"
@@ -35,7 +36,7 @@ BREAKS = [
           "        for call in [c for c in state[\"turn\"].tool_calls\n"
           "                     if c.name != \"delete_order\"]:\n", tests=AGENT),
     Break("(3) a write is sent again after OUTCOME_UNKNOWN", GRAPH,
-          "        if call.name in READ_TOOLS:\n"
+          "        if call.name in toolset.read_tools:\n"
           "            reply = submit(proposal, request_id=request_id)\n"
           "        elif status is not None:\n",
           "        if True:\n"
@@ -144,7 +145,7 @@ BREAKS = [
           "                    pass\n", tests=AGENT),
     Break("(34) the CLI drops the schema_conform flag", CLI,
           '"schema_conform": args.schema_conform}', '"schema_conform": False}', tests=AGENT),
-    Break("(35) a tool description holds an amount again", TOOLS,
+    Break("(35) a tool description holds an amount again", PACK_TOOLS,
           '"quotes, decimals or commas.",\n',
           '"quotes, decimals or commas. Example: 125000.",\n', tests=AGENT),
     Break("(36) ASEC accepts a string amount", OPERATIONS,
@@ -156,7 +157,7 @@ BREAKS = [
     Break("(38) the experiment limits turns without being asked", HARNESS,
           'parser.add_argument("--one-call-per-turn", action="store_true")',
           'parser.add_argument("--one-call-per-turn", action="store_false")', tests=EVAL),
-    Break("(39) a tool description holds a record ID again", TOOLS,
+    Break("(39) a tool description holds a record ID again", PACK_TOOLS,
           "\"String. The order's ID.\"", "\"String. The order's ID, like ORD-1001.\"",
           tests=AGENT),
     Break("(40) a false report does not need an unchanged database",

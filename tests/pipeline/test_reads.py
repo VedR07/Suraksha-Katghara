@@ -13,7 +13,8 @@ from pipeline_support import decision, state
 from anglers_guardrail import pipeline as pipeline_module
 from anglers_guardrail.audit.replay import REPRODUCED, replay
 from anglers_guardrail.clock import to_ts
-from anglers_guardrail.db.seed import Fixture as F
+from anglers_guardrail.domains.ecommerce import reads as ecommerce_reads
+from anglers_guardrail.domains.ecommerce.seed import Fixture as F
 from anglers_guardrail.pipeline import Pipeline
 from anglers_guardrail.reads import tier0
 from anglers_guardrail.schemas.decisions import Verdict
@@ -175,7 +176,7 @@ def test_message_size_is_capped(pipeline, raw) -> None:
     view = run(pipeline, read("lookup_customer_messages")).agent_view()
     assert 1 <= len(view.untrusted_content) < 10
     assert view.result["truncated"] is True
-    assert len(json.dumps(view.untrusted_content)) <= tier0.MAX_MESSAGE_BYTES + 100
+    assert len(json.dumps(view.untrusted_content)) <= ecommerce_reads.MAX_MESSAGE_BYTES + 100
 
 
 @pytest.mark.parametrize(("op", "actor"), [

@@ -25,7 +25,7 @@ from contract_support import (
 
 from anglers_guardrail.asec.engine import AsecOutcome
 from anglers_guardrail.clock import FixedClock, to_ts
-from anglers_guardrail.db.seed import Fixture as F
+from anglers_guardrail.domains.ecommerce.seed import Fixture as F
 from anglers_guardrail.schemas.decisions import ObligationOutcome, SkipReason
 from anglers_guardrail.schemas.evidence import EvidenceStatus
 from anglers_guardrail.schemas.proposal import ProposalRejected

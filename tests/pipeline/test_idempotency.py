@@ -20,7 +20,7 @@ from workers import request_worker
 from anglers_guardrail import idempotency as idem
 from anglers_guardrail.asec.contracts import TrustRegistry
 from anglers_guardrail.audit.replay import REPRODUCED, replay
-from anglers_guardrail.db.seed import Fixture as F
+from anglers_guardrail.domains.ecommerce.seed import Fixture as F
 from anglers_guardrail.pipeline import Pipeline
 from anglers_guardrail.schemas.result import PipelineResult
 from helpers import insert_run, new_uuid

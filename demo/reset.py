@@ -17,7 +17,7 @@ from demo.scenarios import ADDRESS_8001
 from demo.session import baseline
 
 ASEC_DB, UNPROTECTED_DB = "asec.db", "unprotected.db"
-_SEED = "from anglers_guardrail.db.seed import main; raise SystemExit(main())"
+_SEED = "from anglers_guardrail.db.setup import main; raise SystemExit(main())"
 
 
 def add_demo_rows(db: Path) -> None:

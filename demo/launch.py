@@ -22,6 +22,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 from anglers_guardrail.clock import SystemClock
+from anglers_guardrail.domain_api import default_domain
 from anglers_guardrail.llm import ollama_client
 from anglers_guardrail.pipeline import Pipeline
 from anglers_guardrail.service.server import Service
@@ -83,7 +84,8 @@ def open_config(service: Service, asec_db: Path, unprotected_db: Path,
         credentials = service.open_session(actor_id=AGENT, task_id=f"{task}-live",
                                            client=str(agent["llm"]),
                                            model_id=str(agent["model_id"]))
-        live = {"credentials": credentials.to_json(), "agent": agent}
+        live = {"credentials": credentials.to_json(),
+                "agent": {"toolset": default_domain().toolset_json(), **agent}}
     return DemoConfig(asec_db.resolve(), unprotected_db.resolve(), sessions, live)
 
 

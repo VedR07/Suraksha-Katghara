@@ -10,7 +10,7 @@ from pipeline_support import add_approval, at_stage, refund
 
 from anglers_guardrail.asec.contracts import ContractSet, load_contract_text, load_contracts
 from anglers_guardrail.audit.replay import MISMATCH, NOT_REPLAYABLE, REPRODUCED, replay
-from anglers_guardrail.db.seed import Fixture as F
+from anglers_guardrail.domains.ecommerce.seed import Fixture as F
 from anglers_guardrail.risk.assessor import parse_policy
 from helpers import allow_refund
 

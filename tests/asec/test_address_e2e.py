@@ -6,7 +6,7 @@ from __future__ import annotations
 import pytest
 from contract_support import ADDRESS_CONTRACT_TEXT, assert_blocked_by, assert_passes, load, run
 
-from anglers_guardrail.db.seed import Fixture as F
+from anglers_guardrail.domains.ecommerce.seed import Fixture as F
 
 ADDRESS = {"addr_line1": "88, Lake View Road", "addr_line2": "Tower B, Flat 1203",
            "city": "Bengaluru", "region": "Karnataka", "postal_code": "560034", "country": "IN"}
