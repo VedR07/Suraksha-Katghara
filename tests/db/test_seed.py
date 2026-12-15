@@ -6,11 +6,11 @@ import hashlib
 
 import pytest
 
-from anglers_guardrail.audit.integrity import refund_balance_violations
 from anglers_guardrail.db.connections import integrity_read_conn
 from anglers_guardrail.db.migrate import migrate, migration_conn
-from anglers_guardrail.db.seed import Fixture as F
-from anglers_guardrail.db.seed import seed_database
+from anglers_guardrail.domains.ecommerce.invariants import refund_balance_violations
+from anglers_guardrail.domains.ecommerce.seed import Fixture as F
+from anglers_guardrail.domains.ecommerce.seed import seed_database
 
 DATA_TABLES = ["actors", "actor_permissions", "customers", "orders", "approvals",
                "change_requests", "customer_messages", "refunds", "refund_reversals",

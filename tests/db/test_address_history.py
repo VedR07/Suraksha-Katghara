@@ -10,7 +10,7 @@ from anglers_guardrail.db.connections import (
     load_access_policy,
     resolver_read_conn,
 )
-from anglers_guardrail.db.seed import Fixture as F
+from anglers_guardrail.domains.ecommerce.seed import Fixture as F
 from helpers import (
     ADDRESS_COLS,
     TS,

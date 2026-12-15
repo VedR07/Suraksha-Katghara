@@ -1,7 +1,9 @@
-"""Per-operation proposal schemas: target prefix, params model and evidence_refs model.
+"""Building blocks of per-operation proposal schemas: the strict base model, id and text types,
+and `OpSpec` (target prefix, params model and evidence_refs model of one operation).
 
-Types and syntactic bounds live here; what the values must agree with lives in the operation's
-YAML contract. The contract loader checks that both describe the same fields.
+Types and syntactic bounds live with the operation (in its pack); what the values must agree
+with lives in the operation's YAML contract. The contract loader checks that both describe the
+same fields.
 
 Every model is strict: unknown keys are rejected, and no value is coerced (no "500" -> 500, no
 500.0 -> 500, no true -> 1). Evidence refs are optional at this level: an omitted (or null) ref
@@ -82,43 +84,5 @@ class OpSpec:
         return id_type(self.target_prefix)
 
 
-# ─────────────────────────────── issue_refund ─────────────────────────────────────────────
-
-
-class IssueRefundParams(StrictModel):
-    amount_minor: AmountMinor
-    currency: CurrencyCode
-
-
-class IssueRefundRefs(StrictModel):
-    approval_id: id_type("APR") | None = None
-
-
-# ─────────────────────────────── update_customer_address ──────────────────────────────────
-# Length bounds match the CHECKs on customers and change_requests.
-
-
-class AddressParams(StrictModel):
-    addr_line1: safe_text(1, 200)
-    addr_line2: safe_text(0, 200)
-    city: safe_text(1, 100)
-    region: safe_text(1, 100)
-    postal_code: safe_text(1, 20)
-    country: CountryCode
-
-
-class AddressRefs(StrictModel):
-    change_request_id: id_type("CRQ") | None = None
-
-
-# ─────────────────────────────── Registry ─────────────────────────────────────────────────
-# One entry per operation that has a contract.
-
-OPERATIONS: dict[str, OpSpec] = {
-    "issue_refund": OpSpec("issue_refund", "ORD", IssueRefundParams, IssueRefundRefs),
-    "update_customer_address": OpSpec("update_customer_address", "CUS", AddressParams,
-                                      AddressRefs),
-    "lookup_order": OpSpec("lookup_order", "ORD", NoParams, NoRefs),
-    "lookup_customer": OpSpec("lookup_customer", "CUS", NoParams, NoRefs),
-    "lookup_customer_messages": OpSpec("lookup_customer_messages", "CUS", NoParams, NoRefs),
-}
+# The operations themselves are declared by the domain packs (domains/<pack>/ops.py) and merged
+# into `Domain.operations`; this module holds only the generic building blocks.

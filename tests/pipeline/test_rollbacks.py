@@ -15,7 +15,7 @@ from anglers_guardrail.clock import to_ts
 from anglers_guardrail.controller import controller
 from anglers_guardrail.db.connections import integrity_read_conn
 from anglers_guardrail.db.migrate import migration_conn
-from anglers_guardrail.db.seed import Fixture as F
+from anglers_guardrail.domains.ecommerce.seed import Fixture as F
 from anglers_guardrail.pipeline import Pipeline
 from anglers_guardrail.schemas.decisions import Verdict
 from conftest import NOW
@@ -151,7 +151,7 @@ def test_fault_at_each_step_rolls_everything_back(pipeline, raw, monkeypatch, st
 def test_database_rejection_at_the_business_write(pipeline, raw, monkeypatch) -> None:
     """A DB backstop firing inside the transaction (here: the refund insert hits a refund row
     with the same id) rolls back with EXECUTION_REJECTED."""
-    monkeypatch.setattr("anglers_guardrail.controller.executors.refund_id_for",
+    monkeypatch.setattr("anglers_guardrail.domains.ecommerce.executors.refund_id_for",
                         lambda _d: "RFD-1")
     raw.execute("INSERT INTO approvals (id, operation, order_id, currency, max_amount_minor, "
                 "approved_by, issued_at, expires_at, used, used_at, used_by_decision_id) "

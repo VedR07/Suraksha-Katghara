@@ -42,22 +42,16 @@ import types
 import typing
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from importlib.resources import files
 from pathlib import Path
 from typing import Literal
 
 import yaml
 from pydantic import BaseModel, ConfigDict, StrictBool, StrictInt, StrictStr, ValidationError
 
-from anglers_guardrail.asec.predicates import (
-    CONSUMABLE_TABLES,
-    PREDICATES,
-    ArgKind,
-    ArgSpec,
-    Provenance,
-)
+from anglers_guardrail.asec.predicates import ArgKind, ArgSpec, PredicateSpec, Provenance
 from anglers_guardrail.db.connections import SchemaCatalog, load_access_policy, schema_catalog
-from anglers_guardrail.schemas.operations import OPERATIONS, OpSpec
+from anglers_guardrail.domain_api import ConsumableSpec, default_domain
+from anglers_guardrail.schemas.operations import OpSpec
 
 CONTRACT_VERSION = 1
 PROPOSAL_ROOTS = frozenset({"target_id", "params", "evidence_refs"})
@@ -266,6 +260,8 @@ class _Checker:
     spec: OpSpec
     catalog: SchemaCatalog
     trust: TrustRegistry
+    consumables: Mapping[str, ConsumableSpec]
+    predicates: Mapping[str, PredicateSpec]
     issues: list[ContractIssue] = field(default_factory=list)
 
     def err(self, code: str, location: str, message: str) -> None:
@@ -406,6 +402,9 @@ class _Checker:
             if arg_spec.record_tables is not None and entry.table not in arg_spec.record_tables:
                 allowed = sorted(arg_spec.record_tables)
                 self.err("WRONG_TABLE", loc, f"{raw} is a {entry.table} record; expected {allowed}")
+            if arg_spec.consumable_record and entry.table not in self.consumables:
+                allowed = sorted(self.consumables)
+                self.err("WRONG_TABLE", loc, f"{raw} is a {entry.table} record; expected {allowed}")
             if arg_spec.needs_permissions and not entry.permissions:
                 self.err("NO_PERMISSIONS", loc, f"{raw} must be loaded with permissions: true")
             return PathArg(raw, raw, None), frozenset()
@@ -449,7 +448,7 @@ class _Checker:
             if ob.name in seen:
                 self.err("DUPLICATE_OBLIGATION", loc, f"obligation {ob.name!r} is declared twice")
             seen.add(ob.name)
-            spec = PREDICATES.get(ob.predicate)
+            spec = self.predicates.get(ob.predicate)
             if spec is None:
                 self.err("UNKNOWN_PREDICATE", loc, f"unknown predicate {ob.predicate!r}")
                 continue
@@ -558,9 +557,9 @@ class _Checker:
             return
         if consumes is not None:
             entry = entries.get(consumes)
-            if entry is None or entry.table not in CONSUMABLE_TABLES:
+            if entry is None or entry.table not in self.consumables:
                 self.err("BAD_CONSUMES", "consumes",
-                         f"{consumes!r} is not single-use evidence ({sorted(CONSUMABLE_TABLES)})")
+                         f"{consumes!r} is not single-use evidence ({sorted(self.consumables)})")
             else:
                 has_unused = any(
                     ob.predicate == "unused" and _path(ob.args.get("record")) == consumes
@@ -575,7 +574,7 @@ class _Checker:
                     self.err("CONSUME_UNCHECKED", "consumes",
                              f"no current({consumes}.expires_at) obligation")
         for entry in entries.values():
-            if entry.table in CONSUMABLE_TABLES and entry.name != consumes:
+            if entry.table in self.consumables and entry.name != consumes:
                 self.err("CONSUME_REQUIRED", f"evidence.{entry.name}",
                          f"single-use {entry.table} evidence must be named in consumes")
 
@@ -583,9 +582,10 @@ class _Checker:
                     obligations: list[Obligation]) -> None:
         op = self.doc.operation
         for entry in entries.values():
-            if self.catalog.column(entry.table, "operation") is None:
+            declared = self.consumables.get(entry.table)
+            if declared is None or declared.scope_column is None:
                 continue
-            column = f"{entry.name}.operation"
+            column = f"{entry.name}.{declared.scope_column}"
             scoped_to: list[object] = []
             for ob in obligations:
                 if ob.predicate != "matches_exactly":
@@ -618,10 +618,15 @@ def _yaml_issue(exc: yaml.YAMLError) -> ContractIssue:
 def check_contract(text: str, *, source: str, file_operation: str | None = None,
                    registry: Mapping[str, OpSpec] | None = None,
                    catalog: SchemaCatalog | None = None,
-                   trust: TrustRegistry | None = None) -> CheckResult:
+                   trust: TrustRegistry | None = None,
+                   consumables: Mapping[str, ConsumableSpec] | None = None,
+                   predicates: Mapping[str, PredicateSpec] | None = None) -> CheckResult:
     """Check one contract's text. Returns the compiled contract (if there are no errors) and
-    every issue found. `file_operation` is the operation implied by the file name."""
-    registry = OPERATIONS if registry is None else registry
+    every issue found. `file_operation` is the operation implied by the file name. Registry,
+    consumables and predicates default to the enabled domain's."""
+    registry = default_domain().operations if registry is None else registry
+    consumables = default_domain().consumables if consumables is None else consumables
+    predicates = default_domain().predicates if predicates is None else predicates
     catalog = schema_catalog() if catalog is None else catalog
     trust = TrustRegistry.from_access_policy() if trust is None else trust
 
@@ -650,7 +655,7 @@ def check_contract(text: str, *, source: str, file_operation: str | None = None,
                                     f"{doc.operation!r} has no registered proposal schema"))
         return CheckResult(None, tuple(issues))
 
-    c = _Checker(doc, spec, catalog, trust, issues)
+    c = _Checker(doc, spec, catalog, trust, consumables, predicates, issues)
     entries = c.check_evidence()
     order = c.resolution_order(entries)
     if order is None:
@@ -706,14 +711,20 @@ def load_contracts(directory: Path | None = None, *,
                    registry: Mapping[str, OpSpec] | None = None,
                    catalog: SchemaCatalog | None = None,
                    trust: TrustRegistry | None = None) -> ContractSet:
-    registry = OPERATIONS if registry is None else registry
-    root = files("anglers_guardrail.contracts") if directory is None else directory
+    registry = default_domain().operations if registry is None else registry
+    roots = list(default_domain().contract_dirs) if directory is None else [directory]
     contracts: dict[str, Contract] = {}
     errors: dict[str, tuple[ContractIssue, ...]] = {}
-    for entry in sorted(root.iterdir(), key=lambda e: e.name):
+    entries = sorted((e for root in roots for e in root.iterdir()), key=lambda e: e.name)
+    for entry in entries:
         if not entry.name.endswith(".yaml"):
             continue
         op = entry.name.removesuffix(".yaml")
+        if op in contracts or op in errors:
+            errors[op] = (ContractIssue("DUPLICATE_CONTRACT_FILE", entry.name,
+                                        f"more than one contract file for {op}"),)
+            contracts.pop(op, None)
+            continue
         try:
             text = entry.read_bytes().decode("utf-8")
         except UnicodeDecodeError:

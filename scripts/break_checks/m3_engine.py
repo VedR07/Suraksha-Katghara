@@ -12,7 +12,7 @@ from _runner import ROOT, Break, run_breaks
 ENGINE = "src/anglers_guardrail/asec/engine.py"
 RESOLVER = "src/anglers_guardrail/evidence/resolver.py"
 VERIFY = "src/anglers_guardrail/asec/verify.py"
-CONTRACT = "src/anglers_guardrail/contracts/issue_refund.yaml"
+CONTRACT = "src/anglers_guardrail/domains/ecommerce/contracts/issue_refund.yaml"
 
 NAMED = [
     Break("(1) no short-circuit after FAIL (X2)", ENGINE,

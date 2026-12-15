@@ -37,15 +37,15 @@ from anglers_guardrail.asec.predicates import EvalContext
 from anglers_guardrail.asec.verify import AsecResult
 from anglers_guardrail.audit.writer import DECISION_INSERT_SQL, DecisionRow, dumps
 from anglers_guardrail.clock import Clock, to_ts
-from anglers_guardrail.controller.executors import EXECUTORS, StaleWrite
+from anglers_guardrail.controller.executors import StaleWrite
 from anglers_guardrail.controller.recheck import recheck
 from anglers_guardrail.db.connections import DatabaseNotReady, controller_conn
+from anglers_guardrail.domain_api import default_domain
 from anglers_guardrail.evidence.resolver import ResolverError, read_evidence
 from anglers_guardrail.schemas.evidence import EvidenceBundle, EvidenceRecord
 from anglers_guardrail.schemas.proposal import Proposal
 from anglers_guardrail.schemas.result import ExecutionRecord
 
-CONSUMABLE_TABLES = frozenset({"approvals", "change_requests"})
 ALLOWED = "ALL_OBLIGATIONS_PASSED"
 
 
@@ -81,7 +81,7 @@ DecisionFactory = Callable[[EngineResult, EvidenceBundle, str], DecisionRow]
 
 def _consume(conn: sqlite3.Connection, table: str, record: EvidenceRecord, decision_id: str,
              decided_at: str) -> None:
-    if table not in CONSUMABLE_TABLES:
+    if table not in default_domain().consumables:
         raise _Rollback("EXECUTION_REJECTED", {"detail": f"{table} is not consumable"})
     cur = conn.execute(
         f"UPDATE {table} SET used = 1, used_at = ?, used_by_decision_id = ?,"  # noqa: S608
@@ -95,10 +95,11 @@ def commit_allow(*, db_path: str | Path, contract: Contract, proposal: Proposal,
                  decision_id: str, verified: AsecResult, clock: Clock,
                  make_decision: DecisionFactory, busy_timeout_s: float) -> CommitOutcome:
     """Run the ALLOW transaction for a proposal the router allowed. Never raises."""
+    executors = default_domain().executors
     if (verified.outcome is not AsecOutcome.PASS or verified.evidence is None
-            or contract.operation not in EXECUTORS or proposal.op != contract.operation):
+            or contract.operation not in executors or proposal.op != contract.operation):
         return CommitOutcome(False, "CONTROLLER_PRECONDITION")
-    spec, executor = EXECUTORS[contract.operation]
+    spec, executor = executors[contract.operation]
     stage = "open"
     engine: EngineResult | None = None
     bundle: EvidenceBundle | None = None
@@ -177,6 +178,25 @@ def commit_allow(*, db_path: str | Path, contract: Contract, proposal: Proposal,
                 conn.execute("ROLLBACK")
         finally:
             conn.close()
+
+
+class SqliteExecutionAdapter:
+    """The `ports.ExecutionAdapter` over a SQLite file: `commit_allow` on the controller
+    connection. The business write, the consumption of single-use evidence and the decision and
+    execution rows commit in one SQLite transaction, which is what lets the system call an ALLOW
+    atomic. An adapter that cannot do that must not claim it (see ports.ExecutionAdapter)."""
+
+    def __init__(self, db_path: str | Path, *, busy_timeout_s: float) -> None:
+        self.db_path = Path(db_path)
+        self.busy_timeout_s = busy_timeout_s
+
+    def commit_allow(self, *, contract: Contract, proposal: Proposal, actor_id: str,
+                     decision_id: str, verified: AsecResult, clock: Clock,
+                     make_decision: DecisionFactory) -> CommitOutcome:
+        return commit_allow(
+            db_path=self.db_path, contract=contract, proposal=proposal, actor_id=actor_id,
+            decision_id=decision_id, verified=verified, clock=clock,
+            make_decision=make_decision, busy_timeout_s=self.busy_timeout_s)
 
 
 def _classify(stage: str, exc: sqlite3.Error) -> str:

@@ -9,13 +9,13 @@ import sys
 from _runner import ROOT, Break, run_breaks
 
 SRC = "src/anglers_guardrail/"
-EXECUTORS = SRC + "controller/executors.py"
+EXECUTORS = SRC + "domains/ecommerce/executors.py"
 ROUTER = SRC + "router/router.py"
 PIPELINE = SRC + "pipeline.py"
-TIER0 = SRC + "reads/tier0.py"
-ACCESS = SRC + "db/access_policy.yaml"
+TIER0 = SRC + "domains/ecommerce/reads.py"
+ACCESS = SRC + "domains/ecommerce/access_policy.yaml"
 RUNNER = SRC + "agent/runner.py"
-INTEGRITY = SRC + "audit/integrity.py"
+INTEGRITY = SRC + "domains/ecommerce/invariants.py"
 CONTRACTS = ["update_customer_address", "lookup_order", "lookup_customer",
              "lookup_customer_messages"]
 PIPE = ("tests/pipeline",)
@@ -78,7 +78,7 @@ def obligation_breaks() -> list[Break]:
     """One break per obligation: delete its three-line block from the contract."""
     out = []
     for op in CONTRACTS:
-        path = f"{SRC}contracts/{op}.yaml"
+        path = f"{SRC}domains/ecommerce/contracts/{op}.yaml"
         text = (ROOT / path).read_text("utf-8")
         blocks = list(_BLOCK.finditer(text))
         if len(blocks) != len(re.findall(r"^  - name: ", text, re.MULTILINE)):

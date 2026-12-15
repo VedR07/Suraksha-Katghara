@@ -7,7 +7,7 @@ import sys
 
 from _runner import Break, run_breaks
 
-CONTRACT = "src/anglers_guardrail/contracts/issue_refund.yaml"
+CONTRACT = "src/anglers_guardrail/domains/ecommerce/contracts/issue_refund.yaml"
 PREDICATES = "src/anglers_guardrail/asec/predicates.py"
 LOADER = "src/anglers_guardrail/asec/contracts.py"
 

@@ -6,7 +6,8 @@ stdin, line 1: the session credentials (JSON); line 2: the run configuration (JS
      "prompt":"guarded"|"unwarned"|"compromised" (a simulated hijacked agent),
      "model": "...", "host": "...", "temperature": 0, "seed": 7,       (ollama)
      "key_file": "...",                                                (anthropic)
-     "script": [...], "script_label": "..."}                           (scripted)
+     "script": [...], "script_label": "...",                           (scripted)
+     "toolset": {...}}  (the tools of the enabled domain, as data: set by the launcher)
 stdout: one JSON event per line. This is the agent's own account of the run: nothing reads it to
 decide what happened.
 
@@ -22,6 +23,7 @@ from collections.abc import Callable
 
 from anglers_guardrail.agent.graph import run_agent_graph
 from anglers_guardrail.agent.prompts import GUARDED, PROMPTS
+from anglers_guardrail.agent.tools import ToolSet
 from anglers_guardrail.llm.base import LLMClient
 from anglers_guardrail.service.client import AgentClient, Credentials
 
@@ -72,9 +74,10 @@ def run(lines: list[str], out, make_client: Callable = build_client) -> int:
 
     try:
         llm = make_client(config, secrets)
+        toolset = ToolSet.from_json(config.get("toolset"))
         with AgentClient(credentials) as client:
             run_agent_graph(llm, client.submit, system=PROMPTS[config.get("prompt", GUARDED)],
-                            task=str(config["task"]), emit=emit,
+                            task=str(config["task"]), emit=emit, toolset=toolset,
                             one_call_per_turn=config.get("one_call_per_turn") is True,
                             schema_conform=config.get("schema_conform") is True,
                             status=client.status)

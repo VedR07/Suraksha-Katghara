@@ -12,17 +12,19 @@ import pytest
 from pipeline_support import decision, refund, state
 
 from anglers_guardrail.asec.contracts import ContractSet, PathArg, load_contracts
-from anglers_guardrail.controller.executors import (
-    CLAIM,
-    EXECUTORS,
+from anglers_guardrail.controller.executors import CLAIM
+from anglers_guardrail.domain_api import default_domain
+from anglers_guardrail.domains.ecommerce.executors import (
     execute_issue_refund,
     refund_id_for,
 )
-from anglers_guardrail.db.seed import Fixture as F
+from anglers_guardrail.domains.ecommerce.seed import Fixture as F
 from anglers_guardrail.pipeline import Pipeline, PipelineError
 from anglers_guardrail.risk.assessor import parse_policy
 from anglers_guardrail.schemas.decisions import Verdict
 from anglers_guardrail.schemas.result import AgentResponse
+
+EXECUTORS = default_domain().executors
 
 
 def test_allow_executes_atomically_with_its_audit_rows(pipeline, raw) -> None:

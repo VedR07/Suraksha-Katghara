@@ -6,6 +6,7 @@ import json
 from datetime import UTC, datetime, timedelta, timezone
 
 import pytest
+from contract_support import replace_predicate
 
 from anglers_guardrail.asec import predicates as P
 from anglers_guardrail.asec.predicates import EvalContext, Operand, call_predicate, normalize_text
@@ -324,9 +325,7 @@ def test_call_predicate_fails_closed() -> None:
 def test_call_predicate_turns_exceptions_into_undecidable(monkeypatch) -> None:
     def boom(ctx, **kw):
         raise RuntimeError("bug")
-    spec = P.PREDICATES["distinct_from"]
-    monkeypatch.setitem(P.PREDICATES, "distinct_from",  # type: ignore[index]
-                        P.PredicateSpec(spec.name, boom, spec.args))
+    replace_predicate(monkeypatch, "distinct_from", boom)
     r = call_predicate("distinct_from", CTX, {"a": v("x"), "b": v("y")})
     assert outcome(r) == (UND, "PREDICATE_ERROR")
 

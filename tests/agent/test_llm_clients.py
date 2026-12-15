@@ -8,7 +8,7 @@ from types import SimpleNamespace as NS
 
 import pytest
 
-from anglers_guardrail.agent.tools import TOOLS
+from anglers_guardrail.domains.ecommerce.tools import TOOLS
 from anglers_guardrail.llm import anthropic_client, ollama_client
 from anglers_guardrail.llm.base import (
     ERROR,

@@ -9,7 +9,7 @@ from _runner import Break, run_breaks
 
 CONTROLLER = "src/anglers_guardrail/controller/controller.py"
 RECHECK = "src/anglers_guardrail/controller/recheck.py"
-EXECUTORS = "src/anglers_guardrail/controller/executors.py"
+EXECUTORS = "src/anglers_guardrail/domains/ecommerce/executors.py"
 ROUTER = "src/anglers_guardrail/router/router.py"
 ASSESSOR = "src/anglers_guardrail/risk/assessor.py"
 RESULT = "src/anglers_guardrail/schemas/result.py"

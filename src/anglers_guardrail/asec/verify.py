@@ -15,15 +15,18 @@ audit row only; the response to the agent must be a redacted view (M4).
 from __future__ import annotations
 
 from dataclasses import dataclass
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 from anglers_guardrail.asec.contracts import Contract
 from anglers_guardrail.asec.engine import AsecOutcome, EngineResult, evaluate
 from anglers_guardrail.asec.predicates import EvalContext
 from anglers_guardrail.clock import Clock
-from anglers_guardrail.evidence.resolver import ResolverError, resolve
+from anglers_guardrail.evidence.resolver import ResolverError
 from anglers_guardrail.schemas.evidence import EvidenceBundle
 from anglers_guardrail.schemas.proposal import Proposal
+
+if TYPE_CHECKING:
+    from anglers_guardrail.ports import EvidenceSource
 
 REASONS = {
     AsecOutcome.PASS: "ALL_OBLIGATIONS_PASSED",
@@ -44,10 +47,10 @@ class AsecResult:
     error: str | None = None
 
 
-def verify(contract: Contract, proposal: Proposal, *, actor_id: str, db_path: str | Path,
+def verify(contract: Contract, proposal: Proposal, *, actor_id: str, source: EvidenceSource,
            clock: Clock) -> AsecResult:
     try:
-        bundle = resolve(contract, proposal, actor_id=actor_id, db_path=db_path)
+        bundle = source.resolve(contract, proposal, actor_id=actor_id)
     except ResolverError as exc:
         return AsecResult(AsecOutcome.ERROR, "DB_BUSY" if exc.busy else "RESOLVER_ERROR", None,
                           None, str(exc))

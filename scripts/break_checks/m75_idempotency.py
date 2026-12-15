@@ -55,10 +55,9 @@ BREAKS = [
           "                           None if found is None else found.decision_id, state)\n",
           "", tests=IDEM),
     Break("(11) request_events is writable by the controller", POLICY,
-          "    insert: [refunds, refund_reversals, customer_address_history, decisions, "
-          "executions]\n",
-          "    insert: [refunds, refund_reversals, customer_address_history, decisions, "
-          "executions, request_events]\n", tests=("tests/db/test_authorizer.py",)),
+          "    insert: [decisions, executions]\n",
+          "    insert: [decisions, executions, request_events]\n",
+          tests=("tests/db/test_authorizer.py",)),
     Break("(12) the rebuilt answer drops the reason's message", IDEMPOTENCY,
           "        message=MESSAGES.get(reason, _DEFAULT_MESSAGE), failed_check=failed,",
           "        message=_DEFAULT_MESSAGE, failed_check=failed,", tests=IDEM),

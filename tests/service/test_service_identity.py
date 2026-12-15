@@ -10,7 +10,7 @@ from pipeline_support import refund, state
 from service_support import audit_rows, client_for, connect_raw, read, send
 
 from anglers_guardrail.audit.replay import REPRODUCED, replay
-from anglers_guardrail.db.seed import Fixture as F
+from anglers_guardrail.domains.ecommerce.seed import Fixture as F
 from anglers_guardrail.schemas.result import AgentResponse
 from anglers_guardrail.service import client as client_module
 from anglers_guardrail.service import protocol as p

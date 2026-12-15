@@ -9,8 +9,9 @@ from __future__ import annotations
 import hashlib
 import re
 import sqlite3
+from collections.abc import Sequence
 from dataclasses import dataclass
-from importlib.resources import files
+from importlib.resources.abc import Traversable
 
 _NAME_RE = re.compile(r"(?P<version>\d{3})_(?P<name>[a-z0-9_]+)\.sql")
 
@@ -27,10 +28,15 @@ class Migration:
     sha256: str
 
 
-def load_migrations() -> list[Migration]:
-    """Load packaged migrations, checking they are numbered 1..N without gaps."""
+def load_migrations(directories: Sequence[Traversable] | None = None) -> list[Migration]:
+    """Load the migrations of the core and of each pack (default: the enabled domain's), as one
+    sequence numbered 1..N without gaps or repeats."""
+    if directories is None:
+        from anglers_guardrail.domain_api import default_domain
+
+        directories = default_domain().migration_dirs
     found: list[Migration] = []
-    for entry in files("anglers_guardrail.db.migrations").iterdir():
+    for entry in (e for d in directories for e in d.iterdir()):
         if not entry.name.endswith(".sql"):
             continue
         m = _NAME_RE.fullmatch(entry.name)

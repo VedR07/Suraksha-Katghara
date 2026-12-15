@@ -22,7 +22,7 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass
 
-from anglers_guardrail.controller.executors import RESULTS
+from anglers_guardrail.domain_api import default_domain
 from anglers_guardrail.router.router import MAX_EVIDENCE_ROUNDS
 from anglers_guardrail.schemas.decisions import Verdict
 from anglers_guardrail.schemas.result import MESSAGES, AgentResponse
@@ -68,8 +68,9 @@ def rebuild_response(row: Mapping[str, object]) -> AgentResponse:
     if verdict == Verdict.ALLOW:
         if execution is None:
             raise NotRebuildable(decision["decision_id"])
-        result = dict(RESULTS[execution["op"]](execution["target_id"], execution["after_json"],
-                                               execution["consumed_id"]))
+        build_result = default_domain().results[execution["op"]]
+        result = dict(build_result(execution["target_id"], execution["after_json"],
+                                   execution["consumed_id"]))
     return AgentResponse(
         decision_id=decision["decision_id"], verdict=verdict, reason_code=reason,
         message=MESSAGES.get(reason, _DEFAULT_MESSAGE), failed_check=failed,

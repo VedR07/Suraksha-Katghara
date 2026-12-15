@@ -27,7 +27,7 @@ from anglers_guardrail.audit.integrity import invariant_violations
 from anglers_guardrail.clock import SystemClock
 from anglers_guardrail.db.connections import integrity_read_conn
 from anglers_guardrail.db.migrate import migrate
-from anglers_guardrail.db.seed import seed_database
+from anglers_guardrail.domains.ecommerce.seed import seed_database
 from anglers_guardrail.llm import ollama_client
 from anglers_guardrail.pipeline import Pipeline
 from anglers_guardrail.service.launcher import run_llm_agent

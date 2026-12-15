@@ -52,9 +52,11 @@ from anglers_guardrail.audit.writer import (
 )
 from anglers_guardrail.clock import Clock, FixedClock, from_ts, to_ts
 from anglers_guardrail.config import Settings
-from anglers_guardrail.controller.controller import CommitOutcome, commit_allow
-from anglers_guardrail.controller.executors import EXECUTORS
-from anglers_guardrail.reads.tier0 import READERS, Reader, ReadError, run_read
+from anglers_guardrail.controller.controller import CommitOutcome, SqliteExecutionAdapter
+from anglers_guardrail.domain_api import default_domain
+from anglers_guardrail.evidence.resolver import SqliteEvidenceSource
+from anglers_guardrail.ports import EvidenceSource, ExecutionAdapter
+from anglers_guardrail.reads.tier0 import Reader, ReadError, run_read
 from anglers_guardrail.risk.assessor import (
     PolicyError,
     RiskAssessment,
@@ -66,7 +68,7 @@ from anglers_guardrail.risk.assessor import (
 from anglers_guardrail.router.router import MAX_EVIDENCE_ROUNDS, Routed, route
 from anglers_guardrail.schemas.decisions import Verdict
 from anglers_guardrail.schemas.evidence import EvidenceBundle
-from anglers_guardrail.schemas.operations import OPERATIONS, OpSpec
+from anglers_guardrail.schemas.operations import OpSpec
 from anglers_guardrail.schemas.proposal import (
     MAX_PROPOSAL_BYTES,
     Proposal,
@@ -120,8 +122,8 @@ class Pipeline:
                                 "unset ANGLER_HASH_CHAIN")
         self.db_path = Path(db_path)
         self.clock = clock
-        self.registry = OPERATIONS if registry is None else registry
-        self.readers = READERS if readers is None else readers
+        self.registry = default_domain().operations if registry is None else registry
+        self.readers = default_domain().readers if readers is None else readers
         self.contracts = (load_contracts(registry=self.registry) if contracts is None
                           else contracts)
         if self.contracts.errors:
@@ -133,13 +135,17 @@ class Pipeline:
         problems = check_against_contracts(self.policy, self.contracts)
         problems += [f"{op}: write contract without an executor"
                      for op, c in self.contracts.contracts.items()
-                     if c.effect == "write" and op not in EXECUTORS]
+                     if c.effect == "write" and op not in default_domain().executors]
         problems += [f"{op}: read contract without a reader"
                      for op, c in self.contracts.contracts.items()
                      if c.effect == "read" and op not in self.readers]
         if problems:
             raise PipelineError("; ".join(problems))
         self.busy_timeout_s = busy_timeout_s
+        # The two places the core touches the system of record; SQLite is the one implementation.
+        self.evidence_source: EvidenceSource = SqliteEvidenceSource(self.db_path)
+        self.adapter: ExecutionAdapter = SqliteExecutionAdapter(
+            self.db_path, busy_timeout_s=busy_timeout_s)
         self.audit_attempts = audit_attempts
         self.audit_backoff_s = audit_backoff_s
         self.request_min_age_s = request_min_age_s  # before a run with no decision is closed
@@ -193,7 +199,7 @@ class Pipeline:
         asec: AsecResult | None = None
         if proposal is not None and contract is not None and risk is not None:
             t = time.perf_counter()
-            asec = verify(contract, proposal, actor_id=actor_id, db_path=self.db_path,
+            asec = verify(contract, proposal, actor_id=actor_id, source=self.evidence_source,
                           clock=FixedClock(now))
             latency["verify_ms"] = _ms(t)
 
@@ -273,12 +279,11 @@ class Pipeline:
         else:
             t = time.perf_counter()
             try:
-                commit = commit_allow(
-                    db_path=self.db_path, contract=contract, proposal=proposal,
+                commit = self.adapter.commit_allow(
+                    contract=contract, proposal=proposal,
                     actor_id=actor_id, decision_id=decision_id, verified=asec, clock=self.clock,
                     make_decision=lambda eng, bun, at: decision(Verdict.ALLOW,
-                                                                routed.reason_code, at, eng, bun),
-                    busy_timeout_s=self.busy_timeout_s)
+                                                                routed.reason_code, at, eng, bun))
             except Exception as exc:  # the controller must never let an error through
                 commit = CommitOutcome(False, "CONTROLLER_ERROR", {"error": type(exc).__name__})
             latency["commit_ms"] = _ms(t)

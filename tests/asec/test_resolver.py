@@ -18,7 +18,7 @@ import anglers_guardrail
 from anglers_guardrail import config
 from anglers_guardrail.asec.contracts import EvidenceEntry
 from anglers_guardrail.asec.engine import AsecOutcome
-from anglers_guardrail.db.seed import Fixture as F
+from anglers_guardrail.domains.ecommerce.seed import Fixture as F
 from anglers_guardrail.evidence import resolver
 from anglers_guardrail.evidence.resolver import ResolverError, resolve
 from anglers_guardrail.schemas.evidence import EvidenceStatus, RowVersion

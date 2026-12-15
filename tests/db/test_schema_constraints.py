@@ -6,7 +6,7 @@ import sqlite3
 
 import pytest
 
-from anglers_guardrail.db.seed import Fixture as F
+from anglers_guardrail.domains.ecommerce.seed import Fixture as F
 from helpers import TS, aborts, allow_refund, insert_decision, insert_run, new_uuid
 
 

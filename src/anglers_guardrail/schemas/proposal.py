@@ -20,8 +20,8 @@ from typing import Any
 
 from pydantic import ValidationError
 
+from anglers_guardrail.domain_api import default_domain
 from anglers_guardrail.schemas.operations import (
-    OPERATIONS,
     OpName,
     OpSpec,
     RecordId,
@@ -120,7 +120,7 @@ def _decode(raw: str | bytes) -> Any:
 def parse_proposal(raw: str | bytes, *,
                    registry: dict[str, OpSpec] | None = None) -> Proposal:
     """Parse untrusted proposal text. Raises ProposalRejected; never coerces a value."""
-    ops = OPERATIONS if registry is None else registry
+    ops = default_domain().operations if registry is None else registry
     data = _decode(raw)
     if not isinstance(data, dict):
         raise ProposalRejected(MALFORMED, "top level must be a JSON object")

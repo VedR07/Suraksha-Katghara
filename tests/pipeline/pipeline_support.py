@@ -10,7 +10,7 @@ from anglers_guardrail.audit.integrity import invariant_violations
 from anglers_guardrail.clock import to_ts
 from anglers_guardrail.controller import controller
 from anglers_guardrail.db.connections import integrity_read_conn
-from anglers_guardrail.db.seed import Fixture as F
+from anglers_guardrail.domains.ecommerce.seed import Fixture as F
 from conftest import NOW
 
 _approval_numbers = iter(range(6001, 7000))

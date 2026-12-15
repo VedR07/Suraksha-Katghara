@@ -1,4 +1,4 @@
-"""Risk assessor: fixed per-operation levels from risk/policy.yaml -> tier 0-3.
+"""Risk assessor: fixed per-operation levels from the packs' risk policies -> tier 0-3.
 
 Tier rule (first match wins):
   1. no policy entry                                       -> None (the router blocks)
@@ -15,9 +15,8 @@ from __future__ import annotations
 
 import hashlib
 import types
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from importlib.resources import files
 from pathlib import Path
 from typing import Literal
 
@@ -25,6 +24,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, StrictInt, StrictStr, ValidationError, field_validator
 
 from anglers_guardrail.asec.contracts import ContractSet
+from anglers_guardrail.domain_api import default_domain
 
 Level = Literal[0, 1, 2]
 
@@ -110,8 +110,12 @@ class RiskAssessment:
 
 @dataclass(frozen=True)
 class RiskPolicy:
+    """Policy entries by operation, and for each operation the hash of the policy file it came
+    from (its pack's file). The hash recorded with a decision is that of the operation's own
+    file, so adding another pack never changes it and stored decisions keep replaying."""
+
     entries: Mapping[str, EntryDoc]
-    policy_hash: str
+    op_hashes: Mapping[str, str]
 
 
 def parse_policy(data: bytes) -> RiskPolicy:
@@ -133,18 +137,38 @@ def parse_policy(data: bytes) -> RiskPolicy:
             problems.append(f"{op}: a write operation cannot be Tier 0")
     if problems:
         raise PolicyError(problems)
+    digest = hashlib.sha256(data.replace(b"\r\n", b"\n")).hexdigest()
     return RiskPolicy(types.MappingProxyType(dict(parsed.operations)),
-                      hashlib.sha256(data.replace(b"\r\n", b"\n")).hexdigest())
+                      types.MappingProxyType(dict.fromkeys(parsed.operations, digest)))
+
+
+def combine_policies(policies: Sequence[RiskPolicy]) -> RiskPolicy:
+    """One policy from several packs' policies. An operation in two of them is an error. Each
+    operation keeps the hash of its own pack's file, so the result for a pack's operations does
+    not depend on which other packs are enabled or in what order."""
+    entries: dict[str, EntryDoc] = {}
+    hashes: dict[str, str] = {}
+    problems: list[str] = []
+    for policy in policies:
+        for op, entry in policy.entries.items():
+            if op in entries:
+                problems.append(f"{op}: in the risk policy of two packs")
+            entries[op] = entry
+            hashes[op] = policy.op_hashes[op]
+    if problems:
+        raise PolicyError(problems)
+    return RiskPolicy(types.MappingProxyType(entries), types.MappingProxyType(hashes))
 
 
 def load_policy(path: Path | None = None) -> RiskPolicy:
-    """Load the packaged policy (or `path`). Raises PolicyError."""
+    """Load the enabled packs' policy (or `path`). Raises PolicyError."""
     try:
-        data = (files("anglers_guardrail.risk") / "policy.yaml").read_bytes() if path is None \
-            else path.read_bytes()
+        blobs = ([f.read_bytes() for f in default_domain().risk_policy_files] if path is None
+                 else [path.read_bytes()])
     except OSError as exc:
         raise PolicyError([f"cannot read the policy: {exc}"]) from exc
-    return parse_policy(data)
+    parsed = [parse_policy(b) for b in blobs]
+    return parsed[0] if len(parsed) == 1 else combine_policies(parsed)
 
 
 def check_against_contracts(policy: RiskPolicy, contracts: ContractSet) -> list[str]:
@@ -160,4 +184,4 @@ def assess(policy: RiskPolicy, op: str) -> RiskAssessment | None:
         return None
     tier, rule = tier_for(entry.impact, entry.reversibility, entry.sensitivity)
     return RiskAssessment(op, entry.effect, entry.impact, entry.reversibility,
-                          entry.sensitivity, tier, rule, policy.policy_hash)
+                          entry.sensitivity, tier, rule, policy.op_hashes[op])

@@ -12,7 +12,7 @@ dependencies = [
 
 [project.scripts]
 angler = "anglers_guardrail.cli:main"
-angler-setup = "anglers_guardrail.db.seed:main"
+angler-setup = "anglers_guardrail.db.setup:main"
 angler-demo = "demo.launch:main"
 
 [project.optional-dependencies]

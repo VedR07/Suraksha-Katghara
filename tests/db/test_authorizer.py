@@ -21,7 +21,7 @@ from anglers_guardrail.db.connections import (
     resolver_read_conn,
     tier0_read_conn,
 )
-from anglers_guardrail.db.seed import Fixture as F
+from anglers_guardrail.domains.ecommerce.seed import Fixture as F
 from helpers import (
     TS,
     allow_address_update,

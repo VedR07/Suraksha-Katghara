@@ -17,6 +17,7 @@ import tempfile
 from collections.abc import Sequence
 from dataclasses import dataclass
 
+from anglers_guardrail.domain_api import default_domain
 from anglers_guardrail.service.client import Credentials
 from anglers_guardrail.service.environment import LLM_AGENT_MODULE, child_environment
 from anglers_guardrail.service.server import Service
@@ -48,6 +49,7 @@ def run_llm_agent(service: Service, *, actor_id: str, task_id: str,
     `model_id` are recorded with every submission as what this side launched."""
     credentials = service.open_session(actor_id=actor_id, task_id=task_id, client=client,
                                        model_id=model_id, scenario_id=scenario_id)
+    config = {"toolset": default_domain().toolset_json(), **config}
     return _run_child(service, credentials, [json.dumps(config)], command, timeout)
 
 

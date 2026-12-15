@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
-from anglers_guardrail.audit.integrity import RefundBalanceViolation, refund_balance_violations
 from anglers_guardrail.db.connections import audit_writer_conn, controller_conn, integrity_read_conn
-from anglers_guardrail.db.seed import Fixture as F
+from anglers_guardrail.domains.ecommerce.invariants import (
+    RefundBalanceViolation,
+    refund_balance_violations,
+)
+from anglers_guardrail.domains.ecommerce.seed import Fixture as F
 from helpers import allow_refund, reverse_refund
 
 
