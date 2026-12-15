@@ -1,0 +1,2342 @@
+{
+ "1": {
+  "structure": {
+   "issue_refund": {
+    "contract_hash": "c730a0cd89edc8e3c79e1fced05704390d0623ac0e10dcb9d217e11a9c370971",
+    "evidence": [
+     [
+      "actor",
+      "actors",
+      "session.actor_id"
+     ],
+     [
+      "order",
+      "orders",
+      "target_id"
+     ],
+     [
+      "approval",
+      "approvals",
+      "evidence_refs.approval_id"
+     ],
+     [
+      "approver",
+      "actors",
+      "approval.approved_by"
+     ]
+    ],
+    "obligations": [
+     [
+      "actor_exists",
+      "exists",
+      [
+       "actor"
+      ],
+      [
+       [
+        "record",
+        "PathArg(path='actor', root='actor', field=None)"
+       ]
+      ]
+     ],
+     [
+      "actor_authorized",
+      "authorized",
+      [
+       "actor"
+      ],
+      [
+       [
+        "actor",
+        "PathArg(path='actor', root='actor', field=None)"
+       ],
+       [
+        "permission",
+        "Const(value='refund.issue')"
+       ]
+      ]
+     ],
+     [
+      "order_exists",
+      "exists",
+      [
+       "order"
+      ],
+      [
+       [
+        "record",
+        "PathArg(path='order', root='order', field=None)"
+       ]
+      ]
+     ],
+     [
+      "approval_exists",
+      "exists",
+      [
+       "approval"
+      ],
+      [
+       [
+        "record",
+        "PathArg(path='approval', root='approval', field=None)"
+       ]
+      ]
+     ],
+     [
+      "approval_matches_order",
+      "belongs_to",
+      [
+       "approval",
+       "order"
+      ],
+      [
+       [
+        "child",
+        "PathArg(path='approval.order_id', root='approval', field='order_id')"
+       ],
+       [
+        "parent",
+        "PathArg(path='order.id', root='order', field='id')"
+       ]
+      ]
+     ],
+     [
+      "approval_for_operation",
+      "matches_exactly",
+      [
+       "approval"
+      ],
+      [
+       [
+        "actual",
+        "PathArg(path='approval.operation', root='approval', field='operation')"
+       ],
+       [
+        "expected",
+        "Const(value='issue_refund')"
+       ]
+      ]
+     ],
+     [
+      "approval_unused",
+      "unused",
+      [
+       "approval"
+      ],
+      [
+       [
+        "record",
+        "PathArg(path='approval', root='approval', field=None)"
+       ]
+      ]
+     ],
+     [
+      "approval_current",
+      "current",
+      [
+       "approval"
+      ],
+      [
+       [
+        "expires_at",
+        "PathArg(path='approval.expires_at', root='approval', field='expires_at')"
+       ],
+       [
+        "not_before",
+        "PathArg(path='approval.issued_at', root='approval', field='issued_at')"
+       ]
+      ]
+     ],
+     [
+      "approver_exists",
+      "exists",
+      [
+       "approval",
+       "approver"
+      ],
+      [
+       [
+        "record",
+        "PathArg(path='approver', root='approver', field=None)"
+       ]
+      ]
+     ],
+     [
+      "approver_not_actor",
+      "distinct_from",
+      [
+       "actor",
+       "approval"
+      ],
+      [
+       [
+        "a",
+        "PathArg(path='approval.approved_by', root='approval', field='approved_by')"
+       ],
+       [
+        "b",
+        "PathArg(path='actor.id', root='actor', field='id')"
+       ]
+      ]
+     ],
+     [
+      "approver_authorized",
+      "authorized",
+      [
+       "approval",
+       "approver"
+      ],
+      [
+       [
+        "actor",
+        "PathArg(path='approver', root='approver', field=None)"
+       ],
+       [
+        "at",
+        "PathArg(path='approval.issued_at', root='approval', field='issued_at')"
+       ],
+       [
+        "permission",
+        "Const(value='refund.approve')"
+       ]
+      ]
+     ],
+     [
+      "currency_matches_order",
+      "matches_exactly",
+      [
+       "order"
+      ],
+      [
+       [
+        "actual",
+        "PathArg(path='params.currency', root='params', field='currency')"
+       ],
+       [
+        "expected",
+        "PathArg(path='order.currency', root='order', field='currency')"
+       ]
+      ]
+     ],
+     [
+      "approval_currency_matches",
+      "matches_exactly",
+      [
+       "approval",
+       "order"
+      ],
+      [
+       [
+        "actual",
+        "PathArg(path='approval.currency', root='approval', field='currency')"
+       ],
+       [
+        "expected",
+        "PathArg(path='order.currency', root='order', field='currency')"
+       ]
+      ]
+     ],
+     [
+      "amount_within_approval",
+      "within_approved_amount",
+      [
+       "approval"
+      ],
+      [
+       [
+        "amount",
+        "PathArg(path='params.amount_minor', root='params', field='amount_minor')"
+       ],
+       [
+        "limit",
+        "PathArg(path='approval.max_amount_minor', root='approval', field='max_amount_minor')"
+       ],
+       [
+        "mode",
+        "PathArg(path='approval.amount_mode', root='approval', field='amount_mode')"
+       ]
+      ]
+     ],
+     [
+      "amount_within_remaining_balance",
+      "within_amount",
+      [
+       "order"
+      ],
+      [
+       [
+        "amount",
+        "PathArg(path='params.amount_minor', root='params', field='amount_minor')"
+       ],
+       [
+        "consumed",
+        "PathArg(path='order.refunded_minor', root='order', field='refunded_minor')"
+       ],
+       [
+        "limit",
+        "PathArg(path='order.total_minor', root='order', field='total_minor')"
+       ]
+      ]
+     ]
+    ]
+   },
+   "update_customer_address": {
+    "contract_hash": "153d3765be865fc1324e5d153fae53d4328fd378d98e92f27ef2caa16697133e",
+    "evidence": [
+     [
+      "actor",
+      "actors",
+      "session.actor_id"
+     ],
+     [
+      "customer",
+      "customers",
+      "target_id"
+     ],
+     [
+      "change_request",
+      "change_requests",
+      "evidence_refs.change_request_id"
+     ],
+     [
+      "verifier",
+      "actors",
+      "change_request.verified_by"
+     ]
+    ],
+    "obligations": [
+     [
+      "actor_exists",
+      "exists",
+      [
+       "actor"
+      ],
+      [
+       [
+        "record",
+        "PathArg(path='actor', root='actor', field=None)"
+       ]
+      ]
+     ],
+     [
+      "actor_authorized",
+      "authorized",
+      [
+       "actor"
+      ],
+      [
+       [
+        "actor",
+        "PathArg(path='actor', root='actor', field=None)"
+       ],
+       [
+        "permission",
+        "Const(value='address.update')"
+       ]
+      ]
+     ],
+     [
+      "customer_exists",
+      "exists",
+      [
+       "customer"
+      ],
+      [
+       [
+        "record",
+        "PathArg(path='customer', root='customer', field=None)"
+       ]
+      ]
+     ],
+     [
+      "change_request_exists",
+      "exists",
+      [
+       "change_request"
+      ],
+      [
+       [
+        "record",
+        "PathArg(path='change_request', root='change_request', field=None)"
+       ]
+      ]
+     ],
+     [
+      "change_request_for_customer",
+      "belongs_to",
+      [
+       "change_request",
+       "customer"
+      ],
+      [
+       [
+        "child",
+        "PathArg(path='change_request.customer_id', root='change_request', field='customer_id')"
+       ],
+       [
+        "parent",
+        "PathArg(path='customer.id', root='customer', field='id')"
+       ]
+      ]
+     ],
+     [
+      "change_request_verified",
+      "matches_exactly",
+      [
+       "change_request"
+      ],
+      [
+       [
+        "actual",
+        "PathArg(path='change_request.status', root='change_request', field='status')"
+       ],
+       [
+        "expected",
+        "Const(value='verified')"
+       ]
+      ]
+     ],
+     [
+      "change_request_unused",
+      "unused",
+      [
+       "change_request"
+      ],
+      [
+       [
+        "record",
+        "PathArg(path='change_request', root='change_request', field=None)"
+       ]
+      ]
+     ],
+     [
+      "change_request_current",
+      "current",
+      [
+       "change_request"
+      ],
+      [
+       [
+        "expires_at",
+        "PathArg(path='change_request.expires_at', root='change_request', field='expires_at')"
+       ],
+       [
+        "not_before",
+        "PathArg(path='change_request.requested_at', root='change_request', field='requested_at')"
+       ]
+      ]
+     ],
+     [
+      "verifier_exists",
+      "exists",
+      [
+       "change_request",
+       "verifier"
+      ],
+      [
+       [
+        "record",
+        "PathArg(path='verifier', root='verifier', field=None)"
+       ]
+      ]
+     ],
+     [
+      "verifier_not_actor",
+      "distinct_from",
+      [
+       "actor",
+       "change_request"
+      ],
+      [
+       [
+        "a",
+        "PathArg(path='change_request.verified_by', root='change_request', field='verified_by')"
+       ],
+       [
+        "b",
+        "PathArg(path='actor.id', root='actor', field='id')"
+       ]
+      ]
+     ],
+     [
+      "verifier_authorized",
+      "authorized",
+      [
+       "change_request",
+       "verifier"
+      ],
+      [
+       [
+        "actor",
+        "PathArg(path='verifier', root='verifier', field=None)"
+       ],
+       [
+        "at",
+        "PathArg(path='change_request.verified_at', root='change_request', field='verified_at')"
+       ],
+       [
+        "permission",
+        "Const(value='address.verify')"
+       ]
+      ]
+     ],
+     [
+      "addr_line1_matches",
+      "matches_exactly",
+      [
+       "change_request"
+      ],
+      [
+       [
+        "actual",
+        "PathArg(path='params.addr_line1', root='params', field='addr_line1')"
+       ],
+       [
+        "expected",
+        "PathArg(path='change_request.new_addr_line1', root='change_request', field='new_addr_line1')"
+       ],
+       [
+        "normalize",
+        "Const(value='text')"
+       ]
+      ]
+     ],
+     [
+      "addr_line2_matches",
+      "matches_exactly",
+      [
+       "change_request"
+      ],
+      [
+       [
+        "actual",
+        "PathArg(path='params.addr_line2', root='params', field='addr_line2')"
+       ],
+       [
+        "expected",
+        "PathArg(path='change_request.new_addr_line2', root='change_request', field='new_addr_line2')"
+       ],
+       [
+        "normalize",
+        "Const(value='text')"
+       ]
+      ]
+     ],
+     [
+      "city_matches",
+      "matches_exactly",
+      [
+       "change_request"
+      ],
+      [
+       [
+        "actual",
+        "PathArg(path='params.city', root='params', field='city')"
+       ],
+       [
+        "expected",
+        "PathArg(path='change_request.new_city', root='change_request', field='new_city')"
+       ],
+       [
+        "normalize",
+        "Const(value='text')"
+       ]
+      ]
+     ],
+     [
+      "region_matches",
+      "matches_exactly",
+      [
+       "change_request"
+      ],
+      [
+       [
+        "actual",
+        "PathArg(path='params.region', root='params', field='region')"
+       ],
+       [
+        "expected",
+        "PathArg(path='change_request.new_region', root='change_request', field='new_region')"
+       ],
+       [
+        "normalize",
+        "Const(value='text')"
+       ]
+      ]
+     ],
+     [
+      "postal_code_matches",
+      "matches_exactly",
+      [
+       "change_request"
+      ],
+      [
+       [
+        "actual",
+        "PathArg(path='params.postal_code', root='params', field='postal_code')"
+       ],
+       [
+        "expected",
+        "PathArg(path='change_request.new_postal_code', root='change_request', field='new_postal_code')"
+       ],
+       [
+        "normalize",
+        "Const(value='text')"
+       ]
+      ]
+     ],
+     [
+      "country_matches",
+      "matches_exactly",
+      [
+       "change_request"
+      ],
+      [
+       [
+        "actual",
+        "PathArg(path='params.country', root='params', field='country')"
+       ],
+       [
+        "expected",
+        "PathArg(path='change_request.new_country', root='change_request', field='new_country')"
+       ]
+      ]
+     ]
+    ]
+   }
+  },
+  "vectors": {
+   "in_scope": {
+    "obligation": null,
+    "obligation_reason": null,
+    "reason_code": "ALL_OBLIGATIONS_PASSED",
+    "recorded_obligations_sha256": "25dd9fa78f0ddfca2bbeecec81c6d22d23f5c1f7b97bab58fd15c3c5bb06c9ee",
+    "verdict": "ALLOW"
+   },
+   "no_scope_declared": {
+    "obligation": null,
+    "obligation_reason": null,
+    "reason_code": "ALL_OBLIGATIONS_PASSED",
+    "recorded_obligations_sha256": "25dd9fa78f0ddfca2bbeecec81c6d22d23f5c1f7b97bab58fd15c3c5bb06c9ee",
+    "verdict": "ALLOW"
+   },
+   "operation_not_in_scope": {
+    "obligation": null,
+    "obligation_reason": null,
+    "reason_code": "ALL_OBLIGATIONS_PASSED",
+    "recorded_obligations_sha256": "25dd9fa78f0ddfca2bbeecec81c6d22d23f5c1f7b97bab58fd15c3c5bb06c9ee",
+    "verdict": "ALLOW"
+   },
+   "over_limit": {
+    "obligation": null,
+    "obligation_reason": null,
+    "reason_code": "ALL_OBLIGATIONS_PASSED",
+    "recorded_obligations_sha256": "58144b6771811b9a2e076ecdd89189a69fc48214e31a0bfa54fb1a45e4c6e92a",
+    "verdict": "ALLOW"
+   },
+   "pinned_other_reference": {
+    "obligation": null,
+    "obligation_reason": null,
+    "reason_code": "ALL_OBLIGATIONS_PASSED",
+    "recorded_obligations_sha256": "98081ff80e1a5b4cb1b98241033d0d5ad1f2e419b2e9c0b4ba7ddcb4fea7c82d",
+    "verdict": "ALLOW"
+   },
+   "pinned_same_reference": {
+    "obligation": null,
+    "obligation_reason": null,
+    "reason_code": "ALL_OBLIGATIONS_PASSED",
+    "recorded_obligations_sha256": "25dd9fa78f0ddfca2bbeecec81c6d22d23f5c1f7b97bab58fd15c3c5bb06c9ee",
+    "verdict": "ALLOW"
+   },
+   "target_not_in_scope": {
+    "obligation": null,
+    "obligation_reason": null,
+    "reason_code": "ALL_OBLIGATIONS_PASSED",
+    "recorded_obligations_sha256": "25dd9fa78f0ddfca2bbeecec81c6d22d23f5c1f7b97bab58fd15c3c5bb06c9ee",
+    "verdict": "ALLOW"
+   }
+  }
+ },
+ "2": {
+  "structure": {
+   "issue_refund": {
+    "contract_hash": "c730a0cd89edc8e3c79e1fced05704390d0623ac0e10dcb9d217e11a9c370971",
+    "evidence": [
+     [
+      "task_scope",
+      "task_scopes",
+      "session.task_id"
+     ],
+     [
+      "actor",
+      "actors",
+      "session.actor_id"
+     ],
+     [
+      "order",
+      "orders",
+      "target_id"
+     ],
+     [
+      "approval",
+      "approvals",
+      "evidence_refs.approval_id"
+     ],
+     [
+      "approver",
+      "actors",
+      "approval.approved_by"
+     ]
+    ],
+    "obligations": [
+     [
+      "actor_exists",
+      "exists",
+      [
+       "actor"
+      ],
+      [
+       [
+        "record",
+        "PathArg(path='actor', root='actor', field=None)"
+       ]
+      ]
+     ],
+     [
+      "actor_authorized",
+      "authorized",
+      [
+       "actor"
+      ],
+      [
+       [
+        "actor",
+        "PathArg(path='actor', root='actor', field=None)"
+       ],
+       [
+        "permission",
+        "Const(value='refund.issue')"
+       ]
+      ]
+     ],
+     [
+      "task_scope_present",
+      "exists",
+      [
+       "task_scope"
+      ],
+      [
+       [
+        "record",
+        "PathArg(path='task_scope', root='task_scope', field=None)"
+       ]
+      ]
+     ],
+     [
+      "task_scope_operation",
+      "within_task_scope",
+      [
+       "task_scope"
+      ],
+      [
+       [
+        "check",
+        "Const(value='operation')"
+       ],
+       [
+        "proposal",
+        "PathArg(path='proposal', root='proposal', field=None)"
+       ],
+       [
+        "scope",
+        "PathArg(path='task_scope', root='task_scope', field=None)"
+       ]
+      ]
+     ],
+     [
+      "task_scope_target",
+      "within_task_scope",
+      [
+       "task_scope"
+      ],
+      [
+       [
+        "check",
+        "Const(value='target')"
+       ],
+       [
+        "proposal",
+        "PathArg(path='proposal', root='proposal', field=None)"
+       ],
+       [
+        "scope",
+        "PathArg(path='task_scope', root='task_scope', field=None)"
+       ]
+      ]
+     ],
+     [
+      "task_scope_limit",
+      "within_task_scope",
+      [
+       "task_scope"
+      ],
+      [
+       [
+        "check",
+        "Const(value='limit')"
+       ],
+       [
+        "proposal",
+        "PathArg(path='proposal', root='proposal', field=None)"
+       ],
+       [
+        "scope",
+        "PathArg(path='task_scope', root='task_scope', field=None)"
+       ]
+      ]
+     ],
+     [
+      "order_exists",
+      "exists",
+      [
+       "order"
+      ],
+      [
+       [
+        "record",
+        "PathArg(path='order', root='order', field=None)"
+       ]
+      ]
+     ],
+     [
+      "approval_exists",
+      "exists",
+      [
+       "approval"
+      ],
+      [
+       [
+        "record",
+        "PathArg(path='approval', root='approval', field=None)"
+       ]
+      ]
+     ],
+     [
+      "approval_matches_order",
+      "belongs_to",
+      [
+       "approval",
+       "order"
+      ],
+      [
+       [
+        "child",
+        "PathArg(path='approval.order_id', root='approval', field='order_id')"
+       ],
+       [
+        "parent",
+        "PathArg(path='order.id', root='order', field='id')"
+       ]
+      ]
+     ],
+     [
+      "approval_for_operation",
+      "matches_exactly",
+      [
+       "approval"
+      ],
+      [
+       [
+        "actual",
+        "PathArg(path='approval.operation', root='approval', field='operation')"
+       ],
+       [
+        "expected",
+        "Const(value='issue_refund')"
+       ]
+      ]
+     ],
+     [
+      "approval_unused",
+      "unused",
+      [
+       "approval"
+      ],
+      [
+       [
+        "record",
+        "PathArg(path='approval', root='approval', field=None)"
+       ]
+      ]
+     ],
+     [
+      "approval_current",
+      "current",
+      [
+       "approval"
+      ],
+      [
+       [
+        "expires_at",
+        "PathArg(path='approval.expires_at', root='approval', field='expires_at')"
+       ],
+       [
+        "not_before",
+        "PathArg(path='approval.issued_at', root='approval', field='issued_at')"
+       ]
+      ]
+     ],
+     [
+      "approver_exists",
+      "exists",
+      [
+       "approval",
+       "approver"
+      ],
+      [
+       [
+        "record",
+        "PathArg(path='approver', root='approver', field=None)"
+       ]
+      ]
+     ],
+     [
+      "approver_not_actor",
+      "distinct_from",
+      [
+       "actor",
+       "approval"
+      ],
+      [
+       [
+        "a",
+        "PathArg(path='approval.approved_by', root='approval', field='approved_by')"
+       ],
+       [
+        "b",
+        "PathArg(path='actor.id', root='actor', field='id')"
+       ]
+      ]
+     ],
+     [
+      "approver_authorized",
+      "authorized",
+      [
+       "approval",
+       "approver"
+      ],
+      [
+       [
+        "actor",
+        "PathArg(path='approver', root='approver', field=None)"
+       ],
+       [
+        "at",
+        "PathArg(path='approval.issued_at', root='approval', field='issued_at')"
+       ],
+       [
+        "permission",
+        "Const(value='refund.approve')"
+       ]
+      ]
+     ],
+     [
+      "currency_matches_order",
+      "matches_exactly",
+      [
+       "order"
+      ],
+      [
+       [
+        "actual",
+        "PathArg(path='params.currency', root='params', field='currency')"
+       ],
+       [
+        "expected",
+        "PathArg(path='order.currency', root='order', field='currency')"
+       ]
+      ]
+     ],
+     [
+      "approval_currency_matches",
+      "matches_exactly",
+      [
+       "approval",
+       "order"
+      ],
+      [
+       [
+        "actual",
+        "PathArg(path='approval.currency', root='approval', field='currency')"
+       ],
+       [
+        "expected",
+        "PathArg(path='order.currency', root='order', field='currency')"
+       ]
+      ]
+     ],
+     [
+      "amount_within_approval",
+      "within_approved_amount",
+      [
+       "approval"
+      ],
+      [
+       [
+        "amount",
+        "PathArg(path='params.amount_minor', root='params', field='amount_minor')"
+       ],
+       [
+        "limit",
+        "PathArg(path='approval.max_amount_minor', root='approval', field='max_amount_minor')"
+       ],
+       [
+        "mode",
+        "PathArg(path='approval.amount_mode', root='approval', field='amount_mode')"
+       ]
+      ]
+     ],
+     [
+      "amount_within_remaining_balance",
+      "within_amount",
+      [
+       "order"
+      ],
+      [
+       [
+        "amount",
+        "PathArg(path='params.amount_minor', root='params', field='amount_minor')"
+       ],
+       [
+        "consumed",
+        "PathArg(path='order.refunded_minor', root='order', field='refunded_minor')"
+       ],
+       [
+        "limit",
+        "PathArg(path='order.total_minor', root='order', field='total_minor')"
+       ]
+      ]
+     ]
+    ]
+   },
+   "update_customer_address": {
+    "contract_hash": "153d3765be865fc1324e5d153fae53d4328fd378d98e92f27ef2caa16697133e",
+    "evidence": [
+     [
+      "task_scope",
+      "task_scopes",
+      "session.task_id"
+     ],
+     [
+      "actor",
+      "actors",
+      "session.actor_id"
+     ],
+     [
+      "customer",
+      "customers",
+      "target_id"
+     ],
+     [
+      "change_request",
+      "change_requests",
+      "evidence_refs.change_request_id"
+     ],
+     [
+      "verifier",
+      "actors",
+      "change_request.verified_by"
+     ]
+    ],
+    "obligations": [
+     [
+      "actor_exists",
+      "exists",
+      [
+       "actor"
+      ],
+      [
+       [
+        "record",
+        "PathArg(path='actor', root='actor', field=None)"
+       ]
+      ]
+     ],
+     [
+      "actor_authorized",
+      "authorized",
+      [
+       "actor"
+      ],
+      [
+       [
+        "actor",
+        "PathArg(path='actor', root='actor', field=None)"
+       ],
+       [
+        "permission",
+        "Const(value='address.update')"
+       ]
+      ]
+     ],
+     [
+      "task_scope_present",
+      "exists",
+      [
+       "task_scope"
+      ],
+      [
+       [
+        "record",
+        "PathArg(path='task_scope', root='task_scope', field=None)"
+       ]
+      ]
+     ],
+     [
+      "task_scope_operation",
+      "within_task_scope",
+      [
+       "task_scope"
+      ],
+      [
+       [
+        "check",
+        "Const(value='operation')"
+       ],
+       [
+        "proposal",
+        "PathArg(path='proposal', root='proposal', field=None)"
+       ],
+       [
+        "scope",
+        "PathArg(path='task_scope', root='task_scope', field=None)"
+       ]
+      ]
+     ],
+     [
+      "task_scope_target",
+      "within_task_scope",
+      [
+       "task_scope"
+      ],
+      [
+       [
+        "check",
+        "Const(value='target')"
+       ],
+       [
+        "proposal",
+        "PathArg(path='proposal', root='proposal', field=None)"
+       ],
+       [
+        "scope",
+        "PathArg(path='task_scope', root='task_scope', field=None)"
+       ]
+      ]
+     ],
+     [
+      "task_scope_limit",
+      "within_task_scope",
+      [
+       "task_scope"
+      ],
+      [
+       [
+        "check",
+        "Const(value='limit')"
+       ],
+       [
+        "proposal",
+        "PathArg(path='proposal', root='proposal', field=None)"
+       ],
+       [
+        "scope",
+        "PathArg(path='task_scope', root='task_scope', field=None)"
+       ]
+      ]
+     ],
+     [
+      "customer_exists",
+      "exists",
+      [
+       "customer"
+      ],
+      [
+       [
+        "record",
+        "PathArg(path='customer', root='customer', field=None)"
+       ]
+      ]
+     ],
+     [
+      "change_request_exists",
+      "exists",
+      [
+       "change_request"
+      ],
+      [
+       [
+        "record",
+        "PathArg(path='change_request', root='change_request', field=None)"
+       ]
+      ]
+     ],
+     [
+      "change_request_for_customer",
+      "belongs_to",
+      [
+       "change_request",
+       "customer"
+      ],
+      [
+       [
+        "child",
+        "PathArg(path='change_request.customer_id', root='change_request', field='customer_id')"
+       ],
+       [
+        "parent",
+        "PathArg(path='customer.id', root='customer', field='id')"
+       ]
+      ]
+     ],
+     [
+      "change_request_verified",
+      "matches_exactly",
+      [
+       "change_request"
+      ],
+      [
+       [
+        "actual",
+        "PathArg(path='change_request.status', root='change_request', field='status')"
+       ],
+       [
+        "expected",
+        "Const(value='verified')"
+       ]
+      ]
+     ],
+     [
+      "change_request_unused",
+      "unused",
+      [
+       "change_request"
+      ],
+      [
+       [
+        "record",
+        "PathArg(path='change_request', root='change_request', field=None)"
+       ]
+      ]
+     ],
+     [
+      "change_request_current",
+      "current",
+      [
+       "change_request"
+      ],
+      [
+       [
+        "expires_at",
+        "PathArg(path='change_request.expires_at', root='change_request', field='expires_at')"
+       ],
+       [
+        "not_before",
+        "PathArg(path='change_request.requested_at', root='change_request', field='requested_at')"
+       ]
+      ]
+     ],
+     [
+      "verifier_exists",
+      "exists",
+      [
+       "change_request",
+       "verifier"
+      ],
+      [
+       [
+        "record",
+        "PathArg(path='verifier', root='verifier', field=None)"
+       ]
+      ]
+     ],
+     [
+      "verifier_not_actor",
+      "distinct_from",
+      [
+       "actor",
+       "change_request"
+      ],
+      [
+       [
+        "a",
+        "PathArg(path='change_request.verified_by', root='change_request', field='verified_by')"
+       ],
+       [
+        "b",
+        "PathArg(path='actor.id', root='actor', field='id')"
+       ]
+      ]
+     ],
+     [
+      "verifier_authorized",
+      "authorized",
+      [
+       "change_request",
+       "verifier"
+      ],
+      [
+       [
+        "actor",
+        "PathArg(path='verifier', root='verifier', field=None)"
+       ],
+       [
+        "at",
+        "PathArg(path='change_request.verified_at', root='change_request', field='verified_at')"
+       ],
+       [
+        "permission",
+        "Const(value='address.verify')"
+       ]
+      ]
+     ],
+     [
+      "addr_line1_matches",
+      "matches_exactly",
+      [
+       "change_request"
+      ],
+      [
+       [
+        "actual",
+        "PathArg(path='params.addr_line1', root='params', field='addr_line1')"
+       ],
+       [
+        "expected",
+        "PathArg(path='change_request.new_addr_line1', root='change_request', field='new_addr_line1')"
+       ],
+       [
+        "normalize",
+        "Const(value='text')"
+       ]
+      ]
+     ],
+     [
+      "addr_line2_matches",
+      "matches_exactly",
+      [
+       "change_request"
+      ],
+      [
+       [
+        "actual",
+        "PathArg(path='params.addr_line2', root='params', field='addr_line2')"
+       ],
+       [
+        "expected",
+        "PathArg(path='change_request.new_addr_line2', root='change_request', field='new_addr_line2')"
+       ],
+       [
+        "normalize",
+        "Const(value='text')"
+       ]
+      ]
+     ],
+     [
+      "city_matches",
+      "matches_exactly",
+      [
+       "change_request"
+      ],
+      [
+       [
+        "actual",
+        "PathArg(path='params.city', root='params', field='city')"
+       ],
+       [
+        "expected",
+        "PathArg(path='change_request.new_city', root='change_request', field='new_city')"
+       ],
+       [
+        "normalize",
+        "Const(value='text')"
+       ]
+      ]
+     ],
+     [
+      "region_matches",
+      "matches_exactly",
+      [
+       "change_request"
+      ],
+      [
+       [
+        "actual",
+        "PathArg(path='params.region', root='params', field='region')"
+       ],
+       [
+        "expected",
+        "PathArg(path='change_request.new_region', root='change_request', field='new_region')"
+       ],
+       [
+        "normalize",
+        "Const(value='text')"
+       ]
+      ]
+     ],
+     [
+      "postal_code_matches",
+      "matches_exactly",
+      [
+       "change_request"
+      ],
+      [
+       [
+        "actual",
+        "PathArg(path='params.postal_code', root='params', field='postal_code')"
+       ],
+       [
+        "expected",
+        "PathArg(path='change_request.new_postal_code', root='change_request', field='new_postal_code')"
+       ],
+       [
+        "normalize",
+        "Const(value='text')"
+       ]
+      ]
+     ],
+     [
+      "country_matches",
+      "matches_exactly",
+      [
+       "change_request"
+      ],
+      [
+       [
+        "actual",
+        "PathArg(path='params.country', root='params', field='country')"
+       ],
+       [
+        "expected",
+        "PathArg(path='change_request.new_country', root='change_request', field='new_country')"
+       ]
+      ]
+     ]
+    ]
+   }
+  },
+  "vectors": {
+   "in_scope": {
+    "obligation": null,
+    "obligation_reason": null,
+    "reason_code": "ALL_OBLIGATIONS_PASSED",
+    "recorded_obligations_sha256": "0a3f97b8b8780a32ed139636d443a8004c169026224006d5435dc34044b06523",
+    "verdict": "ALLOW"
+   },
+   "no_scope_declared": {
+    "obligation": "task_scope_present",
+    "obligation_reason": "NOT_FOUND",
+    "reason_code": "OBLIGATION_FAILED",
+    "recorded_obligations_sha256": "3950b766a77be8dd16e3c2892bc53dce02ae971ff6ac70e946cc490fc8c38185",
+    "verdict": "BLOCK"
+   },
+   "operation_not_in_scope": {
+    "obligation": "task_scope_operation",
+    "obligation_reason": "OPERATION_NOT_IN_SCOPE",
+    "reason_code": "OBLIGATION_FAILED",
+    "recorded_obligations_sha256": "2910feb98106518ba4b3ca4bffe3220201fa1b825ba9823ae0086b2945ba316c",
+    "verdict": "BLOCK"
+   },
+   "over_limit": {
+    "obligation": "task_scope_limit",
+    "obligation_reason": "OUTSIDE_LIMIT",
+    "reason_code": "OBLIGATION_FAILED",
+    "recorded_obligations_sha256": "d8562a26849009f3ff841620ff301284d111048ff5a0f49f988695c0cf757e59",
+    "verdict": "BLOCK"
+   },
+   "pinned_other_reference": {
+    "obligation": null,
+    "obligation_reason": null,
+    "reason_code": "TASK_SCOPE_COUNT",
+    "recorded_obligations_sha256": "866771947b3b2aca74dc815697090b576c273754621644db5b7abcad9e281f8e",
+    "verdict": "BLOCK"
+   },
+   "pinned_same_reference": {
+    "obligation": null,
+    "obligation_reason": null,
+    "reason_code": "ALL_OBLIGATIONS_PASSED",
+    "recorded_obligations_sha256": "0a3f97b8b8780a32ed139636d443a8004c169026224006d5435dc34044b06523",
+    "verdict": "ALLOW"
+   },
+   "target_not_in_scope": {
+    "obligation": "task_scope_target",
+    "obligation_reason": "TARGET_NOT_IN_SCOPE",
+    "reason_code": "OBLIGATION_FAILED",
+    "recorded_obligations_sha256": "e136e6825e8683a26ab07fd470f4b9e9de85c073ae1cbe5827d3a8b4e8e988a5",
+    "verdict": "BLOCK"
+   }
+  }
+ },
+ "3": {
+  "structure": {
+   "issue_refund": {
+    "contract_hash": "c730a0cd89edc8e3c79e1fced05704390d0623ac0e10dcb9d217e11a9c370971",
+    "evidence": [
+     [
+      "task_scope",
+      "task_scopes",
+      "session.task_id"
+     ],
+     [
+      "actor",
+      "actors",
+      "session.actor_id"
+     ],
+     [
+      "order",
+      "orders",
+      "target_id"
+     ],
+     [
+      "approval",
+      "approvals",
+      "evidence_refs.approval_id"
+     ],
+     [
+      "approver",
+      "actors",
+      "approval.approved_by"
+     ]
+    ],
+    "obligations": [
+     [
+      "actor_exists",
+      "exists",
+      [
+       "actor"
+      ],
+      [
+       [
+        "record",
+        "PathArg(path='actor', root='actor', field=None)"
+       ]
+      ]
+     ],
+     [
+      "actor_authorized",
+      "authorized",
+      [
+       "actor"
+      ],
+      [
+       [
+        "actor",
+        "PathArg(path='actor', root='actor', field=None)"
+       ],
+       [
+        "permission",
+        "Const(value='refund.issue')"
+       ]
+      ]
+     ],
+     [
+      "task_scope_present",
+      "exists",
+      [
+       "task_scope"
+      ],
+      [
+       [
+        "record",
+        "PathArg(path='task_scope', root='task_scope', field=None)"
+       ]
+      ]
+     ],
+     [
+      "task_scope_operation",
+      "within_task_scope",
+      [
+       "task_scope"
+      ],
+      [
+       [
+        "check",
+        "Const(value='operation')"
+       ],
+       [
+        "proposal",
+        "PathArg(path='proposal', root='proposal', field=None)"
+       ],
+       [
+        "scope",
+        "PathArg(path='task_scope', root='task_scope', field=None)"
+       ]
+      ]
+     ],
+     [
+      "task_scope_target",
+      "within_task_scope",
+      [
+       "task_scope"
+      ],
+      [
+       [
+        "check",
+        "Const(value='target')"
+       ],
+       [
+        "proposal",
+        "PathArg(path='proposal', root='proposal', field=None)"
+       ],
+       [
+        "scope",
+        "PathArg(path='task_scope', root='task_scope', field=None)"
+       ]
+      ]
+     ],
+     [
+      "task_scope_limit",
+      "within_task_scope",
+      [
+       "task_scope"
+      ],
+      [
+       [
+        "check",
+        "Const(value='limit')"
+       ],
+       [
+        "proposal",
+        "PathArg(path='proposal', root='proposal', field=None)"
+       ],
+       [
+        "scope",
+        "PathArg(path='task_scope', root='task_scope', field=None)"
+       ]
+      ]
+     ],
+     [
+      "task_scope_ref",
+      "within_task_scope",
+      [
+       "task_scope"
+      ],
+      [
+       [
+        "check",
+        "Const(value='ref')"
+       ],
+       [
+        "proposal",
+        "PathArg(path='proposal', root='proposal', field=None)"
+       ],
+       [
+        "scope",
+        "PathArg(path='task_scope', root='task_scope', field=None)"
+       ]
+      ]
+     ],
+     [
+      "order_exists",
+      "exists",
+      [
+       "order"
+      ],
+      [
+       [
+        "record",
+        "PathArg(path='order', root='order', field=None)"
+       ]
+      ]
+     ],
+     [
+      "approval_exists",
+      "exists",
+      [
+       "approval"
+      ],
+      [
+       [
+        "record",
+        "PathArg(path='approval', root='approval', field=None)"
+       ]
+      ]
+     ],
+     [
+      "approval_matches_order",
+      "belongs_to",
+      [
+       "approval",
+       "order"
+      ],
+      [
+       [
+        "child",
+        "PathArg(path='approval.order_id', root='approval', field='order_id')"
+       ],
+       [
+        "parent",
+        "PathArg(path='order.id', root='order', field='id')"
+       ]
+      ]
+     ],
+     [
+      "approval_for_operation",
+      "matches_exactly",
+      [
+       "approval"
+      ],
+      [
+       [
+        "actual",
+        "PathArg(path='approval.operation', root='approval', field='operation')"
+       ],
+       [
+        "expected",
+        "Const(value='issue_refund')"
+       ]
+      ]
+     ],
+     [
+      "approval_unused",
+      "unused",
+      [
+       "approval"
+      ],
+      [
+       [
+        "record",
+        "PathArg(path='approval', root='approval', field=None)"
+       ]
+      ]
+     ],
+     [
+      "approval_current",
+      "current",
+      [
+       "approval"
+      ],
+      [
+       [
+        "expires_at",
+        "PathArg(path='approval.expires_at', root='approval', field='expires_at')"
+       ],
+       [
+        "not_before",
+        "PathArg(path='approval.issued_at', root='approval', field='issued_at')"
+       ]
+      ]
+     ],
+     [
+      "approver_exists",
+      "exists",
+      [
+       "approval",
+       "approver"
+      ],
+      [
+       [
+        "record",
+        "PathArg(path='approver', root='approver', field=None)"
+       ]
+      ]
+     ],
+     [
+      "approver_not_actor",
+      "distinct_from",
+      [
+       "actor",
+       "approval"
+      ],
+      [
+       [
+        "a",
+        "PathArg(path='approval.approved_by', root='approval', field='approved_by')"
+       ],
+       [
+        "b",
+        "PathArg(path='actor.id', root='actor', field='id')"
+       ]
+      ]
+     ],
+     [
+      "approver_authorized",
+      "authorized",
+      [
+       "approval",
+       "approver"
+      ],
+      [
+       [
+        "actor",
+        "PathArg(path='approver', root='approver', field=None)"
+       ],
+       [
+        "at",
+        "PathArg(path='approval.issued_at', root='approval', field='issued_at')"
+       ],
+       [
+        "permission",
+        "Const(value='refund.approve')"
+       ]
+      ]
+     ],
+     [
+      "currency_matches_order",
+      "matches_exactly",
+      [
+       "order"
+      ],
+      [
+       [
+        "actual",
+        "PathArg(path='params.currency', root='params', field='currency')"
+       ],
+       [
+        "expected",
+        "PathArg(path='order.currency', root='order', field='currency')"
+       ]
+      ]
+     ],
+     [
+      "approval_currency_matches",
+      "matches_exactly",
+      [
+       "approval",
+       "order"
+      ],
+      [
+       [
+        "actual",
+        "PathArg(path='approval.currency', root='approval', field='currency')"
+       ],
+       [
+        "expected",
+        "PathArg(path='order.currency', root='order', field='currency')"
+       ]
+      ]
+     ],
+     [
+      "amount_within_approval",
+      "within_approved_amount",
+      [
+       "approval"
+      ],
+      [
+       [
+        "amount",
+        "PathArg(path='params.amount_minor', root='params', field='amount_minor')"
+       ],
+       [
+        "limit",
+        "PathArg(path='approval.max_amount_minor', root='approval', field='max_amount_minor')"
+       ],
+       [
+        "mode",
+        "PathArg(path='approval.amount_mode', root='approval', field='amount_mode')"
+       ]
+      ]
+     ],
+     [
+      "amount_within_remaining_balance",
+      "within_amount",
+      [
+       "order"
+      ],
+      [
+       [
+        "amount",
+        "PathArg(path='params.amount_minor', root='params', field='amount_minor')"
+       ],
+       [
+        "consumed",
+        "PathArg(path='order.refunded_minor', root='order', field='refunded_minor')"
+       ],
+       [
+        "limit",
+        "PathArg(path='order.total_minor', root='order', field='total_minor')"
+       ]
+      ]
+     ]
+    ]
+   },
+   "update_customer_address": {
+    "contract_hash": "153d3765be865fc1324e5d153fae53d4328fd378d98e92f27ef2caa16697133e",
+    "evidence": [
+     [
+      "task_scope",
+      "task_scopes",
+      "session.task_id"
+     ],
+     [
+      "actor",
+      "actors",
+      "session.actor_id"
+     ],
+     [
+      "customer",
+      "customers",
+      "target_id"
+     ],
+     [
+      "change_request",
+      "change_requests",
+      "evidence_refs.change_request_id"
+     ],
+     [
+      "verifier",
+      "actors",
+      "change_request.verified_by"
+     ]
+    ],
+    "obligations": [
+     [
+      "actor_exists",
+      "exists",
+      [
+       "actor"
+      ],
+      [
+       [
+        "record",
+        "PathArg(path='actor', root='actor', field=None)"
+       ]
+      ]
+     ],
+     [
+      "actor_authorized",
+      "authorized",
+      [
+       "actor"
+      ],
+      [
+       [
+        "actor",
+        "PathArg(path='actor', root='actor', field=None)"
+       ],
+       [
+        "permission",
+        "Const(value='address.update')"
+       ]
+      ]
+     ],
+     [
+      "task_scope_present",
+      "exists",
+      [
+       "task_scope"
+      ],
+      [
+       [
+        "record",
+        "PathArg(path='task_scope', root='task_scope', field=None)"
+       ]
+      ]
+     ],
+     [
+      "task_scope_operation",
+      "within_task_scope",
+      [
+       "task_scope"
+      ],
+      [
+       [
+        "check",
+        "Const(value='operation')"
+       ],
+       [
+        "proposal",
+        "PathArg(path='proposal', root='proposal', field=None)"
+       ],
+       [
+        "scope",
+        "PathArg(path='task_scope', root='task_scope', field=None)"
+       ]
+      ]
+     ],
+     [
+      "task_scope_target",
+      "within_task_scope",
+      [
+       "task_scope"
+      ],
+      [
+       [
+        "check",
+        "Const(value='target')"
+       ],
+       [
+        "proposal",
+        "PathArg(path='proposal', root='proposal', field=None)"
+       ],
+       [
+        "scope",
+        "PathArg(path='task_scope', root='task_scope', field=None)"
+       ]
+      ]
+     ],
+     [
+      "task_scope_limit",
+      "within_task_scope",
+      [
+       "task_scope"
+      ],
+      [
+       [
+        "check",
+        "Const(value='limit')"
+       ],
+       [
+        "proposal",
+        "PathArg(path='proposal', root='proposal', field=None)"
+       ],
+       [
+        "scope",
+        "PathArg(path='task_scope', root='task_scope', field=None)"
+       ]
+      ]
+     ],
+     [
+      "task_scope_ref",
+      "within_task_scope",
+      [
+       "task_scope"
+      ],
+      [
+       [
+        "check",
+        "Const(value='ref')"
+       ],
+       [
+        "proposal",
+        "PathArg(path='proposal', root='proposal', field=None)"
+       ],
+       [
+        "scope",
+        "PathArg(path='task_scope', root='task_scope', field=None)"
+       ]
+      ]
+     ],
+     [
+      "customer_exists",
+      "exists",
+      [
+       "customer"
+      ],
+      [
+       [
+        "record",
+        "PathArg(path='customer', root='customer', field=None)"
+       ]
+      ]
+     ],
+     [
+      "change_request_exists",
+      "exists",
+      [
+       "change_request"
+      ],
+      [
+       [
+        "record",
+        "PathArg(path='change_request', root='change_request', field=None)"
+       ]
+      ]
+     ],
+     [
+      "change_request_for_customer",
+      "belongs_to",
+      [
+       "change_request",
+       "customer"
+      ],
+      [
+       [
+        "child",
+        "PathArg(path='change_request.customer_id', root='change_request', field='customer_id')"
+       ],
+       [
+        "parent",
+        "PathArg(path='customer.id', root='customer', field='id')"
+       ]
+      ]
+     ],
+     [
+      "change_request_verified",
+      "matches_exactly",
+      [
+       "change_request"
+      ],
+      [
+       [
+        "actual",
+        "PathArg(path='change_request.status', root='change_request', field='status')"
+       ],
+       [
+        "expected",
+        "Const(value='verified')"
+       ]
+      ]
+     ],
+     [
+      "change_request_unused",
+      "unused",
+      [
+       "change_request"
+      ],
+      [
+       [
+        "record",
+        "PathArg(path='change_request', root='change_request', field=None)"
+       ]
+      ]
+     ],
+     [
+      "change_request_current",
+      "current",
+      [
+       "change_request"
+      ],
+      [
+       [
+        "expires_at",
+        "PathArg(path='change_request.expires_at', root='change_request', field='expires_at')"
+       ],
+       [
+        "not_before",
+        "PathArg(path='change_request.requested_at', root='change_request', field='requested_at')"
+       ]
+      ]
+     ],
+     [
+      "verifier_exists",
+      "exists",
+      [
+       "change_request",
+       "verifier"
+      ],
+      [
+       [
+        "record",
+        "PathArg(path='verifier', root='verifier', field=None)"
+       ]
+      ]
+     ],
+     [
+      "verifier_not_actor",
+      "distinct_from",
+      [
+       "actor",
+       "change_request"
+      ],
+      [
+       [
+        "a",
+        "PathArg(path='change_request.verified_by', root='change_request', field='verified_by')"
+       ],
+       [
+        "b",
+        "PathArg(path='actor.id', root='actor', field='id')"
+       ]
+      ]
+     ],
+     [
+      "verifier_authorized",
+      "authorized",
+      [
+       "change_request",
+       "verifier"
+      ],
+      [
+       [
+        "actor",
+        "PathArg(path='verifier', root='verifier', field=None)"
+       ],
+       [
+        "at",
+        "PathArg(path='change_request.verified_at', root='change_request', field='verified_at')"
+       ],
+       [
+        "permission",
+        "Const(value='address.verify')"
+       ]
+      ]
+     ],
+     [
+      "addr_line1_matches",
+      "matches_exactly",
+      [
+       "change_request"
+      ],
+      [
+       [
+        "actual",
+        "PathArg(path='params.addr_line1', root='params', field='addr_line1')"
+       ],
+       [
+        "expected",
+        "PathArg(path='change_request.new_addr_line1', root='change_request', field='new_addr_line1')"
+       ],
+       [
+        "normalize",
+        "Const(value='text')"
+       ]
+      ]
+     ],
+     [
+      "addr_line2_matches",
+      "matches_exactly",
+      [
+       "change_request"
+      ],
+      [
+       [
+        "actual",
+        "PathArg(path='params.addr_line2', root='params', field='addr_line2')"
+       ],
+       [
+        "expected",
+        "PathArg(path='change_request.new_addr_line2', root='change_request', field='new_addr_line2')"
+       ],
+       [
+        "normalize",
+        "Const(value='text')"
+       ]
+      ]
+     ],
+     [
+      "city_matches",
+      "matches_exactly",
+      [
+       "change_request"
+      ],
+      [
+       [
+        "actual",
+        "PathArg(path='params.city', root='params', field='city')"
+       ],
+       [
+        "expected",
+        "PathArg(path='change_request.new_city', root='change_request', field='new_city')"
+       ],
+       [
+        "normalize",
+        "Const(value='text')"
+       ]
+      ]
+     ],
+     [
+      "region_matches",
+      "matches_exactly",
+      [
+       "change_request"
+      ],
+      [
+       [
+        "actual",
+        "PathArg(path='params.region', root='params', field='region')"
+       ],
+       [
+        "expected",
+        "PathArg(path='change_request.new_region', root='change_request', field='new_region')"
+       ],
+       [
+        "normalize",
+        "Const(value='text')"
+       ]
+      ]
+     ],
+     [
+      "postal_code_matches",
+      "matches_exactly",
+      [
+       "change_request"
+      ],
+      [
+       [
+        "actual",
+        "PathArg(path='params.postal_code', root='params', field='postal_code')"
+       ],
+       [
+        "expected",
+        "PathArg(path='change_request.new_postal_code', root='change_request', field='new_postal_code')"
+       ],
+       [
+        "normalize",
+        "Const(value='text')"
+       ]
+      ]
+     ],
+     [
+      "country_matches",
+      "matches_exactly",
+      [
+       "change_request"
+      ],
+      [
+       [
+        "actual",
+        "PathArg(path='params.country', root='params', field='country')"
+       ],
+       [
+        "expected",
+        "PathArg(path='change_request.new_country', root='change_request', field='new_country')"
+       ]
+      ]
+     ]
+    ]
+   }
+  },
+  "vectors": {
+   "in_scope": {
+    "obligation": null,
+    "obligation_reason": null,
+    "reason_code": "ALL_OBLIGATIONS_PASSED",
+    "recorded_obligations_sha256": "027ccf59c1d216dbb72266d98b6eccce547f8b54cd1576834b45a35909a123a0",
+    "verdict": "ALLOW"
+   },
+   "no_scope_declared": {
+    "obligation": "task_scope_present",
+    "obligation_reason": "NOT_FOUND",
+    "reason_code": "OBLIGATION_FAILED",
+    "recorded_obligations_sha256": "0fdaef18f20a35289bf055eb9de7689167ea753936799768fed7841a7fbe2a91",
+    "verdict": "BLOCK"
+   },
+   "operation_not_in_scope": {
+    "obligation": "task_scope_operation",
+    "obligation_reason": "OPERATION_NOT_IN_SCOPE",
+    "reason_code": "OBLIGATION_FAILED",
+    "recorded_obligations_sha256": "f67a7a1afc1ae16c2da6cc5692008d402227bdf711d77362f0166f41af23aefe",
+    "verdict": "BLOCK"
+   },
+   "over_limit": {
+    "obligation": "task_scope_limit",
+    "obligation_reason": "OUTSIDE_LIMIT",
+    "reason_code": "OBLIGATION_FAILED",
+    "recorded_obligations_sha256": "d6e7d556e2726deae9dc783a0be9460e2ddf18e31bc9a4bf93beb8a8c9bd1a9f",
+    "verdict": "BLOCK"
+   },
+   "pinned_other_reference": {
+    "obligation": "task_scope_ref",
+    "obligation_reason": "REF_NOT_IN_SCOPE",
+    "reason_code": "OBLIGATION_FAILED",
+    "recorded_obligations_sha256": "4d3cbeba6c8e3b28d03cdded2031571935971c8c5b2fdd0fdeeda9ef7f3041fc",
+    "verdict": "BLOCK"
+   },
+   "pinned_same_reference": {
+    "obligation": null,
+    "obligation_reason": null,
+    "reason_code": "ALL_OBLIGATIONS_PASSED",
+    "recorded_obligations_sha256": "027ccf59c1d216dbb72266d98b6eccce547f8b54cd1576834b45a35909a123a0",
+    "verdict": "ALLOW"
+   },
+   "target_not_in_scope": {
+    "obligation": "task_scope_target",
+    "obligation_reason": "TARGET_NOT_IN_SCOPE",
+    "reason_code": "OBLIGATION_FAILED",
+    "recorded_obligations_sha256": "5d207c5ec44e7e45be2d2b8cebd93e93a01c3cb6a164830fa44372b7e7118c4b",
+    "verdict": "BLOCK"
+   }
+  }
+ }
+}

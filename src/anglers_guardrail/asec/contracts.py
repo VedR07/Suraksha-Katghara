@@ -57,6 +57,7 @@ from anglers_guardrail.asec.predicates import (
 )
 from anglers_guardrail.core_rules import (
     CURRENT_CORE_RULES_VERSION,
+    REF_PIN_VERSION,
     TASK_SCOPE_VERSION,
     check_version,
 )
@@ -74,8 +75,16 @@ _RESERVED = PROPOSAL_ROOTS | {"session", "const", "now", "remaining", WHOLE_PROP
 # Core rules, version 2 (core_rules.TASK_SCOPE_VERSION): every write contract also checks the
 # proposal against the scope its task was declared with.
 SCOPE_EVIDENCE = "task_scope"
-SCOPE_OBLIGATIONS = ("task_scope_present", "task_scope_operation", "task_scope_target",
-                      "task_scope_limit", "task_scope_ref")
+SCOPE_OBLIGATIONS_V2 = ("task_scope_present", "task_scope_operation", "task_scope_target",
+                        "task_scope_limit")  # frozen: what core rules version 2 injects
+SCOPE_OBLIGATIONS = (*SCOPE_OBLIGATIONS_V2, "task_scope_ref")  # version 3 adds the pin check
+
+
+def scope_obligation_names(version: int) -> tuple[str, ...]:
+    """The obligation names core rules `version` injects into a write contract."""
+    if version < TASK_SCOPE_VERSION:
+        return ()
+    return SCOPE_OBLIGATIONS if version >= REF_PIN_VERSION else SCOPE_OBLIGATIONS_V2
 _NAME_RE = re.compile(r"[a-z][a-z0-9_]{0,63}")
 
 
@@ -639,8 +648,9 @@ def _yaml_issue(exc: yaml.YAMLError) -> ContractIssue:
     return ContractIssue(code, loc, problem)
 
 
-def _scope_rules() -> tuple[EvidenceEntry, tuple[Obligation, ...]]:
-    """The scope evidence entry and obligations every write contract gets from core rules v2."""
+def _scope_rules(version: int) -> tuple[EvidenceEntry, tuple[Obligation, ...]]:
+    """The scope evidence entry and obligations every write contract gets from core rules
+    `version` (2: four obligations; 3: the same four plus the pin check)."""
     record = PathArg(SCOPE_EVIDENCE, SCOPE_EVIDENCE, None)
     whole = PathArg(WHOLE_PROPOSAL, WHOLE_PROPOSAL, None)
     used = frozenset({SCOPE_EVIDENCE})
@@ -653,16 +663,19 @@ def _scope_rules() -> tuple[EvidenceEntry, tuple[Obligation, ...]]:
     entry = EvidenceEntry(SCOPE_EVIDENCE, "task_scopes", "session.task_id", False, None, None)
     present = Obligation(SCOPE_OBLIGATIONS[0], "exists",
                          types.MappingProxyType({"record": record}), used, frozenset())
-    return entry, (present, within(SCOPE_OBLIGATIONS[1], "operation"),
-                   within(SCOPE_OBLIGATIONS[2], "target"), within(SCOPE_OBLIGATIONS[3], "limit"),
-                   within(SCOPE_OBLIGATIONS[4], "ref"))
+    obligations = (present, within(SCOPE_OBLIGATIONS[1], "operation"),
+                   within(SCOPE_OBLIGATIONS[2], "target"), within(SCOPE_OBLIGATIONS[3], "limit"))
+    if version >= REF_PIN_VERSION:
+        obligations += (within(SCOPE_OBLIGATIONS[4], "ref"),)
+    return entry, obligations
 
 
 def with_core_rules(contract: Contract, version: int, trust: TrustRegistry
                     ) -> tuple[Contract | None, tuple[ContractIssue, ...]]:
     """Apply the core rules of `version` to a checked contract. Version 1 returns it unchanged
     (what every decision made before M7.7 was judged by). From version 2 a write contract gets
-    the scope evidence entry and four obligations, placed right after the leading actor-only
+    the scope evidence entry and four obligations (version 3: five, the fifth enforcing the
+    scope's evidence_refs pins), placed right after the leading actor-only
     checks so an unauthorized caller still learns nothing else. The contract's hash is that of its
     file and does not change. A name clash or a missing trust-registry entry refuses the contract
     instead of weakening the rule."""
@@ -673,7 +686,7 @@ def with_core_rules(contract: Contract, version: int, trust: TrustRegistry
     if SCOPE_EVIDENCE in contract.evidence:
         problems.append(ContractIssue("CORE_RULE_CONFLICT", f"evidence.{SCOPE_EVIDENCE}",
                                       "the name is reserved for the task scope"))
-    taken = sorted({o.name for o in contract.obligations} & set(SCOPE_OBLIGATIONS))
+    taken = sorted({o.name for o in contract.obligations} & set(scope_obligation_names(version)))
     if taken:
         problems.append(ContractIssue("CORE_RULE_CONFLICT", "require",
                                       f"obligation names reserved for the task scope: {taken}"))
@@ -684,7 +697,7 @@ def with_core_rules(contract: Contract, version: int, trust: TrustRegistry
     if problems or not actors:
         return None, tuple(problems or [ContractIssue("CORE_RULE_CONFLICT", "evidence",
                                                       "no session actor entry")])
-    entry, obligations = _scope_rules()
+    entry, obligations = _scope_rules(version)
     lead = 0
     while lead < len(contract.obligations) and contract.obligations[lead].evidence <= actors:
         lead += 1

@@ -563,14 +563,15 @@ never sets or widens it.
   of `open_session`, of the launcher functions and (as `--scope FILE` or `--read-only`) of the CLI
   agent commands; `read_only_scope()` is the explicit way to say a task may not write. The
   session API refuses a missing or `None` scope.
-- **Core rules, version 2.** Every write contract is compiled with a scope evidence entry (the
-  `task_scopes` row of the session's task id) and five obligations placed right after the leading
-  actor-only checks, so an unauthorized caller still learns nothing else: `task_scope_present`,
-  `task_scope_operation`, `task_scope_target`, `task_scope_limit`, `task_scope_ref` (the core
-  predicate `within_task_scope`, which needs one entry to match the operation, the target, every
-  limit and every pinned reference together). A pinned reference the proposal does not cite
-  fails (`REF_NOT_IN_SCOPE`, BLOCK, not a request for evidence). Version 2 was extended with
-  `task_scope_ref` before M7.7 was merged; no released decision was made without it. A task with no scope, or a scope that fails its stored hash, blocks every write:
+- **Core rules, versions 2 and 3.** Every write contract is compiled with a scope evidence entry
+  (the `task_scopes` row of the session's task id) and obligations placed right after the leading
+  actor-only checks, so an unauthorized caller still learns nothing else. Version 2 injects
+  `task_scope_present`, `task_scope_operation`, `task_scope_target`, `task_scope_limit` (the core
+  predicate `within_task_scope`, which needs one entry to match the operation, the target and
+  every limit together). **Version 3 (the current one) adds `task_scope_ref`**, which also needs
+  every pinned reference to match. A pinned reference the proposal does not cite
+  fails (`REF_NOT_IN_SCOPE`, BLOCK, not a request for evidence). Version 2 is frozen as it was
+  when the live M7.7 runs made their decisions; the pin check is not in it. A task with no scope, or a scope that fails its stored hash, blocks every write:
   the system fails closed. A scope failure is BLOCK `OBLIGATION_FAILED`, never a request for more
   evidence. Reads need no scope. A contract file cannot use the predicate or the reserved names.
 - **`max_count` is counted under the controller's write lock** (step C6b, after the recheck and
@@ -585,8 +586,14 @@ never sets or widens it.
   `exact`; migration 006) and the pack predicate `within_approved_amount`: `exact` requires the
   amount to equal the approved amount, an unknown mode is undecidable (fail closed).
 - **Old decisions still replay.** Every decision records `core_rules_version` (existing rows are
-  1, M7.7 writes 2) and replay compiles the contracts with the stored version, so a version-1
-  decision has no scope obligation and a version-2 decision replays with it. The live pipeline
+  1, the first M7.7 runs 2, everything now 3) and replay compiles the contracts with the stored
+  version, so a version-1 decision has no scope obligation, a version-2 decision replays with the
+  four and a version-3 decision with five. **A version is frozen once a decision can name it:**
+  `tests/golden/core_rules_versions.json` holds, per version, the obligations it injects and the
+  verdict, reason and a hash of the recorded decision text for fixed (scope, proposal) cases;
+  `tests/golden/test_core_rules_frozen.py` recomputes it and fails if an existing version
+  changes. The entries for versions 1 and 2 were also produced by the code at the commit that made
+  those decisions (9d0cdb8) and are identical. A rule change is a new version. The live pipeline
   always uses the current version; there is no legacy path in it. Changing `issue_refund.yaml`
   changed its hash, so the previous text is kept in the pack's `contract_history/` (named by its
   own hash) and replay finds the contract by the stored hash. The live pipeline never reads the
@@ -657,4 +664,9 @@ before M7.7 (21 replayed, 0 not reproduced). The I1-I5 differential databases we
 the M7.6 commit (f8c647e; its output equals the stored M7.6 differential byte for byte), migrated
 by the M7.7 code and replayed with `scripts/replay_dir.py`: 220 decisions, 220 REPRODUCED, all
 stored as `core_rules_version` 1, including those made under the earlier `issue_refund` contract
-text, found in `contract_history/` by hash.
+text, found in `contract_history/` by hash. The 80 databases of the live local-model cells (172
+decisions, stored as version 2) replay as well: 172 of 172 REPRODUCED under the version-3 code.
+(A first attempt at the version split mismatched 66 of those 172: the engine recorded the
+proposal's references in the operand of every scope check, which changed the text a version-2
+decision stores. The frozen-version fingerprint now includes a hash of that recorded text, and
+the references are recorded only by the pin check.)

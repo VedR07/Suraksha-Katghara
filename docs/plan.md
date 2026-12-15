@@ -544,7 +544,9 @@ Task-scoped authorization. What the review settled:
   `task_scope.declare_scope`), keyed by the task id, immutable, insert-only for one role. The
   identical scope may be declared again; a different one is refused, and widening means a new
   task id. The agent never sets or widens it; no message or tool carries it.
-- **Enforcement is core rules version 2**: a scope evidence entry and four obligations added to
+- **Enforcement is core rules version 2, with the pin check in version 3** (a rules version is
+  frozen once a decision can name it; `tests/golden/core_rules_versions.json` fingerprints each).
+  Version 2: a scope evidence entry and four obligations added to
   every write contract after the leading actor-only checks (`task_scope_present`, `_operation`,
   `_target`, `_limit`, from the core predicate `within_task_scope`), with no engine change and
   without editing a contract file. A missing, unreadable or hash-mismatched scope fails closed.

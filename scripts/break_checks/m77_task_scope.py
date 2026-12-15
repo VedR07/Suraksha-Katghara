@@ -21,6 +21,7 @@ REPLAY = f"{SRC}/audit/replay.py"
 MIGRATION = f"{SRC}/db/migrations/005_task_scopes.sql"
 ECOM_PREDICATES = f"{SRC}/domains/ecommerce/predicates.py"
 CORE_RULES = f"{SRC}/core_rules.py"
+ENGINE = f"{SRC}/asec/engine.py"
 
 SCOPE_TESTS = ("tests/pipeline/test_task_scope.py",)
 COUNT_TESTS = ("tests/pipeline/test_task_scope_count.py",)
@@ -28,6 +29,7 @@ SCHEMA_TESTS = ("tests/schemas/test_scope.py",)
 DB_TESTS = ("tests/db/test_task_scopes.py",)
 SERVICE_TESTS = ("tests/service/test_service_scope.py",)
 EXACT_TESTS = ("tests/pipeline/test_exact_approval.py",)
+FROZEN_TESTS = ("tests/golden/test_core_rules_frozen.py",)
 
 BREAKS = [
     Break("(1) write contracts get no scope obligations", CONTRACTS,
@@ -89,6 +91,20 @@ BREAKS = [
           SCOPE_COUNT,
           "            and e.limit_problem(params) is None and e.ref_problem(refs) is None]",
           "            and e.limit_problem(params) is None]", tests=COUNT_TESTS),
+    Break("(25) core rules version 2 is edited in place to enforce the pins", CONTRACTS,
+          "    if version >= REF_PIN_VERSION:\n", "    if version >= TASK_SCOPE_VERSION:\n",
+          tests=FROZEN_TESTS),
+    Break("(26) the pin rules are shipped without a new rules version", CORE_RULES,
+          "CURRENT_CORE_RULES_VERSION = 3\n", "CURRENT_CORE_RULES_VERSION = 2\n",
+          tests=FROZEN_TESTS),
+    Break("(27) version 1 (before M7.7) is changed to carry the scope rules", CONTRACTS,
+          '    if version < TASK_SCOPE_VERSION or contract.effect != "write":\n',
+          '    if version < 1 or contract.effect != "write":\n',
+
+          tests=FROZEN_TESTS),
+    Break("(28) every scope check records the proposal's evidence_refs (version 2 text changes)",
+          ENGINE, '            if isinstance(check, Const) and check.value == "ref":\n',
+          "            if isinstance(check, Const):\n", tests=FROZEN_TESTS),
     Break("(13) read_subjects is accepted although nothing enforces it", SCOPE,
           '            raise ValueError("read_subjects is not enforced in this version, '
           'so it is refused")\n', "            pass\n", tests=SCHEMA_TESTS),

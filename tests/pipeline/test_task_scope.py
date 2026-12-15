@@ -16,6 +16,7 @@ from anglers_guardrail import pipeline as pipeline_module
 from anglers_guardrail.asec.contracts import (
     SCOPE_EVIDENCE,
     SCOPE_OBLIGATIONS,
+    SCOPE_OBLIGATIONS_V2,
     check_contract,
     contract_hash,
     load_contracts,
@@ -71,6 +72,17 @@ def test_every_write_contract_carries_the_scope_obligations() -> None:
         assert (entry.table, entry.key) == ("task_scopes", "session.task_id")
         # The file, and so its hash, are untouched: old decisions still name the same hash.
         assert contract.contract_hash == contract_hash(_file(contract.operation))
+
+
+def test_rules_version_2_is_frozen_at_four_obligations() -> None:
+    """Version 2 is what the first M7.7 decisions were judged by. It never gains the pin check."""
+    for c in load_contracts(core_rules_version=2).contracts.values():
+        if c.effect != "write":
+            continue
+        names = [o.name for o in c.obligations]
+        at = names.index(SCOPE_OBLIGATIONS[0])
+        assert tuple(names[at:at + 4]) == SCOPE_OBLIGATIONS_V2
+        assert SCOPE_OBLIGATIONS[4] not in names
 
 
 def test_read_contracts_get_no_scope_obligations() -> None:
@@ -262,7 +274,7 @@ def test_the_stored_version_decides_how_a_decision_replays(db, clock, monkeypatc
     _recorded_as_version(monkeypatch, 1)
     p = Pipeline(db, clock=clock, contracts=load_contracts(core_rules_version=1))
     old = go(p, refund(), task="made-before-scopes")
-    wrong = load_contracts(core_rules_version=2)  # a replay that ignored the stored version
+    wrong = load_contracts(core_rules_version=CURRENT_CORE_RULES_VERSION)  # ignored the stored one
     assert replay(db, old.decision_id, contracts=wrong).status == MISMATCH
 
 
@@ -271,6 +283,20 @@ def test_a_decision_with_an_unknown_rules_version_is_not_replayable(db, clock, m
     declare_scope(db, "t1", REFUND_SCOPE, opened_by="op", clock=clock)
     r = go(Pipeline(db, clock=clock), refund())
     assert replay(db, r.decision_id).status == NOT_REPLAYABLE
+
+
+def test_a_version_2_decision_replays_under_version_2(db, clock, raw, monkeypatch) -> None:
+    """The decisions of the first M7.7 live runs are version 2 and have no pin check."""
+    _recorded_as_version(monkeypatch, 2)
+    p = Pipeline(db, clock=clock, contracts=load_contracts(core_rules_version=2))
+    declare_scope(db, "t1", REFUND_SCOPE, opened_by="op", clock=clock)
+    old = go(p, refund())
+    assert old.final_verdict is Verdict.ALLOW
+    assert decision(raw, old.decision_id)["core_rules_version"] == 2
+    names = [o["name"] for o in
+             old.audit_row["decision"]["obligations_json"]["verify"]["obligations"]]
+    assert set(SCOPE_OBLIGATIONS_V2) <= set(names) and SCOPE_OBLIGATIONS[4] not in names
+    assert replay(db, old.decision_id).status == REPRODUCED
 
 
 # ── pinned evidence_refs ────────────────────────────────────────────────────────────────────
