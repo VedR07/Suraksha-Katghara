@@ -671,6 +671,12 @@
     "primary_key": false,
     "type": "TEXT"
    },
+   "core_rules_version": {
+    "name": "core_rules_version",
+    "not_null": true,
+    "primary_key": false,
+    "type": "INTEGER"
+   },
    "decided_at": {
     "name": "decided_at",
     "not_null": true,
@@ -2192,6 +2198,11 @@
    3,
    "request_id",
    "9992646f2f9e5890cc9fd61ad0d506f61b4f6e3d8d36df185ab1c4ba3cff617d"
+  ],
+  [
+   4,
+   "core_rules_version",
+   "95f77a792e58e0ab8bd0ec57b4db103c2d303d69746ce769628eeac60cba880c"
   ]
  ],
  "operations": {

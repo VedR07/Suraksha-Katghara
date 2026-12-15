@@ -67,7 +67,7 @@ def test_003_request_events_are_checked(raw) -> None:
 
 def test_fresh_migrate_applies_all_in_wal_mode(tmp_path, clock) -> None:
     path = tmp_path / "x.db"
-    assert migrate(path, clock=clock) == [1, 2, 3]
+    assert migrate(path, clock=clock) == [1, 2, 3, 4]
     conn = migration_conn(path)
     assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
     applied = conn.execute("SELECT version, sha256 FROM schema_migrations ORDER BY version")
@@ -85,6 +85,40 @@ def test_002_adds_a_checked_task_id(raw) -> None:
     for bad in ("", "a b", "x" * 65, "t;DROP"):
         with pytest.raises(sqlite3.IntegrityError):
             raw.execute(base, ("00000000-0000-4000-8000-000000000003", bad))
+
+
+DECISION_SQL = (
+    "INSERT INTO decisions (decision_id, decided_at, effect, routed_verdict, final_verdict,"
+    " reason_code, reasons_json, obligations_json, evidence_json, evidence_refs_json,"
+    " missing_refs_json, latency_json) VALUES (?, '2026-06-01T12:00:00Z', 'none', 'BLOCK',"
+    " 'BLOCK', 'X', '{}', '{}', '{}', '{}', '[]', '{}')")
+
+
+def test_004_decisions_made_before_it_are_core_rules_version_1() -> None:
+    conn = sqlite3.connect(":memory:")
+    migrations = load_migrations()
+    for m in migrations[:3]:
+        for statement in split_statements(m.sql):
+            conn.execute(statement)
+    conn.execute(RUN_SQL, (U[0], "ACT-1001", "t", None, None))
+    conn.execute(DECISION_SQL, (U[0],))  # a decision of the schema before 004
+    for statement in split_statements(migrations[3].sql):
+        conn.execute(statement)
+    assert migrations[3].name == "core_rules_version"
+    conn.execute(RUN_SQL, (U[1], "ACT-1001", "t", None, None))
+    conn.execute(DECISION_SQL, (U[1],))  # inserted without saying: also 1
+    assert conn.execute("SELECT decision_id, core_rules_version FROM decisions ORDER BY 1"
+                        ).fetchall() == [(U[0], 1), (U[1], 1)]
+    conn.execute(RUN_SQL, (U[2], "ACT-1001", "t", None, None))
+    with_version = DECISION_SQL.replace(
+        "latency_json)", "latency_json, core_rules_version)").replace(
+        "'[]', '{}')", "'[]', '{}', ?)")
+    for bad in (0, -1, None):
+        with pytest.raises(sqlite3.IntegrityError):
+            conn.execute(with_version, (U[2], bad))
+    conn.execute(with_version, (U[2], 2))
+    assert conn.execute("SELECT core_rules_version FROM decisions WHERE decision_id = ?",
+                        (U[2],)).fetchone() == (2,)
 
 
 def test_migrate_is_idempotent(db, clock) -> None:
