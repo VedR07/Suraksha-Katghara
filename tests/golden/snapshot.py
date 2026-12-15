@@ -39,6 +39,12 @@ def _jsonable(value: object) -> object:
     return repr(value)
 
 
+def _one(values: set[str]) -> str:
+    """The baseline has one pack, so one policy file and one hash."""
+    (only,) = values
+    return only
+
+
 def sorted_name_lists(value: object) -> object:
     """The same structure with every list of names sorted. The access policy is assembled from
     the core's part and each pack's part, so the order of its lists (tables, columns, functions)
@@ -112,7 +118,7 @@ def compute() -> dict[str, object]:
     return {
         "contracts": {op: _jsonable(c) for op, c in contracts.contracts.items()},
         "contract_errors": {op: _jsonable(e) for op, e in contracts.errors.items()},
-        "risk_policy": {"hash": s["risk_policy"].policy_hash,
+        "risk_policy": {"hash": _one(set(s["risk_policy"].op_hashes.values())),
                         "entries": _jsonable(s["risk_policy"].entries)},
         "access_policy": sorted_name_lists(_jsonable(s["access_policy"])),
         "operations": ops,

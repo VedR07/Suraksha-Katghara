@@ -52,8 +52,8 @@ def test_packaged_policy() -> None:
 
 def test_policy_hash_ignores_line_endings_only() -> None:
     crlf = VALID.replace(b"\n", b"\r\n")
-    assert parse_policy(VALID).policy_hash == parse_policy(crlf).policy_hash
-    assert parse_policy(VALID).policy_hash != parse_policy(VALID + b"# changed\n").policy_hash
+    assert parse_policy(VALID).op_hashes == parse_policy(crlf).op_hashes
+    assert parse_policy(VALID).op_hashes != parse_policy(VALID + b"# changed\n").op_hashes
 
 
 def test_assessor_sees_only_the_operation_name() -> None:

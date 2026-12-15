@@ -110,8 +110,12 @@ class RiskAssessment:
 
 @dataclass(frozen=True)
 class RiskPolicy:
+    """Policy entries by operation, and for each operation the hash of the policy file it came
+    from (its pack's file). The hash recorded with a decision is that of the operation's own
+    file, so adding another pack never changes it and stored decisions keep replaying."""
+
     entries: Mapping[str, EntryDoc]
-    policy_hash: str
+    op_hashes: Mapping[str, str]
 
 
 def parse_policy(data: bytes) -> RiskPolicy:
@@ -133,25 +137,27 @@ def parse_policy(data: bytes) -> RiskPolicy:
             problems.append(f"{op}: a write operation cannot be Tier 0")
     if problems:
         raise PolicyError(problems)
+    digest = hashlib.sha256(data.replace(b"\r\n", b"\n")).hexdigest()
     return RiskPolicy(types.MappingProxyType(dict(parsed.operations)),
-                      hashlib.sha256(data.replace(b"\r\n", b"\n")).hexdigest())
+                      types.MappingProxyType(dict.fromkeys(parsed.operations, digest)))
 
 
 def combine_policies(policies: Sequence[RiskPolicy]) -> RiskPolicy:
-    """One policy from several packs' policies. An operation in two of them is an error. The
-    hash is sha256 over the packs' own hashes, in pack order, one per line: it changes when any
-    pack's policy bytes change. (With a single pack the policy is used as is, unchanged.)"""
+    """One policy from several packs' policies. An operation in two of them is an error. Each
+    operation keeps the hash of its own pack's file, so the result for a pack's operations does
+    not depend on which other packs are enabled or in what order."""
     entries: dict[str, EntryDoc] = {}
+    hashes: dict[str, str] = {}
     problems: list[str] = []
     for policy in policies:
         for op, entry in policy.entries.items():
             if op in entries:
                 problems.append(f"{op}: in the risk policy of two packs")
             entries[op] = entry
+            hashes[op] = policy.op_hashes[op]
     if problems:
         raise PolicyError(problems)
-    digest = hashlib.sha256("\n".join(p.policy_hash for p in policies).encode("ascii"))
-    return RiskPolicy(types.MappingProxyType(entries), digest.hexdigest())
+    return RiskPolicy(types.MappingProxyType(entries), types.MappingProxyType(hashes))
 
 
 def load_policy(path: Path | None = None) -> RiskPolicy:
@@ -178,4 +184,4 @@ def assess(policy: RiskPolicy, op: str) -> RiskAssessment | None:
         return None
     tier, rule = tier_for(entry.impact, entry.reversibility, entry.sensitivity)
     return RiskAssessment(op, entry.effect, entry.impact, entry.reversibility,
-                          entry.sensitivity, tier, rule, policy.policy_hash)
+                          entry.sensitivity, tier, rule, policy.op_hashes[op])

@@ -71,6 +71,10 @@ BREAKS = [
           "        from anglers_guardrail.domain_api import default_domain\n\n"
           "        toolset = ToolSet.from_json(default_domain().toolset_json())\n",
           tests=("tests/service/test_service_isolation.py",)),
+    Break("(14) an operation's policy hash depends on how many packs are enabled", ASSESSOR,
+          "            hashes[op] = policy.op_hashes[op]\n",
+          "            hashes[op] = str(len(policies)) * 64\n",
+          tests=("tests/pipeline/test_replay.py", "tests/domain/test_toolset_and_policy.py")),
     Break("(13) a byte of the risk policy changes (the golden snapshot's policy hash)",
           RISK_POLICY,
           "    sensitivity: 1    # one customer's financial data\n",

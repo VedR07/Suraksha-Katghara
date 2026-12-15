@@ -11,7 +11,7 @@ from pipeline_support import add_approval, at_stage, refund
 from anglers_guardrail.asec.contracts import ContractSet, load_contract_text, load_contracts
 from anglers_guardrail.audit.replay import MISMATCH, NOT_REPLAYABLE, REPRODUCED, replay
 from anglers_guardrail.domains.ecommerce.seed import Fixture as F
-from anglers_guardrail.risk.assessor import parse_policy
+from anglers_guardrail.risk.assessor import combine_policies, load_policy, parse_policy
 from helpers import allow_refund
 
 
@@ -113,6 +113,35 @@ operations:
   issue_refund: {effect: write, impact: 1, reversibility: 1, sensitivity: 1, rationale: new}
 """)
     assert replay(db, r.decision_id, policy=policy).status == NOT_REPLAYABLE
+
+
+SECOND_PACK_POLICY = b"""policy_version: 1
+operations:
+  place_trade: {effect: write, impact: 2, reversibility: 1, sensitivity: 1, rationale: synthetic}
+"""
+
+
+@pytest.mark.parametrize("second_pack_first", [False, True])
+@pytest.mark.parametrize("proposal", [refund(), refund(amount=1_800_000), refund(approval=None)])
+def test_stored_decisions_still_replay_when_an_unrelated_pack_is_added(
+        pipeline, db, proposal, second_pack_first) -> None:
+    r = pipeline.submit(proposal, actor_id=F.AGENT, task_id="t")
+    ours, theirs = load_policy(), parse_policy(SECOND_PACK_POLICY)
+    both = combine_policies([theirs, ours] if second_pack_first else [ours, theirs])
+    assert set(both.entries) > set(ours.entries)
+    report = replay(db, r.decision_id, policy=both)
+    assert report.status == REPRODUCED, report.checks
+
+
+def test_each_operation_keeps_the_hash_of_its_own_packs_policy() -> None:
+    ours, theirs = load_policy(), parse_policy(SECOND_PACK_POLICY)
+    both = combine_policies([ours, theirs])
+    assert {both.op_hashes[op] for op in ours.entries} == set(ours.op_hashes.values())
+    assert both.op_hashes["place_trade"] == theirs.op_hashes["place_trade"]
+    assert both.op_hashes["place_trade"] not in ours.op_hashes.values()
+    changed = combine_policies([ours, parse_policy(SECOND_PACK_POLICY + b"# edited\n")])
+    assert {changed.op_hashes[op] for op in ours.entries} == set(ours.op_hashes.values())
+    assert changed.op_hashes["place_trade"] != both.op_hashes["place_trade"]
 
 
 def test_unknown_decision_is_not_replayable(db) -> None:

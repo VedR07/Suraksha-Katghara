@@ -45,15 +45,16 @@ def test_the_launcher_gives_the_agent_the_toolset_and_nothing_else_of_the_domain
     assert set(default_domain().toolset_json()) == {"tools", "read_tools", "shapes"}
 
 
-def test_one_pack_policy_is_used_as_is_and_two_are_combined_by_a_defined_hash() -> None:
+def test_one_pack_policy_is_used_as_is_and_two_are_combined_without_changing_hashes() -> None:
     single = load_policy()
-    assert single.policy_hash == parse_policy(POLICY.read_bytes()).policy_hash
-    other = RiskPolicy({f"x_{op}": e for op, e in single.entries.items()}, "0" * 64)
+    assert single.op_hashes == parse_policy(POLICY.read_bytes()).op_hashes
+    other = RiskPolicy({f"x_{op}": e for op, e in single.entries.items()},
+                       {f"x_{op}": "0" * 64 for op in single.entries})
     combined = combine_policies([single, other])
     assert set(combined.entries) == set(single.entries) | set(other.entries)
-    assert combined.policy_hash not in (single.policy_hash, other.policy_hash)
-    assert combined.policy_hash == combine_policies([single, other]).policy_hash
-    assert combined.policy_hash != combine_policies([other, single]).policy_hash
+    assert {op: combined.op_hashes[op] for op in single.entries} == dict(single.op_hashes)
+    assert {op: combined.op_hashes[op] for op in other.entries} == dict(other.op_hashes)
+    assert combine_policies([other, single]).op_hashes == combined.op_hashes
 
 
 def test_an_operation_in_two_packs_policies_is_refused() -> None:
