@@ -39,6 +39,18 @@ def _jsonable(value: object) -> object:
     return repr(value)
 
 
+def sorted_name_lists(value: object) -> object:
+    """The same structure with every list of names sorted. The access policy is assembled from
+    the core's part and each pack's part, so the order of its lists (tables, columns, functions)
+    follows the merge; the lists are sets of names and their order means nothing."""
+    if isinstance(value, dict):
+        return {k: sorted_name_lists(v) for k, v in value.items()}
+    if isinstance(value, list):
+        return sorted(value) if all(isinstance(v, str) for v in value) else [
+            sorted_name_lists(v) for v in value]
+    return value
+
+
 def _arg_json(arg: object, consumables: Mapping[str, object]) -> object:
     """An argument spec as the baseline renders it: a record argument that must be single-use
     shows the tables the domain declares single-use as `record_tables`."""
@@ -102,7 +114,7 @@ def compute() -> dict[str, object]:
         "contract_errors": {op: _jsonable(e) for op, e in contracts.errors.items()},
         "risk_policy": {"hash": s["risk_policy"].policy_hash,
                         "entries": _jsonable(s["risk_policy"].entries)},
-        "access_policy": _jsonable(s["access_policy"]),
+        "access_policy": sorted_name_lists(_jsonable(s["access_policy"])),
         "operations": ops,
         "catalog": _jsonable(catalog.tables),
         "trust": _jsonable(s["trust"]),

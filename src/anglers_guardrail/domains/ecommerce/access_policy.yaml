@@ -1,0 +1,69 @@
+# The e-commerce pack's part of the access policy: its tables and the grants on them.
+# Merged with the core's part (db/access_policy.yaml) by domain_api.merge_access.
+# "all" means every column of the table.
+
+tables:
+  # Trusted tables the resolver may use as evidence (the trust registry).
+  evidence: [customers, customer_address_history, orders, approvals, change_requests, refunds,
+             refund_reversals]
+  # Untrusted free text: never evidence.
+  untrusted: [customer_messages]
+  audit: []
+
+roles:
+  resolver_read:
+    read:
+      customers: all
+      customer_address_history: all
+      orders: all
+      approvals: all
+      change_requests: all
+      refunds: all
+      refund_reversals: all
+
+  # Fixed, parameterized Tier 0 queries run by the trusted service on the agent's behalf.
+  tier0_read:
+    read:
+      orders: [id, customer_id, currency, total_minor, refunded_minor, status, placed_at]
+      customers: [id, full_name]
+      approvals: [id, order_id, operation, max_amount_minor, expires_at, used]
+      customer_messages: all
+      # So the agent can find the change request to cite. Never the new address values.
+      change_requests: [id, customer_id, status, expires_at, used]
+
+  # Cross-checks business ledgers against audit rows (invariants, INCOMPLETE runs).
+  integrity_read:
+    read:
+      customers: all
+      customer_address_history: all
+      orders: all
+      approvals: all
+      change_requests: all
+      refunds: all
+      refund_reversals: all
+
+  # The key columns SQLite's foreign-key enforcement reads when a decisions row is inserted.
+  audit_writer:
+    fk_read:
+      approvals: [used_by_decision_id]
+      change_requests: [used_by_decision_id]
+      refunds: [decision_id]
+      refund_reversals: [decision_id]
+      customer_address_history: [replaced_by_decision_id]
+
+  # The business writes of the executors.
+  controller:
+    read:
+      customers: all
+      customer_address_history: all
+      orders: all
+      approvals: all
+      change_requests: all
+      refunds: all
+      refund_reversals: all
+    insert: [refunds, refund_reversals, customer_address_history]
+    update:
+      orders: [refunded_minor, version]
+      approvals: [used, used_at, used_by_decision_id, version]
+      change_requests: [used, used_at, used_by_decision_id, version]
+      customers: [addr_line1, addr_line2, city, region, postal_code, country, version]

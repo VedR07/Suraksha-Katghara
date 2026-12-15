@@ -15,14 +15,13 @@ import sqlite3
 from dataclasses import dataclass
 from enum import StrEnum
 from functools import cache
-from importlib.resources import files
 from pathlib import Path
 from typing import Literal
 
-import yaml
 from pydantic import BaseModel, ConfigDict, model_validator
 
 from anglers_guardrail.db.migration_files import load_migrations, split_statements
+from anglers_guardrail.domain_api import default_domain
 
 ALL: Literal["all"] = "all"
 ColumnSpec = Literal["all"] | list[str]
@@ -97,8 +96,8 @@ class AccessPolicy(_Strict):
 
 @cache
 def load_access_policy() -> AccessPolicy:
-    text = files("anglers_guardrail.db").joinpath("access_policy.yaml").read_text("utf-8")
-    return AccessPolicy.model_validate(yaml.safe_load(text))
+    """The access policy of the enabled domain: the core's part merged with each pack's."""
+    return AccessPolicy.model_validate(default_domain().access)
 
 
 def _allows(table_map: TableMap, table: str | None, column: str | None) -> bool:

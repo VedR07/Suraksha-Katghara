@@ -1,24 +1,24 @@
 {
  "access_policy": {
   "functions": [
-   "count",
-   "sum",
-   "total",
-   "min",
-   "max",
-   "coalesce",
-   "ifnull",
-   "length",
-   "lower",
-   "upper",
    "abs",
-   "typeof",
+   "coalesce",
+   "count",
    "glob",
+   "ifnull",
    "json",
-   "json_valid",
+   "json_array",
    "json_extract",
    "json_object",
-   "json_array"
+   "json_valid",
+   "length",
+   "lower",
+   "max",
+   "min",
+   "sum",
+   "total",
+   "typeof",
+   "upper"
   ],
   "roles": {
    "audit_chain_read": {
@@ -68,8 +68,8 @@
      ]
     },
     "insert": [
-     "pipeline_runs",
      "decisions",
+     "pipeline_runs",
      "request_events"
     ],
     "read": {},
@@ -87,11 +87,11 @@
      ]
     },
     "insert": [
-     "refunds",
-     "refund_reversals",
      "customer_address_history",
      "decisions",
-     "executions"
+     "executions",
+     "refund_reversals",
+     "refunds"
     ],
     "read": {
      "actor_permissions": "all",
@@ -109,8 +109,8 @@
      "executions_require_allow": {
       "decisions": [
        "decision_id",
-       "final_verdict",
-       "effect"
+       "effect",
+       "final_verdict"
       ],
       "executions": [
        "decision_id"
@@ -134,9 +134,9 @@
       "addr_line1",
       "addr_line2",
       "city",
-      "region",
-      "postal_code",
       "country",
+      "postal_code",
+      "region",
       "version"
      ],
      "orders": [
@@ -190,33 +190,33 @@
     "insert": [],
     "read": {
      "approvals": [
-      "id",
-      "order_id",
-      "operation",
-      "max_amount_minor",
       "expires_at",
+      "id",
+      "max_amount_minor",
+      "operation",
+      "order_id",
       "used"
      ],
      "change_requests": [
-      "id",
       "customer_id",
-      "status",
       "expires_at",
+      "id",
+      "status",
       "used"
      ],
      "customer_messages": "all",
      "customers": [
-      "id",
-      "full_name"
+      "full_name",
+      "id"
      ],
      "orders": [
-      "id",
-      "customer_id",
       "currency",
-      "total_minor",
+      "customer_id",
+      "id",
+      "placed_at",
       "refunded_minor",
       "status",
-      "placed_at"
+      "total_minor"
      ]
     },
     "read_only": true,
@@ -226,21 +226,21 @@
   },
   "tables": {
    "audit": [
-    "pipeline_runs",
     "decisions",
     "executions",
+    "pipeline_runs",
     "request_events"
    ],
    "evidence": [
-    "actors",
     "actor_permissions",
-    "customers",
-    "customer_address_history",
-    "orders",
+    "actors",
     "approvals",
     "change_requests",
-    "refunds",
-    "refund_reversals"
+    "customer_address_history",
+    "customers",
+    "orders",
+    "refund_reversals",
+    "refunds"
    ],
    "untrusted": [
     "customer_messages"
