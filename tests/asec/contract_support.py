@@ -10,15 +10,16 @@ from anglers_guardrail.asec.contracts import Contract, load_contract_text
 from anglers_guardrail.asec.engine import AsecOutcome
 from anglers_guardrail.asec.verify import AsecResult, verify
 from anglers_guardrail.clock import Clock, FixedClock
+from anglers_guardrail.domains.ecommerce.ops import OPERATIONS, AddressParams
 from anglers_guardrail.schemas.decisions import ObligationOutcome, SkipReason
-from anglers_guardrail.schemas.operations import OPERATIONS, AddressParams
 from anglers_guardrail.schemas.proposal import parse_proposal
 from conftest import NOW
 
 __all__ = ["ADDRESS_CONTRACT_TEXT", "REFUND_CONTRACT_TEXT", "REGISTRY", "AddressParams",
            "assert_blocked_by", "assert_passes", "describe", "load", "outcomes", "run"]
 
-CONTRACTS = Path(__file__).parents[2] / "src" / "anglers_guardrail" / "contracts"
+CONTRACTS = (Path(__file__).parents[2] / "src" / "anglers_guardrail" / "domains" / "ecommerce"
+             / "contracts")
 REGISTRY = dict(OPERATIONS)
 REFUND_CONTRACT_TEXT = (CONTRACTS / "issue_refund.yaml").read_text("utf-8")
 ADDRESS_CONTRACT_TEXT = (CONTRACTS / "update_customer_address.yaml").read_text("utf-8")

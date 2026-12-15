@@ -8,14 +8,16 @@ from anglers_guardrail.agent.tools import READ_TOOLS, TOOLS
 from anglers_guardrail.controller.executors import EXECUTORS, RESULTS
 from anglers_guardrail.db.seed import seed_database
 from anglers_guardrail.domain_api import ConsumableSpec, DomainPack
+from anglers_guardrail.domains.ecommerce.ops import OPERATIONS
 from anglers_guardrail.reads.tier0 import READERS
-from anglers_guardrail.schemas.operations import OPERATIONS
+
+_HERE = files("anglers_guardrail.domains.ecommerce")
 
 PACK = DomainPack(
     name="ecommerce",
     operations=OPERATIONS,
-    contracts=files("anglers_guardrail.contracts"),
-    risk_policy=files("anglers_guardrail.risk").joinpath("policy.yaml"),
+    contracts=_HERE.joinpath("contracts"),
+    risk_policy=_HERE.joinpath("risk_policy.yaml"),
     access={},
     consumables=(ConsumableSpec("approvals", scope_column="operation"),
                  ConsumableSpec("change_requests")),

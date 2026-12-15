@@ -54,6 +54,7 @@ from anglers_guardrail.clock import Clock, FixedClock, from_ts, to_ts
 from anglers_guardrail.config import Settings
 from anglers_guardrail.controller.controller import CommitOutcome, commit_allow
 from anglers_guardrail.controller.executors import EXECUTORS
+from anglers_guardrail.domain_api import default_domain
 from anglers_guardrail.reads.tier0 import READERS, Reader, ReadError, run_read
 from anglers_guardrail.risk.assessor import (
     PolicyError,
@@ -66,7 +67,7 @@ from anglers_guardrail.risk.assessor import (
 from anglers_guardrail.router.router import MAX_EVIDENCE_ROUNDS, Routed, route
 from anglers_guardrail.schemas.decisions import Verdict
 from anglers_guardrail.schemas.evidence import EvidenceBundle
-from anglers_guardrail.schemas.operations import OPERATIONS, OpSpec
+from anglers_guardrail.schemas.operations import OpSpec
 from anglers_guardrail.schemas.proposal import (
     MAX_PROPOSAL_BYTES,
     Proposal,
@@ -120,7 +121,7 @@ class Pipeline:
                                 "unset ANGLER_HASH_CHAIN")
         self.db_path = Path(db_path)
         self.clock = clock
-        self.registry = OPERATIONS if registry is None else registry
+        self.registry = default_domain().operations if registry is None else registry
         self.readers = READERS if readers is None else readers
         self.contracts = (load_contracts(registry=self.registry) if contracts is None
                           else contracts)

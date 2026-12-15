@@ -78,7 +78,7 @@ def obligation_breaks() -> list[Break]:
     """One break per obligation: delete its three-line block from the contract."""
     out = []
     for op in CONTRACTS:
-        path = f"{SRC}contracts/{op}.yaml"
+        path = f"{SRC}domains/ecommerce/contracts/{op}.yaml"
         text = (ROOT / path).read_text("utf-8")
         blocks = list(_BLOCK.finditer(text))
         if len(blocks) != len(re.findall(r"^  - name: ", text, re.MULTILINE)):

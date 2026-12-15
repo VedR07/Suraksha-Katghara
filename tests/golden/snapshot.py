@@ -48,9 +48,9 @@ def _sources() -> dict[str, object]:
     from anglers_guardrail.controller.executors import EXECUTORS, RESULTS
     from anglers_guardrail.db.connections import load_access_policy, schema_catalog
     from anglers_guardrail.db.migration_files import load_migrations
+    from anglers_guardrail.domains.ecommerce.ops import OPERATIONS
     from anglers_guardrail.reads.tier0 import READERS
     from anglers_guardrail.risk.assessor import load_policy
-    from anglers_guardrail.schemas.operations import OPERATIONS
     from anglers_guardrail.schemas.result import MESSAGES
 
     return {

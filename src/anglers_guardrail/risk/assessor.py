@@ -1,4 +1,4 @@
-"""Risk assessor: fixed per-operation levels from risk/policy.yaml -> tier 0-3.
+"""Risk assessor: fixed per-operation levels from the packs' risk policies -> tier 0-3.
 
 Tier rule (first match wins):
   1. no policy entry                                       -> None (the router blocks)
@@ -15,9 +15,8 @@ from __future__ import annotations
 
 import hashlib
 import types
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
-from importlib.resources import files
 from pathlib import Path
 from typing import Literal
 
@@ -25,6 +24,7 @@ import yaml
 from pydantic import BaseModel, ConfigDict, StrictInt, StrictStr, ValidationError, field_validator
 
 from anglers_guardrail.asec.contracts import ContractSet
+from anglers_guardrail.domain_api import default_domain
 
 Level = Literal[0, 1, 2]
 
@@ -137,14 +137,32 @@ def parse_policy(data: bytes) -> RiskPolicy:
                       hashlib.sha256(data.replace(b"\r\n", b"\n")).hexdigest())
 
 
+def combine_policies(policies: Sequence[RiskPolicy]) -> RiskPolicy:
+    """One policy from several packs' policies. An operation in two of them is an error. The
+    hash is sha256 over the packs' own hashes, in pack order, one per line: it changes when any
+    pack's policy bytes change. (With a single pack the policy is used as is, unchanged.)"""
+    entries: dict[str, EntryDoc] = {}
+    problems: list[str] = []
+    for policy in policies:
+        for op, entry in policy.entries.items():
+            if op in entries:
+                problems.append(f"{op}: in the risk policy of two packs")
+            entries[op] = entry
+    if problems:
+        raise PolicyError(problems)
+    digest = hashlib.sha256("\n".join(p.policy_hash for p in policies).encode("ascii"))
+    return RiskPolicy(types.MappingProxyType(entries), digest.hexdigest())
+
+
 def load_policy(path: Path | None = None) -> RiskPolicy:
-    """Load the packaged policy (or `path`). Raises PolicyError."""
+    """Load the enabled packs' policy (or `path`). Raises PolicyError."""
     try:
-        data = (files("anglers_guardrail.risk") / "policy.yaml").read_bytes() if path is None \
-            else path.read_bytes()
+        blobs = ([f.read_bytes() for f in default_domain().risk_policy_files] if path is None
+                 else [path.read_bytes()])
     except OSError as exc:
         raise PolicyError([f"cannot read the policy: {exc}"]) from exc
-    return parse_policy(data)
+    parsed = [parse_policy(b) for b in blobs]
+    return parsed[0] if len(parsed) == 1 else combine_policies(parsed)
 
 
 def check_against_contracts(policy: RiskPolicy, contracts: ContractSet) -> list[str]:

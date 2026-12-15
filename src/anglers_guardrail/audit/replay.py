@@ -24,11 +24,12 @@ from anglers_guardrail.asec.verify import REASONS, AsecResult
 from anglers_guardrail.audit.reader import read_audit_row
 from anglers_guardrail.clock import from_ts
 from anglers_guardrail.controller.recheck import recheck
+from anglers_guardrail.domain_api import default_domain
 from anglers_guardrail.idempotency import IDEMPOTENCY_CONFLICT, REQUEST_ABANDONED, request_digest
 from anglers_guardrail.risk.assessor import RiskPolicy, assess, load_policy
 from anglers_guardrail.router.router import route
 from anglers_guardrail.schemas.evidence import EvidenceBundle
-from anglers_guardrail.schemas.operations import OPERATIONS, OpSpec
+from anglers_guardrail.schemas.operations import OpSpec
 from anglers_guardrail.schemas.proposal import ProposalRejected, parse_proposal
 from anglers_guardrail.service.protocol import BOUNDARY_REASONS, Violation, parse_request
 
@@ -64,7 +65,7 @@ def replay(db_path: str | Path, decision_id: str, *, contracts: ContractSet | No
            policy: RiskPolicy | None = None,
            registry: Mapping[str, OpSpec] | None = None) -> ReplayReport:
     report = ReplayReport(decision_id)
-    registry = OPERATIONS if registry is None else registry
+    registry = default_domain().operations if registry is None else registry
     contracts = load_contracts(registry=registry) if contracts is None else contracts
     policy = load_policy() if policy is None else policy
     row = read_audit_row(db_path, decision_id)

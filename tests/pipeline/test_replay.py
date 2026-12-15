@@ -122,4 +122,5 @@ def test_unknown_decision_is_not_replayable(db) -> None:
 def _refund_text() -> str:
     from importlib.resources import files
 
-    return (files("anglers_guardrail.contracts") / "issue_refund.yaml").read_text("utf-8")
+    contracts = files("anglers_guardrail.domains.ecommerce.contracts")
+    return (contracts / "issue_refund.yaml").read_text("utf-8")

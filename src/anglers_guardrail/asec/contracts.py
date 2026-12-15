@@ -42,7 +42,6 @@ import types
 import typing
 from collections.abc import Mapping
 from dataclasses import dataclass, field
-from importlib.resources import files
 from pathlib import Path
 from typing import Literal
 
@@ -57,7 +56,8 @@ from anglers_guardrail.asec.predicates import (
     Provenance,
 )
 from anglers_guardrail.db.connections import SchemaCatalog, load_access_policy, schema_catalog
-from anglers_guardrail.schemas.operations import OPERATIONS, OpSpec
+from anglers_guardrail.domain_api import default_domain
+from anglers_guardrail.schemas.operations import OpSpec
 
 CONTRACT_VERSION = 1
 PROPOSAL_ROOTS = frozenset({"target_id", "params", "evidence_refs"})
@@ -621,7 +621,7 @@ def check_contract(text: str, *, source: str, file_operation: str | None = None,
                    trust: TrustRegistry | None = None) -> CheckResult:
     """Check one contract's text. Returns the compiled contract (if there are no errors) and
     every issue found. `file_operation` is the operation implied by the file name."""
-    registry = OPERATIONS if registry is None else registry
+    registry = default_domain().operations if registry is None else registry
     catalog = schema_catalog() if catalog is None else catalog
     trust = TrustRegistry.from_access_policy() if trust is None else trust
 
@@ -706,14 +706,20 @@ def load_contracts(directory: Path | None = None, *,
                    registry: Mapping[str, OpSpec] | None = None,
                    catalog: SchemaCatalog | None = None,
                    trust: TrustRegistry | None = None) -> ContractSet:
-    registry = OPERATIONS if registry is None else registry
-    root = files("anglers_guardrail.contracts") if directory is None else directory
+    registry = default_domain().operations if registry is None else registry
+    roots = list(default_domain().contract_dirs) if directory is None else [directory]
     contracts: dict[str, Contract] = {}
     errors: dict[str, tuple[ContractIssue, ...]] = {}
-    for entry in sorted(root.iterdir(), key=lambda e: e.name):
+    entries = sorted((e for root in roots for e in root.iterdir()), key=lambda e: e.name)
+    for entry in entries:
         if not entry.name.endswith(".yaml"):
             continue
         op = entry.name.removesuffix(".yaml")
+        if op in contracts or op in errors:
+            errors[op] = (ContractIssue("DUPLICATE_CONTRACT_FILE", entry.name,
+                                        f"more than one contract file for {op}"),)
+            contracts.pop(op, None)
+            continue
         try:
             text = entry.read_bytes().decode("utf-8")
         except UnicodeDecodeError:
