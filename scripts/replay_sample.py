@@ -4,7 +4,8 @@
 
 For every (final verdict, reason code) found in the databases under var/ (or the directory
 given as the first argument), up to PER_CODE decisions are chosen in sorted (database path,
-decision id) order, so the same databases give the same sample. Each database is copied and migrated first (the originals are never touched), then each
+decision id) order, so the same databases give the same sample. Each database is copied and
+migrated first (the originals are never touched), then each
 chosen decision is replayed and every check is printed. Run it before and after a refactor and
 compare the two outputs byte for byte: stored decisions must still replay the same way.
 """
