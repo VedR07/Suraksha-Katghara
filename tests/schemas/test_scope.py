@@ -53,8 +53,8 @@ def test_text_and_dict_input_agree() -> None:
     scope(writes=[{**REFUND, "limits": {"Amount": {"max": 1}}}]),
     scope(version=2),
     scope(version="1"),
-    scope(read_subjects=["CUS-4471", "CUS-4471"]),
-    scope(read_subjects=["bad"]),
+    scope(read_subjects=["CUS-4471"]),  # reserved: refused rather than silently not enforced
+    scope(read_subjects=[]),
 ])
 def test_invalid_scopes_are_refused(bad) -> None:
     with pytest.raises(ScopeInvalid):
@@ -92,7 +92,7 @@ def test_canonical_form_changes_with_meaning() -> None:
 
 
 def test_canonical_json_round_trips() -> None:
-    parsed = parse_scope(scope(read_subjects=["CUS-4471"]))
+    parsed = parse_scope(scope(writes=[REFUND]))
     text = canonical_json(parsed)
     assert parse_scope(text) == parsed
     assert canonical_json(parse_scope(text)) == text

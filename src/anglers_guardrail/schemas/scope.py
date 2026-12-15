@@ -83,16 +83,16 @@ class ScopeEntry(_Model):
 class TaskScope(_Model):
     version: Annotated[int, Field(strict=True)] = SCOPE_SCHEMA_VERSION
     writes: Annotated[list[ScopeEntry], Field(max_length=MAX_ENTRIES)] = []
-    # None: reads are not restricted by subject. A list: reads may touch only these subjects.
+    # Reserved. Reads are not restricted by subject in this version, so a scope that asks for it
+    # is refused (below) instead of being accepted and silently not enforced.
     read_subjects: Annotated[list[RecordId], Field(max_length=MAX_TARGETS)] | None = None
 
     @model_validator(mode="after")
     def _known_version(self) -> TaskScope:
         if self.version != SCOPE_SCHEMA_VERSION:
             raise ValueError(f"unsupported scope version {self.version}")
-        if self.read_subjects is not None and len(set(self.read_subjects)) != len(
-                self.read_subjects):
-            raise ValueError("duplicate read subject")
+        if self.read_subjects is not None:
+            raise ValueError("read_subjects is not enforced in this version, so it is refused")
         return self
 
 
