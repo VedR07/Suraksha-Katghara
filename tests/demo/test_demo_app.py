@@ -133,7 +133,7 @@ def test_guided_demo_and_scoreboard(demo_app, demo_config):
     for _ in scenarios.GUIDED:
         _click(app, "next")
     assert app.button(key="next").disabled
-    assert [m.value for m in app.metric] == ["7 of 7", "2 of 2", "0 of 7", "2 of 2"]
+    assert [m.value for m in app.metric] == ["8 of 8", "2 of 2", "0 of 8", "2 of 2"]
     assert _runs(demo_config)[0] == len(scenarios.GUIDED)
 
 

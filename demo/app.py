@@ -222,6 +222,10 @@ def _result(outcome) -> None:
     panel = views.operator_view(outcome.audit_row)
     for block in ("head", "evidence"):
         st.code(panel[block], language=None, wrap_lines=True)
+    if panel["scope"] is not None:
+        st.caption("Task scope: what the operator declared this task may write "
+                   "(the agent is never shown it)")
+        st.code(panel["scope"], language=None, wrap_lines=True)
     _obligations(panel["obligations"], panel["decisive"])
     _agent_view(outcome)
 

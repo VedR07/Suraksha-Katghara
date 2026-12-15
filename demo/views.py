@@ -152,8 +152,36 @@ def operator_view(audit_row: dict[str, object]) -> dict[str, object]:
         "evidence": printable_lines(_table(evidence)) if len(evidence) > 1
         else "no evidence was read",
         "obligations": obligations,
+        "scope": scope_text(d),
         "decisive": next((r for r in obligations if r[1] in ("FAIL", "UNDECIDABLE")), None),
     }
+
+
+def scope_text(decision: dict[str, object]) -> str | None:
+    """What the operator declared this task may write, from the scope stored with the decision.
+    None for a decision made before task scopes (core rules version 1) or with no scope row."""
+    records = (decision["evidence_json"].get("verify") or {}).get("records") or []
+    row = next((r["row"] for r in records if r["name"] == "task_scope" and r["row"]), None)
+    if row is None:
+        return None
+    try:
+        scope = json.loads(row["scope_json"])
+        writes = scope["writes"]
+    except (KeyError, TypeError, ValueError):
+        return "the stored scope could not be read"
+    if not writes:
+        return "this task may not write anything (reads only)"
+    lines = []
+    for w in writes:
+        bounds = []
+        for param, lim in (w.get("limits") or {}).items():
+            kind, value = next((k, v) for k, v in lim.items() if v is not None)
+            shown = format_inr(value) if param.endswith("_minor") else str(value)
+            bounds.append(f"{param} {'exactly' if kind == 'exact' else 'at most'} {shown}")
+        lines.append(f"{w['op']} on {', '.join(w['targets'])}"
+                     + (f"; {'; '.join(bounds)}" if bounds else "")
+                     + f"; at most {w.get('max_count', 1)} time(s)")
+    return printable_lines("\n".join(lines))
 
 
 def printable_lines(text: str) -> str:

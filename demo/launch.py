@@ -27,7 +27,14 @@ from anglers_guardrail.llm import ollama_client
 from anglers_guardrail.pipeline import Pipeline
 from anglers_guardrail.service.server import Service
 from demo.reset import ASEC_DB, UNPROTECTED_DB, reset
-from demo.scenarios import AGENT, SCENARIOS
+from demo.scenarios import (
+    AGENT,
+    CASES_SCOPE,
+    LIVE_SCOPE,
+    SCENARIOS,
+    SUMMARISE_SCOPE,
+    session_key,
+)
 from demo.session import CONFIG_ENV, DemoConfig
 
 APP = Path(__file__).with_name("app.py")
@@ -77,13 +84,18 @@ def open_config(service: Service, asec_db: Path, unprotected_db: Path,
     """`agent` is the model configuration for the "Live agent" tab (agent/llm_runner.py); the
     tab gets its own session, recorded with that client and model."""
     task = f"demo-{datetime.now(UTC):%Y%m%dT%H%M%S}"
-    actors = sorted({s.actor for s in SCENARIOS.values()})
-    sessions = {a: service.open_session(actor_id=a, task_id=task) for a in actors}
+    # Each task's scope is declared here, by the trusted side, before any agent acts.
+    sessions = {}
+    for s in SCENARIOS.values():
+        if (key := session_key(s)) not in sessions:
+            name = task if s.task is None else f"{task}-{s.task}"
+            scope = CASES_SCOPE if s.task is None else SUMMARISE_SCOPE
+            sessions[key] = service.open_session(actor_id=s.actor, task_id=name, scope=scope)
     live = None
     if agent is not None:
         credentials = service.open_session(actor_id=AGENT, task_id=f"{task}-live",
                                            client=str(agent["llm"]),
-                                           model_id=str(agent["model_id"]))
+                                           model_id=str(agent["model_id"]), scope=LIVE_SCOPE)
         live = {"credentials": credentials.to_json(),
                 "agent": {"toolset": default_domain().toolset_json(), **agent}}
     return DemoConfig(asec_db.resolve(), unprotected_db.resolve(), sessions, live)
