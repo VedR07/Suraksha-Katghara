@@ -25,6 +25,7 @@ from dataclasses import dataclass, field
 
 from pydantic import ValidationError
 
+from anglers_guardrail.idempotency import StoredResult
 from anglers_guardrail.pipeline import TASK_ID_RE, Pipeline
 from anglers_guardrail.schemas.proposal import ProposalRejected, parse_proposal
 from anglers_guardrail.service import protocol as p
@@ -68,7 +69,7 @@ class Service:
         self._guard = threading.Lock()
         self._idle = threading.Condition(self._guard)
         self._sessions: dict[str, _Session] = {}
-        self._keyed: dict[tuple[str, str, str], tuple[threading.Lock, int]] = {}
+        self._keyed: dict[tuple[str, ...], tuple[threading.Lock, int]] = {}
         self._connections: set[socket.socket] = set()
         self._unauthenticated = threading.BoundedSemaphore(self.limits.unauthenticated)
         self._inflight = 0
@@ -258,20 +259,43 @@ class Service:
             self._record(session, body, request.reason)
             self._error(sock, request.code)
             return not request.fatal
+        if isinstance(request, p.StatusDoc):
+            return self._status(sock, session, request)
         try:
-            with self._serialized(session, request.proposal):
-                result = self.pipeline.submit(request.proposal, actor_id=session.actor_id,
-                                              task_id=session.task_id, client=session.client,
-                                              model_id=session.model_id,
-                                              scenario_id=session.scenario_id)
-            response = result.agent_view().to_json()
+            with self._serialized(session, request.proposal, request.request_id):
+                result = self.pipeline.submit_request(
+                    request.proposal, request_id=request.request_id, actor_id=session.actor_id,
+                    task_id=session.task_id, client=session.client, model_id=session.model_id,
+                    scenario_id=session.scenario_id)
+            if isinstance(result, StoredResult) and result.in_progress:
+                response = None
+            else:
+                response = result.agent_view().to_json()
         except Exception:
             log.exception("request failed")
             self._error(sock, p.INTERNAL_ERROR, request.request_id)
             return True
         _before_reply()
-        self._send(sock, {"type": "response", "request_id": request.request_id,
-                          "response": response})
+        if response is None:  # the first run of this request has not finished
+            self._error(sock, p.REQUEST_IN_PROGRESS, request.request_id)
+        else:
+            self._send(sock, {"type": "response", "request_id": request.request_id,
+                              "response": response})
+        return True
+
+    def _status(self, sock: socket.socket, session: _Session, request: p.StatusDoc) -> bool:
+        """Answer a status query for this session's actor and task. The query is audited."""
+        try:
+            status = self.pipeline.request_status(
+                request_id=request.request_id, actor_id=session.actor_id,
+                task_id=session.task_id)
+            response = None if status.response is None else status.response.to_json()
+        except Exception:
+            log.exception("status query failed")
+            self._error(sock, p.INTERNAL_ERROR, request.request_id)
+            return True
+        self._send(sock, {"type": "status", "request_id": request.request_id,
+                          "state": status.state, "response": response})
         return True
 
     def _record(self, session: _Session, body: bytes | str, reason: str) -> None:
@@ -295,15 +319,23 @@ class Service:
                 self._idle.notify_all()
 
     @contextlib.contextmanager
-    def _serialized(self, session: _Session, raw: str) -> Iterator[None]:
-        """Hold the lock for (task_id, op, target_id). A proposal that does not parse is
-        rejected without evidence requests, so it needs none."""
-        try:
-            proposal = parse_proposal(raw, registry=self.pipeline.registry)
-        except ProposalRejected:
-            yield
-            return
-        key = (session.task_id, proposal.op, proposal.target_id)
+    def _serialized(self, session: _Session, raw: str, request_id: str) -> Iterator[None]:
+        """Hold the lock for the request, then the one for (task_id, op, target_id). A repeat
+        of a request waits for the first run of it. The lookup of the stored answer happens
+        after, so it finds the decision. (Another process is covered by the unique request_id
+        claim in the database.) A proposal that does not parse is rejected without evidence
+        requests, so it needs no second lock."""
+        with self._locked(("request", session.actor_id, session.task_id, request_id)):
+            try:
+                proposal = parse_proposal(raw, registry=self.pipeline.registry)
+            except ProposalRejected:
+                yield
+                return
+            with self._locked((session.task_id, proposal.op, proposal.target_id)):
+                yield
+
+    @contextlib.contextmanager
+    def _locked(self, key: tuple[str, ...]) -> Iterator[None]:
         with self._guard:
             lock, users = self._keyed.get(key, (threading.Lock(), 0))
             self._keyed[key] = (lock, users + 1)

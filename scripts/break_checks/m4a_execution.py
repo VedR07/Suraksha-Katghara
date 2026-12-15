@@ -77,14 +77,16 @@ BREAKS = [
           "sqlite3.SQLITE_LOCKED)\n", "    return False\n",
           tests=("tests/pipeline",)),
     Break("(15) task_id accepted from the proposal", PIPELINE,
-          "        raw_text, lossy = _raw_text(raw)\n        ctx = {",
+          "        raw_text, lossy = _raw_text(raw)\n"
+          '        ctx = {"decision_id": decision_id, "actor_id": actor_id,',
           "        try:\n"
           '            smuggled = __import__("json").loads(raw)\n'
           '            task_id = smuggled.pop("task_id", task_id)\n'
           '            raw = __import__("json").dumps(smuggled)\n'
           "        except Exception:\n"
           "            pass\n"
-          "        raw_text, lossy = _raw_text(raw)\n        ctx = {",
+          "        raw_text, lossy = _raw_text(raw)\n"
+          '        ctx = {"decision_id": decision_id, "actor_id": actor_id,',
           tests=("tests/pipeline",)),
 ]
 

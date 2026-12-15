@@ -28,6 +28,7 @@ from helpers import (
     allow_refund,
     denied,
     insert_decision,
+    insert_request_event,
     insert_run,
     new_uuid,
     reverse_refund,
@@ -281,6 +282,42 @@ def test_audit_writer_denied(db, sql) -> None:
     conn.close()
 
 
+def test_audit_writer_inserts_request_events_and_cannot_read_or_change_them(db) -> None:
+    conn = audit_writer_conn(db)
+    did = new_uuid()
+    insert_run(conn, did, request_id="b" * 32, task_id="t1")
+    insert_request_event(conn, kind="DUPLICATE_RETURNED", result="REQUEST_IN_PROGRESS",
+                         request_id="b" * 32, task_id="t1", original=did)
+    insert_request_event(conn)
+    for sql in ("SELECT * FROM request_events", "SELECT count(*) FROM request_events",
+                "UPDATE request_events SET result = 'X'", "DELETE FROM request_events"):
+        denied(conn, sql)
+    conn.close()
+
+
+@pytest.mark.parametrize("role", [r for r in Role if r is not Role.AUDIT_WRITER],
+                         ids=lambda r: r.value)
+def test_only_the_audit_writer_can_write_request_events(db, role) -> None:
+    """The service reaches the table through the audit writer alone: no other role, and so no
+    path an agent request could take, may insert into it."""
+    callback = build_authorizer(POLICY.roles[role], frozenset(POLICY.functions))
+    assert callback(sqlite3.SQLITE_INSERT, "request_events", None, "main", None) == \
+        sqlite3.SQLITE_DENY
+    conn = _conn(role, db)
+    try:
+        denied(conn, "INSERT INTO request_events (event_id, recorded_at, request_id, actor_id,"
+                     " task_id, kind, result) VALUES ('x', 'x', 'x', 'x', 'x', 'STATUS_QUERY',"
+                     " 'UNKNOWN')")
+    finally:
+        conn.close()
+
+
+def test_request_events_are_audit_not_evidence() -> None:
+    assert "request_events" in AUDIT and "request_events" not in EVIDENCE
+    for role in (Role.RESOLVER_READ, Role.TIER0_READ, Role.CONTROLLER):
+        assert "request_events" not in POLICY.roles[role].read
+
+
 def test_audit_writer_fk_columns_are_not_selectable(db) -> None:
     """fk_read columns are read by FK checks only; the writer itself still cannot SELECT."""
     conn = audit_writer_conn(db)
@@ -396,7 +433,7 @@ def test_controller_cannot_insert_execution_for_block(db) -> None:
 # policy bug. These tests check the policy and the authorizer decision directly.
 
 EXPECTED_WRITES = {
-    Role.AUDIT_WRITER: ({"pipeline_runs", "decisions"}, {}),
+    Role.AUDIT_WRITER: ({"pipeline_runs", "decisions", "request_events"}, {}),
     Role.CONTROLLER: (
         {"refunds", "refund_reversals", "customer_address_history", "decisions", "executions"},
         {

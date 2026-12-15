@@ -85,6 +85,25 @@ _INVARIANT_SQL: dict[str, str] = {
         SELECT h.id FROM customer_address_history AS h
         LEFT JOIN decisions AS d ON d.decision_id = h.replaced_by_decision_id
         WHERE d.final_verdict IS NOT 'ALLOW'""",
+    # M7.5. A stored answer was returned for a request whose run has no decision (an answer to a
+    # request still in progress is recorded as REQUEST_IN_PROGRESS and is not one).
+    "DUPLICATE_WITHOUT_DECISION": """
+        SELECT e.event_id FROM request_events AS e
+        LEFT JOIN decisions AS d ON d.decision_id = e.original_decision_id
+        WHERE e.kind = 'DUPLICATE_RETURNED' AND e.result <> 'REQUEST_IN_PROGRESS'
+          AND d.decision_id IS NULL""",
+    # The answer recorded for a duplicate is the reason code the original decision stored.
+    "DUPLICATE_DISAGREES_WITH_DECISION": """
+        SELECT e.event_id FROM request_events AS e
+        JOIN decisions AS d ON d.decision_id = e.original_decision_id
+        WHERE e.kind = 'DUPLICATE_RETURNED' AND e.result <> 'REQUEST_IN_PROGRESS'
+          AND e.result <> d.reason_code""",
+    # An event names the same request, actor and task as the run it points to.
+    "EVENT_DISAGREES_WITH_RUN": """
+        SELECT e.event_id FROM request_events AS e
+        JOIN pipeline_runs AS r ON r.decision_id = e.original_decision_id
+        WHERE r.request_id IS NOT e.request_id OR r.actor_id <> e.actor_id
+           OR r.task_id IS NOT e.task_id""",
 }
 
 

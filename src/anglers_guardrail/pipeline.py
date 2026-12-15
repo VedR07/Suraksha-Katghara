@@ -26,22 +26,31 @@ import uuid
 from collections.abc import Mapping
 from pathlib import Path
 
+from anglers_guardrail import idempotency as idem
 from anglers_guardrail.asec.contracts import Contract, ContractSet, load_contracts
 from anglers_guardrail.asec.engine import AsecOutcome, EngineResult
 from anglers_guardrail.asec.verify import AsecResult, verify
 from anglers_guardrail.audit.reader import (
     AuditUnavailable,
+    RequestRecord,
+    find_request,
     prior_evidence_requests,
     read_audit_row,
 )
 from anglers_guardrail.audit.writer import (
+    REFUSED,
+    WRITTEN,
     DecisionRow,
+    RequestEvent,
     RunRow,
+    claim_run,
     write_decision,
     write_decision_locked,
+    write_decision_status,
+    write_request_event,
     write_run,
 )
-from anglers_guardrail.clock import Clock, FixedClock, to_ts
+from anglers_guardrail.clock import Clock, FixedClock, from_ts, to_ts
 from anglers_guardrail.config import Settings
 from anglers_guardrail.controller.controller import CommitOutcome, commit_allow
 from anglers_guardrail.controller.executors import EXECUTORS
@@ -73,6 +82,13 @@ class PipelineError(RuntimeError):
     """The pipeline refuses to start (bad contracts or policy, unsupported settings)."""
 
 
+class _AlreadyClaimed(Exception):
+    """Another run claimed the request_id between the lookup and this run's insert."""
+
+
+_RERUN = object()  # a repeat of an allowed read: run it again, it cannot happen twice
+
+
 def _raw_text(raw: str | bytes) -> tuple[str, bool]:
     """Text stored in pipeline_runs.proposal_raw, and whether it differs from the input
     (not UTF-8, or over the size cap). A lossy row is not replayable."""
@@ -98,7 +114,7 @@ class Pipeline:
                  registry: Mapping[str, OpSpec] | None = None,
                  readers: Mapping[str, Reader] | None = None, busy_timeout_s: float = 5.0,
                  hash_chain_enabled: bool = False, audit_attempts: int = 3,
-                 audit_backoff_s: float = 0.05) -> None:
+                 audit_backoff_s: float = 0.05, request_min_age_s: float = 60.0) -> None:
         if hash_chain_enabled:
             raise PipelineError("the audit hash chain is not implemented yet (M4a defers it): "
                                 "unset ANGLER_HASH_CHAIN")
@@ -126,6 +142,7 @@ class Pipeline:
         self.busy_timeout_s = busy_timeout_s
         self.audit_attempts = audit_attempts
         self.audit_backoff_s = audit_backoff_s
+        self.request_min_age_s = request_min_age_s  # before a run with no decision is closed
 
     @classmethod
     def from_settings(cls, settings: Settings, *, clock: Clock) -> Pipeline:
@@ -135,11 +152,12 @@ class Pipeline:
     # ── one run ─────────────────────────────────────────────────────────────────────────────
 
     def submit(self, raw: str | bytes, *, actor_id: str, task_id: str, client: str = "cli",
-               model_id: str | None = None, scenario_id: str | None = None) -> PipelineResult:
-        if type(task_id) is not str or not TASK_ID_RE.fullmatch(task_id):
-            raise ValueError("task_id must be 1-64 characters from [A-Za-z0-9_.:-]")
-        if type(actor_id) is not str or not 1 <= len(actor_id) <= 64:
-            raise ValueError("actor_id must be a 1-64 character string")
+               model_id: str | None = None, scenario_id: str | None = None,
+               request_id: str | None = None) -> PipelineResult:
+        """Run one proposal. With a request_id the run claims it (and raises _AlreadyClaimed if
+        another run holds it): call `submit_request` instead, which looks the request up
+        first."""
+        _check_identity(actor_id, task_id)
         latency: dict[str, float] = {}
         t0 = time.perf_counter()
         decision_id = str(uuid.uuid4())
@@ -162,8 +180,12 @@ class Pipeline:
 
         run = RunRow(decision_id, started_at, actor_id, task_id,
                      None if proposal is None else proposal.op, client, model_id, scenario_id,
-                     raw_text)
-        if not write_run(self.db_path, run, busy_timeout_s=self.busy_timeout_s):
+                     raw_text, request_id,
+                     None if request_id is None else idem.request_digest(raw))
+        claim = claim_run(self.db_path, run, busy_timeout_s=self.busy_timeout_s)
+        if claim == REFUSED and request_id is not None:
+            raise _AlreadyClaimed(request_id)
+        if claim != WRITTEN:
             return self._unrecorded(ctx, "AUDIT_UNAVAILABLE", proposal=proposal)
 
         contract = None if proposal is None else self.contracts.get(proposal.op)
@@ -315,6 +337,130 @@ class Pipeline:
                                  attempts=self.audit_attempts, backoff_s=self.audit_backoff_s)
         return decision_id if written else None
 
+    # ── requests (M7.5) ─────────────────────────────────────────────────────────────────────
+
+    def submit_request(self, raw: str | bytes, *, request_id: str, actor_id: str, task_id: str,
+                       client: str = "cli", model_id: str | None = None,
+                       scenario_id: str | None = None
+                       ) -> PipelineResult | idem.StoredResult:
+        """`submit` for a request the agent may repeat. The first run to claim (actor_id,
+        task_id, request_id) owns it. A repeat with the same proposal is answered from the
+        original's audit row and never reaches the pipeline; a repeat with another proposal is
+        a BLOCK IDEMPOTENCY_CONFLICT; a repeat of a run that never got a decision is closed once
+        it is old enough (REQUEST_ABANDONED). An allowed read is the one exception: its text is
+        not kept, and running it again changes nothing, so it runs as a new audited run.
+
+        If the audit trail cannot be read, AuditUnavailable is raised, never a BLOCK: this may
+        be a repeat of a request that executed."""
+        _check_identity(actor_id, task_id)
+        if type(request_id) is not str or not idem.REQUEST_ID_RE.fullmatch(request_id):
+            raise ValueError("request_id must be 32 lowercase hex characters")
+        who = {"actor_id": actor_id, "task_id": task_id, "client": client,
+               "model_id": model_id, "scenario_id": scenario_id}
+        digest = idem.request_digest(raw)
+        for _ in range(4):
+            found = find_request(self.db_path, actor_id=actor_id, task_id=task_id,
+                                 request_id=request_id)
+            if found is None:
+                try:
+                    return self.submit(raw, request_id=request_id, **who)
+                except _AlreadyClaimed:
+                    continue  # another run won the claim: answer as a repeat
+            answer = self._repeat(found, raw, digest, request_id, who)
+            if answer is _RERUN:
+                return self.submit(raw, **who)
+            if answer is not None:
+                return answer
+        raise AuditUnavailable("the request kept changing under the lookup")
+
+    def request_status(self, *, request_id: str, actor_id: str,
+                       task_id: str) -> idem.RequestStatus:
+        """What is known about a request, and the query itself is audited. UNKNOWN does not
+        mean the request will never run: it may still be on its way. Sending it again is safe."""
+        _check_identity(actor_id, task_id)
+        if type(request_id) is not str or not idem.REQUEST_ID_RE.fullmatch(request_id):
+            raise ValueError("request_id must be 32 lowercase hex characters")
+        found = find_request(self.db_path, actor_id=actor_id, task_id=task_id,
+                             request_id=request_id)
+        response = None
+        if found is None:
+            state = idem.UNKNOWN
+        elif not found.decided:
+            state = idem.IN_PROGRESS
+        else:
+            state = idem.DECIDED
+            if not _is_allowed_read(found):
+                response = idem.rebuild_response(read_audit_row(self.db_path, found.decision_id))
+        self._record_event(idem.STATUS_QUERY, request_id, actor_id, task_id,
+                           None if found is None else found.decision_id, state)
+        return idem.RequestStatus(state, response)
+
+    def _repeat(self, found: RequestRecord, raw: str | bytes, digest: str, request_id: str,
+                who: dict[str, object]):
+        """The answer to a repeated request: a StoredResult, a conflict, _RERUN, or None when
+        the lookup should be made again (the original was just closed)."""
+        if found.digest != digest:
+            return self._conflict(found, raw, request_id, who)
+        if found.decided:
+            if _is_allowed_read(found):
+                return _RERUN
+            response = idem.rebuild_response(read_audit_row(self.db_path, found.decision_id))
+            self._record_event(idem.DUPLICATE_RETURNED, request_id, who["actor_id"],
+                               who["task_id"], found.decision_id, response.reason_code)
+            return idem.StoredResult(found.decision_id, response)
+        now = self.clock.now()
+        age = (now - from_ts(found.started_at)).total_seconds()
+        if age < self.request_min_age_s:
+            self._record_event(idem.DUPLICATE_RETURNED, request_id, who["actor_id"],
+                               who["task_id"], found.decision_id, idem.REQUEST_IN_PROGRESS)
+            return idem.StoredResult(found.decision_id, None)
+        # Old enough, and no decision. The decision row is the fence: each run has exactly one,
+        # and an ALLOW's is written in the same transaction as its business write. Writing this
+        # one means the original can never commit; if the original committed first, this insert
+        # is refused and the next lookup finds its real decision.
+        routed = Routed(Verdict.BLOCK, idem.REQUEST_ABANDONED, None,
+                        {"request_id": request_id, "min_age_s": self.request_min_age_s})
+        sealed = _decision_row(found.decision_id, to_ts(now), None, None, None, None, routed,
+                               Verdict.BLOCK, idem.REQUEST_ABANDONED, None, None, None, False,
+                               {})
+        status = write_decision_status(self.db_path, sealed, busy_timeout_s=self.busy_timeout_s,
+                                       attempts=self.audit_attempts,
+                                       backoff_s=self.audit_backoff_s)
+        if status not in (WRITTEN, REFUSED):
+            raise AuditUnavailable("could not close the unfinished request")
+        return None
+
+    def _conflict(self, found: RequestRecord, raw: str | bytes, request_id: str,
+                  who: dict[str, object]) -> PipelineResult:
+        """A different proposal under a claimed request_id: BLOCK, audited as a run of its own
+        (without the request_id, which the original holds)."""
+        decision_id = str(uuid.uuid4())
+        raw_text, lossy = _raw_text(raw)
+        ctx = {"decision_id": decision_id, "actor_id": who["actor_id"],
+               "task_id": who["task_id"], "client": who["client"], "proposal_raw": raw_text}
+        at = to_ts(self.clock.now())
+        run = RunRow(decision_id, at, who["actor_id"], who["task_id"], None, who["client"],
+                     who["model_id"], who["scenario_id"], raw_text)
+        if not write_run(self.db_path, run, busy_timeout_s=self.busy_timeout_s):
+            return self._unrecorded(ctx, "AUDIT_UNAVAILABLE")
+        reasons = {"request_id": request_id, "conflicts_with": found.decision_id}
+        routed = Routed(Verdict.BLOCK, idem.IDEMPOTENCY_CONFLICT, None, reasons)
+        row = _decision_row(decision_id, at, None, None, None, None, routed, Verdict.BLOCK,
+                            idem.IDEMPOTENCY_CONFLICT, None, None, None, lossy, {})
+        if not write_decision(self.db_path, row, busy_timeout_s=self.busy_timeout_s,
+                              attempts=self.audit_attempts, backoff_s=self.audit_backoff_s):
+            return self._unrecorded(ctx, "AUDIT_UNAVAILABLE")
+        return self._unrecorded(ctx, idem.IDEMPOTENCY_CONFLICT, reasons=reasons, written=True)
+
+    def _record_event(self, kind: str, request_id: str, actor_id: object, task_id: object,
+                      original: str | None, result: str) -> None:
+        event = RequestEvent(str(uuid.uuid4()), to_ts(self.clock.now()), request_id, actor_id,
+                             task_id, original, kind, result)
+        if not write_request_event(self.db_path, event, busy_timeout_s=self.busy_timeout_s,
+                                   attempts=self.audit_attempts,
+                                   backoff_s=self.audit_backoff_s):
+            raise AuditUnavailable("could not record the request event")
+
     def _decided_at(self, commit: CommitOutcome, fallback: str) -> str:
         if commit.engine is not None and commit.engine.evaluated_at != "invalid-clock":
             return commit.engine.evaluated_at
@@ -323,16 +469,29 @@ class Pipeline:
         except (ValueError, TypeError, AttributeError):
             return fallback
 
-    def _unrecorded(self, ctx: dict[str, str], reason: str,
-                    proposal: Proposal | None = None) -> PipelineResult:
-        """BLOCK with no audit rows (the run could not even be recorded): nothing executed."""
+    def _unrecorded(self, ctx: dict[str, str], reason: str, proposal: Proposal | None = None,
+                    *, reasons: dict[str, object] | None = None,
+                    written: bool = False) -> PipelineResult:
+        """A BLOCK that executed nothing. By default it has no audit rows (the run could not even
+        be recorded); `written` is for a BLOCK whose rows were written by the caller."""
         return PipelineResult(
             decision_id=ctx["decision_id"], actor_id=ctx["actor_id"], task_id=ctx["task_id"],
             client=ctx["client"], proposal_raw=ctx["proposal_raw"], proposal=proposal,
             parse_error=None, contract_hash=None, policy_hash=None, risk=None, asec=None,
             commit_engine=None, commit_evidence=None, routed_verdict=Verdict.BLOCK,
-            final_verdict=Verdict.BLOCK, reason_code=reason, reasons={}, execution=None,
-            audit_status="MISSING", audit_row=None)
+            final_verdict=Verdict.BLOCK, reason_code=reason, reasons=dict(reasons or {}),
+            execution=None, audit_status="WRITTEN" if written else "MISSING", audit_row=None)
+
+
+def _check_identity(actor_id: str, task_id: str) -> None:
+    if type(task_id) is not str or not TASK_ID_RE.fullmatch(task_id):
+        raise ValueError("task_id must be 1-64 characters from [A-Za-z0-9_.:-]")
+    if type(actor_id) is not str or not 1 <= len(actor_id) <= 64:
+        raise ValueError("actor_id must be a 1-64 character string")
+
+
+def _is_allowed_read(found: RequestRecord) -> bool:
+    return found.effect == "read" and found.final_verdict == "ALLOW"
 
 
 def _ms(t: float) -> float:

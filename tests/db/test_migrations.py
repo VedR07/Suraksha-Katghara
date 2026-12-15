@@ -19,14 +19,55 @@ from anglers_guardrail.db.migrate import (
 EXPECTED_TABLES = {
     "actors", "actor_permissions", "customers", "orders", "approvals", "change_requests",
     "refunds", "refund_reversals", "customer_address_history", "customer_messages",
-    "pipeline_runs", "decisions",
+    "pipeline_runs", "decisions", "request_events",
     "executions", "schema_migrations",
 }
+
+RUN_SQL = ("INSERT INTO pipeline_runs (decision_id, started_at, actor_id, client, proposal_raw,"
+           " task_id, request_id, request_digest) "
+           "VALUES (?, '2026-06-01T12:00:00Z', ?, 'test', '{}', ?, ?, ?)")
+EVENT_SQL = ("INSERT INTO request_events (event_id, recorded_at, request_id, actor_id, task_id,"
+             " original_decision_id, kind, result) "
+             "VALUES (?, '2026-06-01T12:00:00Z', ?, 'ACT-1001', 't', ?, ?, ?)")
+RID, RID2, DG = "a" * 32, "b" * 32, "d" * 64
+U = [f"00000000-0000-4000-8000-{i:012d}" for i in range(1, 9)]
+
+
+def test_003_request_ids_are_checked_and_unique_per_actor_task(raw) -> None:
+    raw.execute(RUN_SQL, (U[0], "ACT-1001", "t", RID, DG))
+    with pytest.raises(sqlite3.IntegrityError):
+        raw.execute(RUN_SQL, (U[1], "ACT-1001", "t", RID, DG))
+    raw.execute(RUN_SQL, (U[1], "ACT-1001", "t2", RID, DG))
+    raw.execute(RUN_SQL, (U[2], "ACT-1002", "t", RID, DG))
+    for bad in ("A" * 32, "a" * 31, "g" * 32, ""):
+        with pytest.raises(sqlite3.IntegrityError):
+            raw.execute(RUN_SQL, (U[3], "ACT-1001", "x", bad, DG))
+    with pytest.raises(sqlite3.IntegrityError):
+        raw.execute(RUN_SQL, (U[3], "ACT-1001", "x", RID2, "D" * 64))
+
+
+def test_003_runs_without_a_request_id_are_not_constrained(raw) -> None:
+    for u in U[:3]:
+        raw.execute(RUN_SQL, (u, "ACT-1001", "t", None, None))
+
+
+def test_003_request_events_are_checked(raw) -> None:
+    raw.execute(RUN_SQL, (U[0], "ACT-1001", "t", RID, DG))
+    raw.execute(EVENT_SQL, (U[4], RID, U[0], "DUPLICATE_RETURNED", "ALLOW_X"))
+    raw.execute(EVENT_SQL, (U[5], RID, None, "STATUS_QUERY", "UNKNOWN"))
+    with pytest.raises(sqlite3.IntegrityError):  # a duplicate names its original
+        raw.execute(EVENT_SQL, (U[6], RID, None, "DUPLICATE_RETURNED", "X"))
+    with pytest.raises(sqlite3.IntegrityError):  # unknown kind
+        raw.execute(EVENT_SQL, (U[6], RID, None, "OTHER", "X"))
+    with pytest.raises(sqlite3.IntegrityError):  # result charset
+        raw.execute(EVENT_SQL, (U[6], RID, None, "STATUS_QUERY", "bad result"))
+    with pytest.raises(sqlite3.IntegrityError):  # original must be a real run
+        raw.execute(EVENT_SQL, (U[6], RID, U[7], "DUPLICATE_RETURNED", "X"))
 
 
 def test_fresh_migrate_applies_all_in_wal_mode(tmp_path, clock) -> None:
     path = tmp_path / "x.db"
-    assert migrate(path, clock=clock) == [1, 2]
+    assert migrate(path, clock=clock) == [1, 2, 3]
     conn = migration_conn(path)
     assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
     applied = conn.execute("SELECT version, sha256 FROM schema_migrations ORDER BY version")

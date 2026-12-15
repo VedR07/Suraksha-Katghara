@@ -48,6 +48,18 @@ class Reply:
         return {"status": self.status, "code": self.code, "response": self.response}
 
 
+@dataclass(frozen=True)
+class StatusReply:
+    """The answer to a status query. `status` is RESPONSE, ERROR, OUTCOME_UNKNOWN or
+    SERVICE_UNAVAILABLE as for a Reply; `state` (UNKNOWN, IN_PROGRESS or DECIDED) is set only
+    with RESPONSE."""
+
+    status: str
+    state: str | None = None
+    response: dict[str, object] | None = None
+    code: str | None = None
+
+
 class AgentClient:
     def __init__(self, credentials: Credentials, *, connect_timeout: float = 10.0,
                  reply_timeout: float = 60.0) -> None:
@@ -94,15 +106,13 @@ class AgentClient:
     def __exit__(self, *exc: object) -> None:
         self.close()
 
-    def submit(self, proposal: str, *, request_id: str | None = None) -> Reply:
-        """Send one raw proposal. Never raises."""
-        request_id = secrets.token_hex(16) if request_id is None else request_id
+    def _exchange(self, body: bytes) -> dict[str, object] | Reply:
+        """Send one frame and read the answer. A Reply means no usable answer. Never raises."""
         if self._sock is None:
             try:
                 self.connect()
             except (p.ProtocolError, OSError):
                 return Reply(SERVICE_UNAVAILABLE)
-        body = p.encode({"type": "submit", "request_id": request_id, "proposal": proposal})
         if len(body) > p.MAX_FRAME_BYTES:
             return Reply(ERROR, code=p.FRAME_TOO_LARGE)  # not sent
         try:
@@ -120,10 +130,40 @@ class AgentClient:
                                 p.SESSION_REVOKED):
                     self.close()
                 return Reply(ERROR, code=err.code)
-            reply = p.ResponseDoc.model_validate(data)
-            if reply.request_id != request_id:
-                raise p.ProtocolError("reply to another request")
         except (p.ProtocolError, ValidationError, OSError):
             self.close()
             return Reply(OUTCOME_UNKNOWN)
+        return data
+
+    def submit(self, proposal: str, *, request_id: str | None = None) -> Reply:
+        """Send one raw proposal under a request_id (one per logical action; send the same one
+        again to repeat that action). Never raises."""
+        request_id = secrets.token_hex(16) if request_id is None else request_id
+        out = self._exchange(p.encode({"type": "submit", "request_id": request_id,
+                                       "proposal": proposal}))
+        if isinstance(out, Reply):
+            return out
+        try:
+            reply = p.ResponseDoc.model_validate(out)
+            if reply.request_id != request_id:
+                raise p.ProtocolError("reply to another request")
+        except (p.ProtocolError, ValidationError):
+            self.close()
+            return Reply(OUTCOME_UNKNOWN)
         return Reply(RESPONSE, response=reply.response.model_dump())
+
+    def status(self, request_id: str) -> StatusReply:
+        """Ask what became of an earlier request. Never raises."""
+        out = self._exchange(p.encode({"type": "status", "request_id": request_id}))
+        if isinstance(out, Reply):
+            return StatusReply(out.status, code=out.code)
+        try:
+            reply = p.StatusReplyDoc.model_validate(out)
+            if reply.request_id != request_id:
+                raise p.ProtocolError("reply to another request")
+        except (p.ProtocolError, ValidationError):
+            self.close()
+            return StatusReply(OUTCOME_UNKNOWN)
+        return StatusReply(RESPONSE, state=reply.state,
+                           response=None if reply.response is None
+                           else reply.response.model_dump())

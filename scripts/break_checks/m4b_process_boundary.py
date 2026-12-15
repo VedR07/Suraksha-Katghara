@@ -39,9 +39,11 @@ BREAKS = [
     Break("(4) extra message keys allowed", PROTOCOL,
           "    if IDENTITY_KEYS & set(data):\n"
           "        return Violation(IDENTITY_CLAIM_REJECTED, IDENTITY_CLAIM_REJECTED, False)\n"
-          "    if set(data) - set(SubmitDoc.model_fields):\n"
+          "    doc = StatusDoc if data.get(\"type\") == \"status\" else SubmitDoc\n"
+          "    if set(data) - set(doc.model_fields):\n"
           "        return Violation(PROTOCOL_VIOLATION, PROTOCOL_VIOLATION, False)\n",
-          "    data = {k: v for k, v in data.items() if k in SubmitDoc.model_fields}\n",
+          "    doc = StatusDoc if data.get(\"type\") == \"status\" else SubmitDoc\n"
+          "    data = {k: v for k, v in data.items() if k in doc.model_fields}\n",
           tests=("tests/service",)),
     Break("(5) identity rejection not audited", SERVER,
           "            self._record(session, body, request.reason)\n", "",
@@ -87,7 +89,10 @@ BREAKS = [
           '                row = decide()\n                conn.execute("BEGIN IMMEDIATE")\n',
           tests=("tests/service",)),
     Break("(14) a lost reply reported as BLOCK", CLIENT,
-          "            self.close()\n            return Reply(OUTCOME_UNKNOWN)\n",
+          "        except (p.ProtocolError, ValidationError):\n"
+          "            self.close()\n            return Reply(OUTCOME_UNKNOWN)\n"
+          "        return Reply(RESPONSE, response=reply.response.model_dump())\n",
+          "        except (p.ProtocolError, ValidationError):\n"
           "            self.close()\n"
           '            return Reply(RESPONSE, response={"verdict": "BLOCK"})\n',
           tests=("tests/service",)),

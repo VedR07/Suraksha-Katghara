@@ -21,8 +21,8 @@ BREAKS = [
           "",
           tests=("tests/db",)),
     Break("(b) allow audit_writer_conn to UPDATE decisions", POLICY,
-          "    insert: [pipeline_runs, decisions]\n",
-          "    insert: [pipeline_runs, decisions]\n    update:\n      decisions: "
+          "    insert: [pipeline_runs, decisions, request_events]\n",
+          "    insert: [pipeline_runs, decisions, request_events]\n    update:\n      decisions: "
           + DECISION_COLS + "\n",
           tests=("tests/db",)),
     Break("(c) remove the tier IS NOT NULL check", SQL,

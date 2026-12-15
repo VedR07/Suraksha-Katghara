@@ -40,6 +40,12 @@ def event_text(event: dict[str, object]) -> str:
     elif kind == "deferred":
         lines = [f"deferred  {_clip(event['tool'], 80)} {_clip(event['arguments'])}  "
                  "(not submitted: one call per turn)"]
+    elif kind == "status":
+        lines = [f"status    request {_clip(event['request_id'], 40)}: "
+                 f"{_clip(event['state'] or event['status'], 40)}"]
+    elif kind == "resubmit":
+        lines = [f"resubmit  request {_clip(event['request_id'], 40)} "
+                 "(the service had never seen it)"]
     elif kind == "end":
         lines = ["", f"── end: {event['stop']} after {event['turns']} model turns, "
                      f"{event['submissions']} submissions"]

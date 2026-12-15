@@ -196,11 +196,11 @@ def test_malformed_requests_are_refused_and_audited(service, db, raw, body) -> N
 
 def test_unknown_field_is_refused_but_the_connection_stays(service, db, raw) -> None:
     sock = connect_raw(service.open_session(actor_id="ACT-1001", task_id="t1"))
-    send(sock, {"type": "submit", "request_id": "r1", "proposal": refund(), "force": True})
+    send(sock, {"type": "submit", "request_id": "1" * 32, "proposal": refund(), "force": True})
     assert read(sock)["code"] == p.PROTOCOL_VIOLATION
-    send(sock, {"type": "submit", "request_id": "r2", "proposal": refund()})
+    send(sock, {"type": "submit", "request_id": "2" * 32, "proposal": refund()})
     reply = read(sock)
-    assert reply["request_id"] == "r2" and reply["response"]["verdict"] == "ALLOW"
+    assert reply["request_id"] == "2" * 32 and reply["response"]["verdict"] == "ALLOW"
     sock.close()
     decision_id = raw.execute("SELECT decision_id FROM decisions WHERE reason_code = ?",
                               (p.PROTOCOL_VIOLATION,)).fetchone()[0]

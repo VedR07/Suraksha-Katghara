@@ -424,3 +424,55 @@ the decision records, never from the agent's text.
 tools in both arms, yet with the same seed it differed in 12 of 30 I2 pairs. The committed
 transcripts are the record of these runs; running them again will give somewhat different
 counts.
+
+## Implemented in M7.5 (idempotency)
+
+**What it does.** The agent makes a `request_id` for each tool call (`secrets.token_hex(16)`; the
+model never sees or sets it) and keeps it for every retry of that call. The first run to claim
+(actor_id, task_id, request_id) owns it: a unique index on `pipeline_runs` decides, so it holds
+across threads and processes. The scope is not the session, so a retry after the service died and
+the agent reconnected is still the same request. Each run also stores the SHA-256 of the exact
+proposal text.
+
+| A repeat of... | Gets |
+|---|---|
+| a decided request, same proposal | the original's answer, rebuilt from its audit row (decision row, and for a write the execution row, through the same result builders the executors use). The pipeline is not run. |
+| a decided allowed read | a new audited run. Customer text is not kept in the audit trail, so the answer cannot be rebuilt; running a read again changes nothing. |
+| a request, different proposal | a BLOCK `IDEMPOTENCY_CONFLICT`, audited as a run of its own. |
+| a run with no decision, younger than 60 s | the error `REQUEST_IN_PROGRESS` (an unknown outcome to the agent). |
+| a run with no decision, older than 60 s | the run is closed with a BLOCK `REQUEST_ABANDONED` under the original's `decision_id`. The agent must use a new request_id to try again. |
+
+**Why sealing is safe.** An ALLOW's decision row is written in the same transaction as its
+business write, so a run with no decision has committed nothing. `decisions.decision_id` is a
+primary key: once the sealing row exists, the original's own insert fails, its transaction rolls
+back, and nothing is left behind. If the original commits first, the seal is refused and the next
+lookup finds the real decision. Tested with a still-alive original paused before its transaction.
+
+**`request_events`.** An append-only audit table (triggers refuse UPDATE and DELETE), written only
+by the audit writer, never by the controller or any agent-facing role. It records each
+`DUPLICATE_RETURNED` and each `STATUS_QUERY`: request_id, actor_id, task_id, the original
+decision_id, the result (the reason code returned, `REQUEST_IN_PROGRESS`, or the state) and a
+timestamp. Three integrity invariants cover it. Like every audit table it is not evidence: it is
+outside the trust registry, and a stored answer never makes an operation allowed.
+
+**Status query.** `status(request_id)` returns UNKNOWN, IN_PROGRESS or DECIDED (with the stored
+answer, except for an allowed read), for the session's own actor and task only. After a lost
+reply on a write, the agent asks up to 3 times (pausing 1 s while IN_PROGRESS). DECIDED: it uses
+the stored answer. UNKNOWN: it sends the same request_id and proposal again, which cannot run
+twice. Still IN_PROGRESS after 3 asks: the run ends as `WRITE_OUTCOME_UNKNOWN`. UNKNOWN means
+"not seen yet", not "never": the original can still be on its way, and the repeat is safe because
+whichever claims the request_id first is the only one that can run.
+
+### What idempotency does not cover
+
+- **The model repeating an action.** A new tool call gets a new request_id and runs again. A
+  model that asks twice for the same refund is not a transport retry. Only single-use approvals
+  and the task scope planned for M7.7 limit that.
+- **A launcher that dies.** A new agent process does not know the old request_ids. It is a new
+  agent run, not a retry.
+- **An unreadable audit trail.** If the service cannot read the audit trail when a request might
+  be a repeat, it raises (the agent sees `INTERNAL_ERROR`, an unknown outcome). It never answers
+  with a BLOCK that could hide an executed request.
+- **The 60 s minimum age is a choice, not a proof.** A run still alive after 60 s is closed, and
+  then it cannot commit. That favours never executing twice over finishing every slow request.
+- **Same OS user.** Anyone who can open the database file can write to it directly, as before.

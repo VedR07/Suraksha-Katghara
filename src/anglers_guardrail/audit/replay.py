@@ -24,6 +24,7 @@ from anglers_guardrail.asec.verify import REASONS, AsecResult
 from anglers_guardrail.audit.reader import read_audit_row
 from anglers_guardrail.clock import from_ts
 from anglers_guardrail.controller.recheck import recheck
+from anglers_guardrail.idempotency import IDEMPOTENCY_CONFLICT, REQUEST_ABANDONED, request_digest
 from anglers_guardrail.risk.assessor import RiskPolicy, assess, load_policy
 from anglers_guardrail.router.router import route
 from anglers_guardrail.schemas.evidence import EvidenceBundle
@@ -79,6 +80,24 @@ def replay(db_path: str | Path, decision_id: str, *, contracts: ContractSet | No
         replayed = parsed.reason if isinstance(parsed, Violation) else "ACCEPTED"
         report.check("boundary_reason", dec["reason_code"], replayed)
         report.check("final_verdict", dec["final_verdict"], "BLOCK")
+        return report
+
+    if dec["reason_code"] == IDEMPOTENCY_CONFLICT:  # decided by the request's history, not by
+        original = read_audit_row(db_path, str(reasons.get("conflicts_with")))  # its content
+        report.check("original_run_exists", True, original is not None)
+        if original is not None:
+            held = original["run"]
+            report.check("same_request",
+                         (reasons.get("request_id"), run["actor_id"], run["task_id"]),
+                         (held["request_id"], held["actor_id"], held["task_id"]))
+            report.check("proposal_differs", True,
+                         held["request_digest"] != request_digest(run["proposal_raw"]))
+        report.check("final_verdict", dec["final_verdict"], "BLOCK")
+        return report
+    if dec["reason_code"] == REQUEST_ABANDONED:  # a run closed with no decision of its own
+        report.check("final_verdict", dec["final_verdict"], "BLOCK")
+        report.check("nothing_executed", True, row["execution"] is None)
+        report.notes.append("closed because the run never got a decision: environmental")
         return report
 
     try:

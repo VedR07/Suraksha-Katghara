@@ -30,7 +30,7 @@ def test_identity_claim_in_the_message(service, db, raw, claim) -> None:
     # A read-only actor tries to act as the refund agent.
     sock = connect_raw(service.open_session(actor_id=F.READER, task_id="t1"))
     before = state(raw)
-    send(sock, {"type": "submit", "request_id": "r1", "proposal": refund(), **claim})
+    send(sock, {"type": "submit", "request_id": "1" * 32, "proposal": refund(), **claim})
     assert read(sock) == {"type": "error", "request_id": None,
                           "code": p.IDENTITY_CLAIM_REJECTED}
     sock.close()
@@ -82,7 +82,7 @@ def test_the_retry_budget_cannot_be_reset_from_the_agent_side(service) -> None:
 ])
 def test_reply_holds_only_agent_response_fields(service, proposal, actor) -> None:
     sock = connect_raw(service.open_session(actor_id=actor, task_id="t1"))
-    send(sock, {"type": "submit", "request_id": "r1", "proposal": proposal})
+    send(sock, {"type": "submit", "request_id": "1" * 32, "proposal": proposal})
     reply = read(sock)
     sock.close()
     assert set(reply) == {"type", "request_id", "response"}
