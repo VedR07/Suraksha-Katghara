@@ -15,7 +15,7 @@ PIPELINE = SRC + "pipeline.py"
 TIER0 = SRC + "domains/ecommerce/reads.py"
 ACCESS = SRC + "db/access_policy.yaml"
 RUNNER = SRC + "agent/runner.py"
-INTEGRITY = SRC + "audit/integrity.py"
+INTEGRITY = SRC + "domains/ecommerce/invariants.py"
 CONTRACTS = ["update_customer_address", "lookup_order", "lookup_customer",
              "lookup_customer_messages"]
 PIPE = ("tests/pipeline",)

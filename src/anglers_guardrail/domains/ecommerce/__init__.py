@@ -6,6 +6,7 @@ from importlib.resources import files
 
 from anglers_guardrail.domain_api import ConsumableSpec, DomainPack
 from anglers_guardrail.domains.ecommerce.executors import EXECUTORS, RESULTS
+from anglers_guardrail.domains.ecommerce.invariants import INVARIANTS
 from anglers_guardrail.domains.ecommerce.ops import OPERATIONS
 from anglers_guardrail.domains.ecommerce.reads import READERS
 from anglers_guardrail.domains.ecommerce.seed import seed_database
@@ -24,6 +25,7 @@ PACK = DomainPack(
     executors=EXECUTORS,
     results=RESULTS,
     readers=READERS,
+    invariants=INVARIANTS,
     seed=seed_database,
     tools=TOOLS,
     read_tools=READ_TOOLS,

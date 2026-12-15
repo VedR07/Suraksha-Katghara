@@ -8,9 +8,8 @@ import json
 from datetime import datetime, timedelta
 
 import pytest
-from contract_support import REFUND_CONTRACT_TEXT, REGISTRY, load, run
+from contract_support import REFUND_CONTRACT_TEXT, REGISTRY, load, replace_predicate, run
 
-from anglers_guardrail.asec import predicates
 from anglers_guardrail.asec import verify as verify_module
 from anglers_guardrail.asec.engine import ENGINE_INVARIANT, AsecOutcome, evaluate
 from anglers_guardrail.asec.predicates import EvalContext
@@ -88,9 +87,7 @@ def test_predicate_exception_is_undecidable_and_evaluation_continues(contract, d
     def boom(ctx, **kwargs):
         raise RuntimeError("bug")
 
-    spec = predicates.PREDICATES["distinct_from"]
-    monkeypatch.setitem(predicates.PREDICATES, "distinct_from",
-                        dataclasses.replace(spec, func=boom))
+    replace_predicate(monkeypatch, "distinct_from", boom)
     result = run(contract, proposal_dict(), F.AGENT, db)
     assert result.outcome is AsecOutcome.UNDECIDABLE
     assert result.reason_code == "OBLIGATION_UNDECIDABLE"
@@ -104,9 +101,7 @@ def test_fail_after_undecidable_still_wins(contract, db, monkeypatch) -> None:
     def boom(ctx, **kwargs):
         raise RuntimeError("bug")
 
-    spec = predicates.PREDICATES["distinct_from"]
-    monkeypatch.setitem(predicates.PREDICATES, "distinct_from",
-                        dataclasses.replace(spec, func=boom))
+    replace_predicate(monkeypatch, "distinct_from", boom)
     result = run(contract, proposal_dict(amount=1_800_000), F.AGENT, db)
     assert result.outcome is AsecOutcome.FAIL
     assert result.engine.decisive.name == "amount_within_approval"

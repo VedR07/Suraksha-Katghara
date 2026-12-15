@@ -29,13 +29,12 @@ from datetime import UTC, datetime
 from enum import StrEnum
 
 from anglers_guardrail.clock import from_ts, to_ts
+from anglers_guardrail.domain_api import default_domain
 from anglers_guardrail.schemas.decisions import PredicateOutcome
 from anglers_guardrail.schemas.evidence import EvidenceRecord
 
 PASS, FAIL, UNDECIDABLE = PredicateOutcome.PASS, PredicateOutcome.FAIL, PredicateOutcome.UNDECIDABLE
 
-# Tables whose rows are single-use and consumed by the controller.
-CONSUMABLE_TABLES = frozenset({"approvals", "change_requests"})
 PERMISSION_RE = re.compile(r"[a-z][a-z_]*\.[a-z][a-z_]*")
 NORMALIZE_MODES = frozenset({"none", "text"})
 
@@ -54,6 +53,21 @@ PREDICATE_ERROR = "PREDICATE_ERROR"
 @dataclass(frozen=True)
 class EvalContext:
     now: datetime  # from the trusted clock; must be timezone-aware
+    # What the enabled domain declares. None: the default domain's. An explicitly empty mapping
+    # means nothing is single-use / no predicate exists, and every such check fails closed.
+    consumables: Mapping[str, object] | None = None
+    predicates: Mapping[str, PredicateSpec] | None = None
+
+
+def consumable_tables(ctx: object) -> frozenset[str]:
+    """The tables whose rows are single-use, from the context or the default domain."""
+    declared = getattr(ctx, "consumables", None)
+    return frozenset(default_domain().consumables if declared is None else declared)
+
+
+def _predicate_table(ctx: object) -> Mapping[str, PredicateSpec]:
+    declared = getattr(ctx, "predicates", None)
+    return default_domain().predicates if declared is None else declared
 
 
 @dataclass(frozen=True)
@@ -107,6 +121,7 @@ class ArgSpec:
     required: bool = True
     const_values: frozenset[object] | None = None  # allowed constants, if restricted
     record_tables: frozenset[str] | None = None  # for RECORD args: allowed tables
+    consumable_record: bool = False  # RECORD arg: a table the domain declares single-use
     needs_permissions: bool = False  # RECORD arg must be loaded with `permissions: true`
 
 
@@ -343,7 +358,7 @@ def unused(ctx: EvalContext, *, record: EvidenceRecord) -> PredicateResult:
     shown = [_show(record)]
     try:
         rec = _found(record)
-        if rec.table not in CONSUMABLE_TABLES:
+        if rec.table not in consumable_tables(ctx):
             raise _Undecidable(WRONG_TYPE, f"{rec.table} is not single-use")
         if not all(c in rec.row for c in _USE_COLUMNS):
             raise _Undecidable(EVIDENCE_UNAVAILABLE, "use columns were not loaded")
@@ -444,7 +459,7 @@ PREDICATES: Mapping[str, PredicateSpec] = {
             ArgSpec("not_before", _V, _TRUSTED, _TS, required=False),
         )),
         PredicateSpec("unused", unused, (
-            ArgSpec("record", _R, _TRUSTED, record_tables=CONSUMABLE_TABLES),
+            ArgSpec("record", _R, _TRUSTED, consumable_record=True),
         )),
         PredicateSpec("matches_exactly", matches_exactly, (
             ArgSpec("actual", _V, _CLAIM, _SCALAR),
@@ -463,7 +478,7 @@ def call_predicate(name: str, ctx: EvalContext,
                    args: Mapping[str, Operand | EvidenceRecord]) -> PredicateResult:
     """Run one predicate fail-closed: an unknown predicate, wrong arguments, an exception or a
     malformed return value all become UNDECIDABLE."""
-    spec = PREDICATES.get(name)
+    spec = _predicate_table(ctx).get(name)
     if spec is None:
         return PredicateResult(name, UNDECIDABLE, "?", (), UNKNOWN_PREDICATE)
     required = {a.name for a in spec.args if a.required}

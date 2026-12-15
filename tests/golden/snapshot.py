@@ -39,13 +39,21 @@ def _jsonable(value: object) -> object:
     return repr(value)
 
 
+def _arg_json(arg: object, consumables: Mapping[str, object]) -> object:
+    """An argument spec as the baseline renders it: a record argument that must be single-use
+    shows the tables the domain declares single-use as `record_tables`."""
+    rendered = _jsonable(arg)
+    if rendered.pop("consumable_record"):
+        rendered["record_tables"] = sorted(consumables)
+    return rendered
+
+
 def _sources() -> dict[str, object]:
     """The pieces, fetched from where the code keeps them (pre-refactor locations)."""
     from anglers_guardrail.asec.contracts import TrustRegistry, load_contracts
-    from anglers_guardrail.asec.predicates import CONSUMABLE_TABLES, PREDICATES
-    from anglers_guardrail.audit.integrity import _INVARIANT_SQL
     from anglers_guardrail.db.connections import load_access_policy, schema_catalog
     from anglers_guardrail.db.migration_files import load_migrations
+    from anglers_guardrail.domain_api import default_domain
     from anglers_guardrail.domains.ecommerce.executors import EXECUTORS, RESULTS
     from anglers_guardrail.domains.ecommerce.ops import OPERATIONS
     from anglers_guardrail.domains.ecommerce.reads import READERS
@@ -60,9 +68,9 @@ def _sources() -> dict[str, object]:
         "operations": OPERATIONS,
         "catalog": schema_catalog(),
         "trust": TrustRegistry.from_access_policy(),
-        "consumables": CONSUMABLE_TABLES,
-        "predicates": PREDICATES,
-        "invariants": _INVARIANT_SQL,
+        "consumables": default_domain().consumables,
+        "predicates": default_domain().predicates,
+        "invariants": default_domain().invariants,
         "executors": EXECUTORS,
         "results": RESULTS,
         "readers": READERS,
@@ -82,8 +90,10 @@ def compute() -> dict[str, object]:
                "refs": spec.refs_model.model_json_schema()}
         for name, spec in s["operations"].items()}
     predicates = {
-        name: {"args": _jsonable(spec.args), "same_type": _jsonable(spec.same_type)}
+        name: {"args": [_arg_json(a, s["consumables"]) for a in spec.args],
+               "same_type": _jsonable(spec.same_type)}
         for name, spec in s["predicates"].items()}
+    invariants = s["invariants"]
     # What the contract loader treats as scoped by an `operation` column (rule L10).
     catalog = s["catalog"]
     scoped = sorted(t for t, cols in catalog.tables.items() if "operation" in cols)
@@ -99,8 +109,9 @@ def compute() -> dict[str, object]:
         "consumable_tables": sorted(s["consumables"]),
         "tables_with_operation_column": scoped,
         "predicates": predicates,
-        "invariants": {"order": list(s["invariants"]),
-                       "sql": {k: " ".join(v.split()) for k, v in s["invariants"].items()}},
+        # Not ordered here: the order is pinned by tests/domain/test_invariants.py.
+        "invariants": {"sql": {i.name: " ".join(i.sql.split()) for i in invariants if i.sql},
+                       "checks": sorted(i.name for i in invariants if i.check)},
         "executors": {op: _jsonable(spec) for op, (spec, _fn) in s["executors"].items()},
         "results": sorted(s["results"]),
         "readers": sorted(s["readers"]),

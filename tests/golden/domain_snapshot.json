@@ -2138,18 +2138,8 @@
   }
  },
  "invariants": {
-  "order": [
-   "EXECUTION_WITHOUT_ALLOW",
-   "ALLOW_WITHOUT_ONE_EXECUTION",
-   "DECISION_WITHOUT_RUN",
-   "CONSUMED_WITHOUT_ALLOW",
-   "APPROVAL_WITHOUT_ONE_REFUND",
-   "REFUND_WITHOUT_ALLOW",
-   "CHANGE_REQUEST_WITHOUT_ONE_HISTORY",
-   "HISTORY_WITHOUT_ALLOW",
-   "DUPLICATE_WITHOUT_DECISION",
-   "DUPLICATE_DISAGREES_WITH_DECISION",
-   "EVENT_DISAGREES_WITH_RUN"
+  "checks": [
+   "REFUND_BALANCE"
   ],
   "sql": {
    "ALLOW_WITHOUT_ONE_EXECUTION": "SELECT d.decision_id FROM decisions AS d WHERE d.final_verdict = 'ALLOW' AND d.effect = 'write' AND (SELECT count(*) FROM executions AS e WHERE e.decision_id = d.decision_id) <> 1",

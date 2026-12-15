@@ -137,6 +137,19 @@ class Domain:
                 "shapes": {k: list(v) for k, v in self.tool_shapes.items()}}
 
 
+def consumed_without_allow(consumables: Mapping[str, ConsumableSpec]) -> InvariantSpec:
+    """Every consumed single-use record was consumed by an ALLOW decision. Generic over the
+    declared consumables, so a pack that adds one gets the check without writing it."""
+    union = " UNION ALL ".join(
+        f"SELECT id, used_by_decision_id FROM {table} WHERE used = 1"  # noqa: S608 - declared names
+        for table in consumables)
+    # The table names were checked as plain identifiers by build_domain.
+    return InvariantSpec("CONSUMED_WITHOUT_ALLOW", sql=(
+        f"SELECT x.id FROM ({union}) AS x "  # noqa: S608
+        "LEFT JOIN decisions AS d ON d.decision_id = x.used_by_decision_id "
+        "WHERE d.final_verdict IS NOT 'ALLOW'"))
+
+
 def _dupes(names: Sequence[str]) -> list[str]:
     seen: set[str] = set()
     return sorted({n for n in names if n in seen or seen.add(n)})
@@ -219,6 +232,10 @@ def build_domain(packs: Sequence[DomainPack], core: CoreParts) -> Domain:
     consumables: dict[str, ConsumableSpec] = {}
     for pack in packs:
         for spec in pack.consumables:
+            if not (spec.table.isidentifier() and spec.table.isascii()
+                    and (spec.scope_column is None or spec.scope_column.isidentifier())
+                    and spec.expiry_column.isidentifier()):
+                problems.append(f"consumable {spec.table}: names must be plain identifiers")
             if spec.table in consumables:
                 problems.append(f"consumable {spec.table} declared twice")
             if spec.table not in named["evidence"]:
@@ -251,7 +268,9 @@ def build_domain(packs: Sequence[DomainPack], core: CoreParts) -> Domain:
                 problems.append(f"predicate {spec.name} declared twice")
             predicates[spec.name] = spec
 
-    invariants = [*core.invariants, *(i for p in packs for i in p.invariants)]
+    # Core invariants, then the one generic over the declared consumables, then the packs' own.
+    invariants = [*core.invariants, *([consumed_without_allow(consumables)] if consumables else []),
+                  *(i for p in packs for i in p.invariants)]
     problems += [f"invariant {n} declared twice" for n in _dupes([i.name for i in invariants])]
 
     tools = tuple(t for p in packs for t in p.tools)

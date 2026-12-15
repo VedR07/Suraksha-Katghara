@@ -46,7 +46,6 @@ from anglers_guardrail.schemas.evidence import EvidenceBundle, EvidenceRecord
 from anglers_guardrail.schemas.proposal import Proposal
 from anglers_guardrail.schemas.result import ExecutionRecord
 
-CONSUMABLE_TABLES = frozenset({"approvals", "change_requests"})
 ALLOWED = "ALL_OBLIGATIONS_PASSED"
 
 
@@ -82,7 +81,7 @@ DecisionFactory = Callable[[EngineResult, EvidenceBundle, str], DecisionRow]
 
 def _consume(conn: sqlite3.Connection, table: str, record: EvidenceRecord, decision_id: str,
              decided_at: str) -> None:
-    if table not in CONSUMABLE_TABLES:
+    if table not in default_domain().consumables:
         raise _Rollback("EXECUTION_REJECTED", {"detail": f"{table} is not consumable"})
     cur = conn.execute(
         f"UPDATE {table} SET used = 1, used_at = ?, used_by_decision_id = ?,"  # noqa: S608
