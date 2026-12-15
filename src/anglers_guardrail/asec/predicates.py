@@ -33,7 +33,6 @@ from anglers_guardrail.domain_api import default_domain
 from anglers_guardrail.schemas.decisions import PredicateOutcome
 from anglers_guardrail.schemas.evidence import EvidenceRecord
 from anglers_guardrail.schemas.scope import (
-    ScopeEntry,
     ScopeInvalid,
     canonical_json,
     parse_scope,
@@ -441,19 +440,6 @@ SCOPE_CHECKS = ("operation", "target", "limit")
 CORE_ONLY_PREDICATES = frozenset({"within_task_scope"})
 
 
-def _limit_problem(entry: ScopeEntry, params: Mapping[str, object]) -> str | None:
-    """Why `params` is outside `entry`'s limits, or None when every limit holds."""
-    for name, limit in entry.limits.items():
-        value = params.get(name)
-        if not _is_int(value):
-            return f"params.{name} is missing or not an integer"
-        if limit.max is not None and value > limit.max:
-            return f"params.{name} {value:,} > max {limit.max:,}"
-        if limit.exact is not None and value != limit.exact:
-            return f"params.{name} {value:,} != exact {limit.exact:,}"
-    return None
-
-
 def within_task_scope(ctx: EvalContext, *, scope: EvidenceRecord, proposal: Operand,
                       check: Operand) -> PredicateResult:
     """Is the proposal inside the scope its task was declared with? `check` selects one step of
@@ -503,7 +489,7 @@ def within_task_scope(ctx: EvalContext, *, scope: EvidenceRecord, proposal: Oper
                        f"{target} is not a target this task may {op}")
     if which == "target":
         return _result("within_task_scope", PASS, operator, shown)
-    problems = [_limit_problem(e, params) for e in entries]
+    problems = [e.limit_problem(params) for e in entries]
     if all(p is not None for p in problems):
         return _result("within_task_scope", FAIL, operator, shown, "OUTSIDE_LIMIT", problems[0])
     return _result("within_task_scope", PASS, operator, shown)

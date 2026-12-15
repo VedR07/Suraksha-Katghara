@@ -77,6 +77,10 @@ roles:
       actors: all
       actor_permissions: all
       task_scopes: all
+      # Only to count a task's executions for a scope entry's max_count (controller/
+      # scope_count.py): who ran what where, never a verdict or a reason.
+      executions: [decision_id, op, target_id]
+      pipeline_runs: [decision_id, task_id]
     # Reads allowed only inside the named schema trigger.
     trigger_read:
       executions_require_allow:

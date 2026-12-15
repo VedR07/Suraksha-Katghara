@@ -100,7 +100,16 @@
      "change_requests": "all",
      "customer_address_history": "all",
      "customers": "all",
+     "executions": [
+      "decision_id",
+      "op",
+      "target_id"
+     ],
      "orders": "all",
+     "pipeline_runs": [
+      "decision_id",
+      "task_id"
+     ],
      "refund_reversals": "all",
      "refunds": "all",
      "task_scopes": "all"

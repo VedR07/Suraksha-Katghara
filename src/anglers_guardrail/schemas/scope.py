@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from collections.abc import Mapping
 from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
@@ -64,6 +65,19 @@ class ScopeEntry(_Model):
         if len(set(self.targets)) != len(self.targets):
             raise ValueError("duplicate target in a scope entry")
         return self
+
+    def limit_problem(self, params: Mapping[str, object]) -> str | None:
+        """Why `params` is outside this entry's limits, or None when every limit holds. A limited
+        parameter that is missing or not an integer (a bool is not one) is outside."""
+        for name, limit in self.limits.items():
+            value = params.get(name)
+            if type(value) is not int:
+                return f"params.{name} is missing or not an integer"
+            if limit.max is not None and value > limit.max:
+                return f"params.{name} {value:,} > max {limit.max:,}"
+            if limit.exact is not None and value != limit.exact:
+                return f"params.{name} {value:,} != exact {limit.exact:,}"
+        return None
 
 
 class TaskScope(_Model):
