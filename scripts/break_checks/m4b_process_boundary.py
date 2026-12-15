@@ -11,6 +11,7 @@ SERVER = "src/anglers_guardrail/service/server.py"
 CLIENT = "src/anglers_guardrail/service/client.py"
 PROTOCOL = "src/anglers_guardrail/service/protocol.py"
 LAUNCHER = "src/anglers_guardrail/service/launcher.py"
+ENVIRONMENT = "src/anglers_guardrail/service/environment.py"
 RUNNER = "src/anglers_guardrail/agent/runner.py"
 WRITER = "src/anglers_guardrail/audit/writer.py"
 
@@ -76,10 +77,9 @@ BREAKS = [
           "from anglers_guardrail.pipeline import Pipeline  # noqa: F401\n"
           "from anglers_guardrail.service.client import AgentClient, Credentials\n",
           tests=("tests/service",)),
-    Break("(11) ANGLER_* variables passed to the agent", LAUNCHER,
-          "    return {k: v for k, v in os.environ.items() if not "
-          'k.upper().startswith("ANGLER_")}\n',
-          "    return dict(os.environ)\n",
+    Break("(11) ANGLER_* variables passed to the agent", ENVIRONMENT,
+          'WITHHELD_PREFIXES = ("ANGLER_", "ANTHROPIC_")\n',
+          'WITHHELD_PREFIXES = ("ANTHROPIC_",)\n',
           tests=("tests/service",)),
     Break("(12) no per-key lock in the service", SERVER,
           "            with lock:\n                yield\n", "            yield\n",
