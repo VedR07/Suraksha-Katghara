@@ -353,14 +353,6 @@ async function policies(page) {
 
 const VIEWS = { inbox, lab, live, audit, data, policies };
 
-async function kpis() {
-  const { summary: s } = await api("/api/records");
-  const k = (value, label, tone) => h("div", { class: `kpi ${tone || ""}` }, h("b", {}, value), h("span", {}, label));
-  $("kpis").replaceChildren(
-    k(s.requests, "requests checked"), k(s.stopped, "stopped"),
-    k(s.paid_protected, "paid out, guarded", "ok"), k(s.paid_unprotected, "paid out, unguarded", "bad"));
-}
-
 async function render() {
   $("title").textContent = PAGES[state.page][0];
   $("subtitle").textContent = PAGES[state.page][1];
@@ -370,7 +362,6 @@ async function render() {
   const page = h("div", {});
   try {
     await VIEWS[state.page](page);
-    await kpis();
   } catch (e) { toast(e.message); }
   if (token === render.token) $("page").replaceChildren(page);
 }
