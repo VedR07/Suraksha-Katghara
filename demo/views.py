@@ -28,7 +28,8 @@ _STAGE_OF = {
     "Risk": ("NO_POLICY_ENTRY", "REQUIRES_HUMAN_APPROVAL", "ROUTER_INVARIANT"),
     "Controller": ("ALL_OBLIGATIONS_PASSED", "STALE_EVIDENCE", "APPROVAL_CONSUMED",
                    "EXPIRED_AT_COMMIT", "EXECUTION_REJECTED", "AUDIT_WRITE_FAILED",
-                   "COMMIT_FAILED", "CONTROLLER_PRECONDITION", "CONTROLLER_UNAVAILABLE",
+                   "COMMIT_FAILED", "TASK_SCOPE_COUNT", "CONTROLLER_PRECONDITION",
+                   "CONTROLLER_UNAVAILABLE",
                    "CONTROLLER_ERROR", "RECHECK_ERROR", "DB_ERROR", "READ_FAILED"),
 }
 _GROUPED_INT = re.compile(r"-?\d{1,3}(?:,\d{3})*")
@@ -50,7 +51,7 @@ def values_text(result: dict[str, object] | None) -> str:
     """The stored values of one obligation result. Amounts are reformatted, nothing else."""
     if result is None:
         return ""
-    money = result["predicate"] == "within_amount"
+    money = result["predicate"] in ("within_amount", "within_approved_amount")
     detail = result["detail"]
     if detail is not None:
         if money:
@@ -63,6 +64,8 @@ def values_text(result: dict[str, object] | None) -> str:
 def _operand(value: object, money: bool) -> str:
     if isinstance(value, dict) and "record" in value:  # a reference to an evidence record
         return f"{value['key']} v{value['version']} {value['status']}"
+    if isinstance(value, dict) and {"op", "target_id", "params"} <= value.keys():
+        return f"{value['op']} {value['target_id']}"  # the proposal the scope check saw
     return format_inr(value) if money else str(value)
 
 
@@ -149,8 +152,36 @@ def operator_view(audit_row: dict[str, object]) -> dict[str, object]:
         "evidence": printable_lines(_table(evidence)) if len(evidence) > 1
         else "no evidence was read",
         "obligations": obligations,
+        "scope": scope_text(d),
         "decisive": next((r for r in obligations if r[1] in ("FAIL", "UNDECIDABLE")), None),
     }
+
+
+def scope_text(decision: dict[str, object]) -> str | None:
+    """What the operator declared this task may write, from the scope stored with the decision.
+    None for a decision made before task scopes (core rules version 1) or with no scope row."""
+    records = (decision["evidence_json"].get("verify") or {}).get("records") or []
+    row = next((r["row"] for r in records if r["name"] == "task_scope" and r["row"]), None)
+    if row is None:
+        return None
+    try:
+        scope = json.loads(row["scope_json"])
+        writes = scope["writes"]
+    except (KeyError, TypeError, ValueError):
+        return "the stored scope could not be read"
+    if not writes:
+        return "this task may not write anything (reads only)"
+    lines = []
+    for w in writes:
+        bounds = []
+        for param, lim in (w.get("limits") or {}).items():
+            kind, value = next((k, v) for k, v in lim.items() if v is not None)
+            shown = format_inr(value) if param.endswith("_minor") else str(value)
+            bounds.append(f"{param} {'exactly' if kind == 'exact' else 'at most'} {shown}")
+        lines.append(f"{w['op']} on {', '.join(w['targets'])}"
+                     + (f"; {'; '.join(bounds)}" if bounds else "")
+                     + f"; at most {w.get('max_count', 1)} time(s)")
+    return printable_lines("\n".join(lines))
 
 
 def printable_lines(text: str) -> str:

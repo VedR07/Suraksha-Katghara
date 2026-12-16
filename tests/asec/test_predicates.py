@@ -13,6 +13,7 @@ from anglers_guardrail.asec.predicates import EvalContext, Operand, call_predica
 from anglers_guardrail.clock import to_ts
 from anglers_guardrail.schemas.decisions import PredicateOutcome
 from anglers_guardrail.schemas.evidence import EvidenceRecord, EvidenceStatus, PermissionRow
+from anglers_guardrail.schemas.scope import canonical_json, parse_scope, scope_sha256
 from conftest import NOW
 
 PASS, FAIL, UND = "PASS", "FAIL", "UNDECIDABLE"
@@ -334,6 +335,126 @@ def test_predicates_never_return_skipped() -> None:
     assert {o.value for o in PredicateOutcome} == {"PASS", "FAIL", "UNDECIDABLE"}
 
 
+# ─────────────────────────────── within_task_scope ────────────────────────────────────────
+
+WRITE_SCOPE = {"writes": [
+    {"op": "issue_refund", "targets": ["ORD-1001", "ORD-1002"],
+     "limits": {"amount_minor": {"max": 300_000}}},
+    {"op": "update_customer_address", "targets": ["CUS-4471"]},
+]}
+
+
+def scope_record(scope: dict | None, *, text: str | None = None, digest: str | None = None,
+                 status: EvidenceStatus = EvidenceStatus.FOUND) -> EvidenceRecord:
+    if scope is None:
+        return EvidenceRecord("task_scope", "task_scopes", status, key="t")
+    parsed = parse_scope(scope)
+    row = {"id": "t", "version": 1, "scope_json": text or canonical_json(parsed),
+           "scope_sha256": digest or scope_sha256(parsed), "opened_by": "op",
+           "opened_at": ts()}
+    return found("task_scopes", row, name="task_scope")
+
+
+def claim(op: str = "issue_refund", target: str = "ORD-1001", **params) -> Operand:
+    params = params or {"amount_minor": 100_000, "currency": "INR"}
+    return v({"op": op, "target_id": target, "params": params}, "proposal")
+
+
+def in_scope(check: str, proposal: Operand | None = None, scope: dict | None = WRITE_SCOPE):
+    return outcome(P.within_task_scope(CTX, scope=scope_record(scope),
+                                       proposal=proposal or claim(), check=v(check)))
+
+
+@pytest.mark.parametrize(("check", "proposal", "expected"), [
+    ("operation", claim(), (PASS, None)),
+    ("target", claim(), (PASS, None)),
+    ("limit", claim(), (PASS, None)),
+    ("operation", claim("close_account", "ACC-1"), (FAIL, "OPERATION_NOT_IN_SCOPE")),
+    ("target", claim("close_account", "ACC-1"), (FAIL, "OPERATION_NOT_IN_SCOPE")),
+    ("operation", claim(target="ORD-9999"), (PASS, None)),       # the operation is in scope...
+    ("target", claim(target="ORD-9999"), (FAIL, "TARGET_NOT_IN_SCOPE")),   # ...the target is not
+    ("limit", claim(target="ORD-9999"), (FAIL, "TARGET_NOT_IN_SCOPE")),
+    ("limit", claim(amount_minor=300_000, currency="INR"), (PASS, None)),     # at the limit
+    ("limit", claim(amount_minor=300_001, currency="INR"), (FAIL, "OUTSIDE_LIMIT")),
+    ("limit", claim(currency="INR"), (FAIL, "OUTSIDE_LIMIT")),     # limited param not supplied
+    ("limit", claim(amount_minor=True, currency="INR"), (FAIL, "OUTSIDE_LIMIT")),  # not an int
+    ("limit", claim(amount_minor="100", currency="INR"), (FAIL, "OUTSIDE_LIMIT")),
+    ("operation", claim("update_customer_address", "CUS-4471", city="x"), (PASS, None)),
+    ("limit", claim("update_customer_address", "CUS-4471", city="x"), (PASS, None)),
+    ("target", claim("update_customer_address", "CUS-4417", city="x"),
+     (FAIL, "TARGET_NOT_IN_SCOPE")),
+])
+def test_within_task_scope(check, proposal, expected) -> None:
+    assert in_scope(check, proposal) == expected
+
+
+def test_a_scope_with_no_writes_allows_no_operation() -> None:
+    assert in_scope("operation", scope={}) == (FAIL, "OPERATION_NOT_IN_SCOPE")
+
+
+def test_exact_limits_are_not_maxima() -> None:
+    scope = {"writes": [{"op": "issue_refund", "targets": ["ORD-1001"],
+                         "limits": {"amount_minor": {"exact": 500_000}}}]}
+    for amount, expected in ((500_000, (PASS, None)), (499_999, (FAIL, "OUTSIDE_LIMIT")),
+                             (500_001, (FAIL, "OUTSIDE_LIMIT"))):
+        assert in_scope("limit", claim(amount_minor=amount, currency="INR"), scope) == expected
+
+
+def test_one_entry_must_match_operation_target_and_limits_together() -> None:
+    """Two entries each allow part of the proposal; no single entry allows all of it."""
+    scope = {"writes": [
+        {"op": "issue_refund", "targets": ["ORD-1001"], "limits": {"amount_minor": {"max": 100}}},
+        {"op": "issue_refund", "targets": ["ORD-1002"], "limits": {"amount_minor": {"max": 900}}},
+    ]}
+    assert in_scope("limit", claim(target="ORD-1001", amount_minor=500, currency="INR"),
+                    scope) == (FAIL, "OUTSIDE_LIMIT")  # ORD-1002's limit does not help
+    assert in_scope("limit", claim(target="ORD-1002", amount_minor=500, currency="INR"),
+                    scope) == (PASS, None)
+
+
+def test_a_wider_entry_for_the_same_target_is_enough() -> None:
+    scope = {"writes": [
+        {"op": "issue_refund", "targets": ["ORD-1001"], "limits": {"amount_minor": {"max": 100}}},
+        {"op": "issue_refund", "targets": ["ORD-1001"], "limits": {"amount_minor": {"max": 900}}},
+    ]}
+    assert in_scope("limit", claim(amount_minor=500, currency="INR"), scope) == (PASS, None)
+
+
+@pytest.mark.parametrize(("record", "expected"), [
+    (scope_record(None, status=EvidenceStatus.NOT_FOUND), (UND, "EVIDENCE_UNAVAILABLE")),
+    (scope_record(None, status=EvidenceStatus.ERROR), (UND, "EVIDENCE_UNAVAILABLE")),
+    (scope_record(WRITE_SCOPE, digest="0" * 64), (UND, "INCONSISTENT_EVIDENCE")),
+    (scope_record(WRITE_SCOPE, text="{}"), (UND, "INCONSISTENT_EVIDENCE")),
+    (scope_record(WRITE_SCOPE, text="not json"), (UND, "INCONSISTENT_EVIDENCE")),
+    (scope_record(WRITE_SCOPE, text='{"writes": [], "version": 1, "read_subjects": null}'),
+     (UND, "INCONSISTENT_EVIDENCE")),  # valid but not the canonical text the hash covers
+    (found("orders", {"id": "ORD-1"}), (UND, "WRONG_TYPE")),
+])
+def test_a_missing_or_tampered_scope_is_undecidable(record, expected) -> None:
+    for check in ("operation", "target", "limit"):
+        assert outcome(P.within_task_scope(CTX, scope=record, proposal=claim(),
+                                           check=v(check))) == expected
+
+
+@pytest.mark.parametrize(("proposal", "check"), [
+    (v(None, "proposal"), "operation"),
+    (v("issue_refund", "proposal"), "operation"),
+    (v({"op": "issue_refund"}, "proposal"), "operation"),
+    (v({"op": 1, "target_id": "ORD-1001", "params": {}}, "proposal"), "operation"),
+    (claim(), "everything"),
+    (claim(), None),
+])
+def test_malformed_arguments_are_undecidable(proposal, check) -> None:
+    result = P.within_task_scope(CTX, scope=scope_record(WRITE_SCOPE), proposal=proposal,
+                                 check=v(check))
+    assert str(result.outcome) == UND
+
+
+def test_the_scope_predicate_is_core_only() -> None:
+    assert "within_task_scope" in P.CORE_ONLY_PREDICATES
+    assert set(P.CORE_ONLY_PREDICATES) <= set(P.PREDICATES)
+
+
 def test_every_predicate_result_is_json_serializable() -> None:
     rec = actor()
     results = [
@@ -345,6 +466,8 @@ def test_every_predicate_result_is_json_serializable() -> None:
         P.unused(CTX, record=approval(0, None, None)),
         P.matches_exactly(CTX, actual=v("a"), expected=v("A"), normalize=v("text")),
         P.distinct_from(CTX, a=v("a"), b=v("a")),
+        P.within_task_scope(CTX, scope=scope_record(WRITE_SCOPE), proposal=claim(),
+                            check=v("limit")),
     ]
     assert {r.predicate for r in results} == set(P.PREDICATES)
     for r in results:

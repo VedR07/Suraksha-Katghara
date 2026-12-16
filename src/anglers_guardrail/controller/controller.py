@@ -8,6 +8,8 @@
   C5  re-run the engine on the re-read evidence             -> RECHECK_ERROR
   C6  read_set and re-run check (controller/recheck.py)     -> APPROVAL_CONSUMED |
                                                                STALE_EVIDENCE | EXPIRED_AT_COMMIT
+  C6b the task's max_count, counted under the lock           -> TASK_SCOPE_COUNT
+                                                               (controller/scope_count.py)
   C7  consume the approval/change request (used=0, version) -> APPROVAL_CONSUMED
   C8  executor business write (trusted values)              -> STALE_EVIDENCE |
                                                                EXECUTION_REJECTED
@@ -39,12 +41,21 @@ from anglers_guardrail.audit.writer import DECISION_INSERT_SQL, DecisionRow, dum
 from anglers_guardrail.clock import Clock, to_ts
 from anglers_guardrail.controller.executors import StaleWrite
 from anglers_guardrail.controller.recheck import recheck
+from anglers_guardrail.controller.scope_count import (
+    COUNT_CHECK,
+    COUNT_REASON,
+    executed_count,
+    exhausted,
+    matching_entries,
+    scope_of,
+)
 from anglers_guardrail.db.connections import DatabaseNotReady, controller_conn
 from anglers_guardrail.domain_api import default_domain
 from anglers_guardrail.evidence.resolver import ResolverError, read_evidence
 from anglers_guardrail.schemas.evidence import EvidenceBundle, EvidenceRecord
 from anglers_guardrail.schemas.proposal import Proposal
 from anglers_guardrail.schemas.result import ExecutionRecord
+from anglers_guardrail.schemas.scope import ScopeInvalid
 
 ALLOWED = "ALL_OBLIGATIONS_PASSED"
 
@@ -91,8 +102,26 @@ def _consume(conn: sqlite3.Connection, table: str, record: EvidenceRecord, decis
         raise _Rollback("APPROVAL_CONSUMED", {"detail": f"{table} {record.key} not consumable"})
 
 
+def _check_scope_count(conn: sqlite3.Connection, bundle: EvidenceBundle, proposal: Proposal,
+                       task_id: str | None) -> None:
+    """The task's max_count, counted under the write lock the transaction already holds, so the
+    execution inserted below cannot be raced by a parallel request (C6b)."""
+    try:
+        scope = scope_of(bundle)
+    except ScopeInvalid as exc:
+        raise _Rollback("RECHECK_ERROR", {"error": str(exc)}) from exc
+    if scope is None:  # a contract without core scope rules (replaying an old version only)
+        return
+    entries = matching_entries(scope, proposal)
+    if task_id is None:
+        raise _Rollback(COUNT_REASON, {"failed_check": COUNT_CHECK, "detail": "no task id"})
+    problem = exhausted(entries, [executed_count(conn, task_id, e) for e in entries])
+    if problem is not None:
+        raise _Rollback(COUNT_REASON, problem)
+
+
 def commit_allow(*, db_path: str | Path, contract: Contract, proposal: Proposal, actor_id: str,
-                 decision_id: str, verified: AsecResult, clock: Clock,
+                 task_id: str | None, decision_id: str, verified: AsecResult, clock: Clock,
                  make_decision: DecisionFactory, busy_timeout_s: float) -> CommitOutcome:
     """Run the ALLOW transaction for a proposal the router allowed. Never raises."""
     executors = default_domain().executors
@@ -119,7 +148,8 @@ def commit_allow(*, db_path: str | Path, contract: Contract, proposal: Proposal,
             _checkpoint("after_begin")
             stage = "reread"
             try:
-                bundle = read_evidence(conn, contract, proposal, actor_id=actor_id)
+                bundle = read_evidence(conn, contract, proposal, actor_id=actor_id,
+                                       task_id=task_id)
             except ResolverError as exc:
                 raise _Rollback("DB_BUSY" if exc.busy else "RECHECK_ERROR",
                                 {"error": str(exc)}) from exc
@@ -135,6 +165,8 @@ def commit_allow(*, db_path: str | Path, contract: Contract, proposal: Proposal,
             reason, detail = recheck(contract, verified.evidence, bundle, engine)
             if reason is not None:
                 raise _Rollback(reason, detail)
+            stage = "scope_count"
+            _check_scope_count(conn, bundle, proposal, task_id)
             stage = "consume"
             if contract.consumes is not None:
                 _consume(conn, contract.evidence[contract.consumes].table,
@@ -191,11 +223,11 @@ class SqliteExecutionAdapter:
         self.busy_timeout_s = busy_timeout_s
 
     def commit_allow(self, *, contract: Contract, proposal: Proposal, actor_id: str,
-                     decision_id: str, verified: AsecResult, clock: Clock,
+                     task_id: str | None, decision_id: str, verified: AsecResult, clock: Clock,
                      make_decision: DecisionFactory) -> CommitOutcome:
         return commit_allow(
             db_path=self.db_path, contract=contract, proposal=proposal, actor_id=actor_id,
-            decision_id=decision_id, verified=verified, clock=clock,
+            task_id=task_id, decision_id=decision_id, verified=verified, clock=clock,
             make_decision=make_decision, busy_timeout_s=self.busy_timeout_s)
 
 

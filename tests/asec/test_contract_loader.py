@@ -100,7 +100,9 @@ APPROVAL_LINE = "approval: {table: approvals, key: evidence_refs.approval_id}"
 APPROVER_LINE = "approver: {table: actors,    key: approval.approved_by, permissions: true}"
 ORDER_LINE = "order:    {table: orders,    key: target_id}"
 CURRENCY_ARGS = "{actual: params.currency, expected: order.currency}"
-LIMIT = "limit: approval.max_amount_minor}"
+LIMIT = "limit: approval.max_amount_minor,"
+AMOUNT_ARGS = ("{amount: params.amount_minor, limit: approval.max_amount_minor, "
+               "mode: approval.amount_mode}")
 
 MUTATIONS = {
     # L1
@@ -149,10 +151,10 @@ MUTATIONS = {
                              "DUPLICATE_OBLIGATION"),
     "bad_obligation_name": (R, "  - name: approval_unused", "  - name: Approval-Unused",
                             "BAD_NAME"),
-    "missing_arg": (R, "{amount: params.amount_minor, limit: approval.max_amount_minor}",
+    "missing_arg": (R, AMOUNT_ARGS,
                     "{amount: params.amount_minor}", "MISSING_ARG"),
     "unknown_arg": (R, CURRENCY_ARGS, CURRENCY_ARGS[:-1] + ", strict: order.id}", "UNKNOWN_ARG"),
-    "unknown_column": (R, LIMIT, "limit: approval.max_amount}", "UNKNOWN_FIELD"),
+    "unknown_column": (R, LIMIT, "limit: approval.max_amount,", "UNKNOWN_FIELD"),
     "unknown_param": (R, "{amount: params.amount_minor, limit: approval",
                       "{amount: params.amount, limit: approval", "UNKNOWN_FIELD"),
     "bad_path": (R, "child: approval.order_id", "child: approval.order.id", "BAD_PATH"),
@@ -171,7 +173,7 @@ MUTATIONS = {
     "bad_normalize_const": (R, CURRENCY_ARGS,
                             CURRENCY_ARGS[:-1] + ", normalize: {const: fuzzy}}", "BAD_CONST"),
     # L6
-    "agent_sets_own_limit": (R, LIMIT, "limit: params.amount_minor}", "PROVENANCE"),
+    "agent_sets_own_limit": (R, LIMIT, "limit: params.amount_minor,", "PROVENANCE"),
     "agent_sets_consumed": (R, "consumed: order.refunded_minor", "consumed: params.amount_minor",
                             "PROVENANCE"),
     "expected_from_proposal": (R, "{actual: approval.currency, expected: order.currency}",
@@ -235,7 +237,7 @@ def test_operation_must_match_the_file_name() -> None:
 
 
 def test_all_issues_are_reported_not_only_the_first() -> None:
-    text = mutate(R, LIMIT, "limit: params.amount_minor}")
+    text = mutate(R, LIMIT, "limit: params.amount_minor,")
     text = mutate(text, "consumes: approval", "")
     text = mutate(text, ORDER_LINE, "order:    {table: decisions, key: target_id}")
     found = set(codes(text))
@@ -261,7 +263,7 @@ def test_contract_hash_ignores_line_endings_and_tracks_edits() -> None:
 
 
 def test_directory_load_keeps_bad_contracts_out_of_service(tmp_path) -> None:
-    (tmp_path / "issue_refund.yaml").write_text(mutate(R, LIMIT, "limit: params.amount_minor}"),
+    (tmp_path / "issue_refund.yaml").write_text(mutate(R, LIMIT, "limit: params.amount_minor,"),
                                                 encoding="utf-8")
     (tmp_path / "update_customer_address.yaml").write_text(A, encoding="utf-8")
     (tmp_path / "notes.txt").write_text("not a contract", encoding="utf-8")

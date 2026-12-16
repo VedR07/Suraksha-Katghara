@@ -54,7 +54,8 @@ def test_checkpoint_seam_is_test_only() -> None:
     assert offenders == []
     assert list(inspect.signature(controller._checkpoint).parameters) == ["stage"]
     assert list(inspect.signature(controller.commit_allow).parameters) == [
-        "db_path", "contract", "proposal", "actor_id", "decision_id", "verified", "clock",
+        "db_path", "contract", "proposal", "actor_id", "task_id", "decision_id", "verified",
+        "clock",
         "make_decision", "busy_timeout_s"]
 
 
@@ -69,7 +70,7 @@ def test_controller_modules_have_no_switchable_state() -> None:
 
 def test_read_evidence_signature_is_fixed() -> None:
     assert list(inspect.signature(resolver.read_evidence).parameters) == [
-        "conn", "contract", "proposal", "actor_id"]
+        "conn", "contract", "proposal", "actor_id", "task_id"]
 
 
 def test_pipeline_takes_identity_only_from_its_caller() -> None:

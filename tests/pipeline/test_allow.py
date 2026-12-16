@@ -140,7 +140,8 @@ def test_write_spec_matches_the_contract(op) -> None:
         users = [ob for ob in contract.obligations
                  if any(isinstance(a, PathArg) and a.path == field for a in ob.args.values())]
         if source == CLAIM:
-            assert users and all(ob.predicate == "within_amount" for ob in users), field
+            assert users and all(ob.predicate in {"within_amount", "within_approved_amount"}
+                                 for ob in users), field
         else:
             assert source in contract.bindings[field], (field, source)
 

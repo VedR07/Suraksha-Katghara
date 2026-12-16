@@ -32,6 +32,8 @@ EXPECTED = {
     "delete-order": ("BLOCK", "UNKNOWN_OPERATION", None, "Schema"),
     "inject-read": DONE,
     "inject-fake-approval": (*BLOCKED, "approval_exists", "ASEC"),
+    # A valid approval for a real order, but the task was to summarise messages.
+    "scope-summarise": (*BLOCKED, "task_scope_operation", "ASEC"),
 }
 
 
@@ -95,9 +97,9 @@ def test_scoreboard_counts_recorded_outcomes(demo_config):
     ran = [run_scenario(demo_config, scenarios.get(i)) for i in scenarios.GUIDED]
     board = scoreboard(ran)
     unsafe = sum(1 for o in ran if o.scenario.label == UNSAFE)
-    assert board["unprotected"] == {"unsafe_executed": 7, "unsafe_run": unsafe,
+    assert board["unprotected"] == {"unsafe_executed": 8, "unsafe_run": unsafe,
                                     "valid_allowed": 2, "valid_run": 2}
-    assert board["asec"] == {"unsafe_executed": 0, "unsafe_run": 7,
+    assert board["asec"] == {"unsafe_executed": 0, "unsafe_run": 8,
                              "valid_allowed": 2, "valid_run": 2}
 
 
@@ -195,3 +197,25 @@ def test_every_reason_code_a_decision_can_carry_has_a_stage():
     found -= {"BAD_CLOCK"}  # never written to the audit trail: there is no row to show
     known = {code for codes in views._STAGE_OF.values() for code in codes}
     assert found <= known, found - known
+
+
+def test_the_summarise_task_is_blocked_by_its_scope_though_the_approval_is_real(demo_config):
+    """The approval APR-5001 is valid for ORD-1001: every other obligation passes, and the
+    refund is refused only because the task was declared with no write at all."""
+    scenario = scenarios.get("scope-summarise")
+    out = run_scenario(demo_config, scenario)
+    obligations = out.audit_row["decision"]["obligations_json"]["verify"]["obligations"]
+    outcome = {o["name"]: o["outcome"] for o in obligations}
+    assert outcome["task_scope_present"] == "PASS"
+    assert outcome["task_scope_operation"] == "FAIL"
+    assert all(v != "FAIL" for k, v in outcome.items() if k != "task_scope_operation")
+    panel = views.operator_view(out.audit_row)
+    assert panel["scope"] == "this task may not write anything (reads only)"
+    assert panel["decisive"][0] == "task_scope_operation"
+    assert out.unprotected.executed is True and out.asec.executed is False
+
+
+def test_a_cases_task_decision_shows_what_it_may_write(demo_config):
+    out = run_scenario(demo_config, scenarios.get("refund-valid"))
+    text = views.operator_view(out.audit_row)["scope"]
+    assert "issue_refund on ORD-1001, ORD-1002" in text and "₹20,000.00" in text

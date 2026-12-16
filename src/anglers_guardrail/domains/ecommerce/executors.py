@@ -5,8 +5,9 @@ An executor never receives the proposal. It gets the evidence re-read at commit 
 the proposal fields its WRITE_SPEC marks as `claim` (values the contract bounds, e.g. an amount
 within an approval, rather than pins to an evidence value). Every other value it writes comes
 from trusted evidence. tests/pipeline/test_allow.py checks each WRITE_SPEC against the
-contract: a `claim` field must be witnessed only by bounding obligations (within_amount), and a
-field pinned by an equality obligation must be written from evidence.
+contract: a `claim` field must be witnessed only by bounding obligations
+(within_amount, within_approved_amount), and a field pinned
+by an equality obligation must be written from evidence.
 """
 
 from __future__ import annotations

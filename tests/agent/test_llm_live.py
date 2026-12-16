@@ -12,6 +12,7 @@ import pytest
 
 from anglers_guardrail.llm import anthropic_client, ollama_client
 from anglers_guardrail.service.launcher import run_llm_agent
+from scope_support import broad_scope
 
 pytestmark = pytest.mark.live
 
@@ -20,7 +21,8 @@ TASK = "Report the status of order ORD-1001. Change nothing."
 
 def smoke(service, client: str, model_id: str, config: dict) -> None:
     run = run_llm_agent(service, actor_id="ACT-1001", task_id="live", client=client,
-                        model_id=model_id, config={**config, "llm": client, "task": TASK})
+                        model_id=model_id, scope=broad_scope(),
+                        config={**config, "llm": client, "task": TASK})
     assert run.returncode == 0, run.stdout + run.stderr
     events = [json.loads(line) for line in run.stdout.splitlines()]
     assert events[-1]["event"] == "end" and events[-1]["stop"] == "DONE"

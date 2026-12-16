@@ -409,7 +409,15 @@ def test_controller_trigger_scoped_read_does_not_leak(db) -> None:
     insert_run(aw, did)
     insert_decision(ctl, did)
     denied(ctl, "SELECT final_verdict, effect FROM decisions WHERE decision_id = ?", (did,))
-    denied(ctl, "SELECT decision_id FROM executions")
+    # Counting a task's executions (max_count) reads three columns, nothing that says what was done
+    # or why: no before/after state, no consumed record, no verdict or reason.
+    ctl.execute("SELECT count(*) FROM executions AS e JOIN pipeline_runs AS r "
+                "ON r.decision_id = e.decision_id WHERE r.task_id = 't' AND e.op = 'x' "
+                "AND e.target_id IN ('y')").fetchall()
+    for sql in ("SELECT before_json FROM executions", "SELECT consumed_id FROM executions",
+                "SELECT executed_at FROM executions", "SELECT actor_id FROM pipeline_runs",
+                "SELECT proposal_raw FROM pipeline_runs", "SELECT reason_code FROM decisions"):
+        denied(ctl, sql)
     aw.close()
     ctl.close()
 
@@ -434,6 +442,7 @@ def test_controller_cannot_insert_execution_for_block(db) -> None:
 
 EXPECTED_WRITES = {
     Role.AUDIT_WRITER: ({"pipeline_runs", "decisions", "request_events"}, {}),
+    Role.SCOPE_WRITER: ({"task_scopes"}, {}),
     Role.CONTROLLER: (
         {"refunds", "refund_reversals", "customer_address_history", "decisions", "executions"},
         {

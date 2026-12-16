@@ -21,9 +21,11 @@ from anglers_guardrail.asec.contracts import ContractSet, load_contracts
 from anglers_guardrail.asec.engine import AsecOutcome, evaluate
 from anglers_guardrail.asec.predicates import EvalContext
 from anglers_guardrail.asec.verify import REASONS, AsecResult
-from anglers_guardrail.audit.reader import read_audit_row
+from anglers_guardrail.audit.reader import AuditUnavailable, executions_for_entry, read_audit_row
 from anglers_guardrail.clock import from_ts
 from anglers_guardrail.controller.recheck import recheck
+from anglers_guardrail.controller.scope_count import COUNT_REASON, matching_entries, scope_of
+from anglers_guardrail.core_rules import check_version
 from anglers_guardrail.domain_api import default_domain
 from anglers_guardrail.idempotency import IDEMPOTENCY_CONFLICT, REQUEST_ABANDONED, request_digest
 from anglers_guardrail.risk.assessor import RiskPolicy, assess, load_policy
@@ -61,17 +63,52 @@ class ReplayReport:
         return {REPRODUCED: 0, MISMATCH: 1, NOT_REPLAYABLE: 2}[self.status]
 
 
+def _check_count(report: ReplayReport, db_path: str | Path, run: dict, dec: dict, proposal,
+                 current: EvidenceBundle) -> None:
+    """A rollback for max_count rests on the audit trail, not on the evidence alone: the entry
+    and its max_count must be what the stored scope says, the stored count must have used the
+    entry up, and the trail today must still show at least that many executions."""
+    detail = dec["reasons_json"].get("rollback") or {}
+    scope = scope_of(current)
+    entries = [] if scope is None else matching_entries(scope, proposal)
+    if not entries:
+        report.check("scope_entry", "a matching entry", "none")
+        return
+    best = max(range(len(entries)), key=lambda i: (entries[i].max_count, -i))
+    entry = entries[best]
+    report.check("scope_count_entry", [detail.get("op"), detail.get("targets"),
+                                       detail.get("max_count")],
+                 [entry.op, sorted(entry.targets), entry.max_count])
+    executed = detail.get("executed")
+    report.check("scope_count_used_up", True, isinstance(executed, int)
+                 and executed >= entry.max_count)
+    try:
+        now = executions_for_entry(db_path, task_id=run["task_id"], op=entry.op,
+                                   targets=list(entry.targets))
+    except AuditUnavailable:
+        report.notes.append("the execution count could not be re-read: environmental")
+        return
+    report.check("scope_count_not_lower", True, isinstance(executed, int) and now >= executed)
+
+
 def replay(db_path: str | Path, decision_id: str, *, contracts: ContractSet | None = None,
            policy: RiskPolicy | None = None,
            registry: Mapping[str, OpSpec] | None = None) -> ReplayReport:
     report = ReplayReport(decision_id)
     registry = default_domain().operations if registry is None else registry
-    contracts = load_contracts(registry=registry) if contracts is None else contracts
     policy = load_policy() if policy is None else policy
     row = read_audit_row(db_path, decision_id)
     if row is None or row["decision"] is None:
         return report.stop("no decision with this id")
     run, dec = row["run"], row["decision"]
+    # A decision is replayed under the core rules it was made under: a version-1 decision has no
+    # task-scope obligations, a version-2 one has them (and its stored evidence holds the scope).
+    try:
+        check_version(dec["core_rules_version"])
+    except ValueError:
+        return report.stop(f"unknown core rules version {dec['core_rules_version']!r}")
+    contracts = (load_contracts(registry=registry, core_rules_version=dec["core_rules_version"])
+                 if contracts is None else contracts)
     reasons = dec["reasons_json"]
     if reasons.get("raw_lossy"):
         return report.stop("the stored proposal is not the exact input (lossy)")
@@ -106,7 +143,9 @@ def replay(db_path: str | Path, decision_id: str, *, contracts: ContractSet | No
         rejected = None
     except ProposalRejected as exc:
         proposal, rejected = None, exc
-    contract = None if proposal is None else contracts.get(proposal.op)
+    # The text that decided: the current contract, or the archived one with the stored hash.
+    contract = (None if proposal is None
+                else contracts.get_decided_by(proposal.op, dec["contract_hash"]))
     risk = None if proposal is None else assess(policy, proposal.op)
     if dec["contract_hash"] != (None if contract is None else contract.contract_hash):
         return report.stop("CONTRACT_CHANGED: the contract differs from the one that decided")
@@ -147,7 +186,9 @@ def replay(db_path: str | Path, decision_id: str, *, contracts: ContractSet | No
             report.check("obligations.commit", stored_ob["commit"], rerun.to_json())
             reason, _ = recheck(contract, asec.evidence, current, rerun)
             derived = reason or "ALL_OBLIGATIONS_PASSED"
-            if final_reason in DATA_DERIVED_FINALS or derived != "ALL_OBLIGATIONS_PASSED":
+            if final_reason == COUNT_REASON and derived == "ALL_OBLIGATIONS_PASSED":
+                _check_count(report, db_path, run, dec, proposal, current)
+            elif final_reason in DATA_DERIVED_FINALS or derived != "ALL_OBLIGATIONS_PASSED":
                 report.check("final_reason_code", final_reason, derived)
             else:
                 report.notes.append(f"final verdict BLOCK/{final_reason} is environmental; "

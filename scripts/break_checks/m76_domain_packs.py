@@ -34,8 +34,9 @@ BREAKS = [
           FUTURE + '\n_LEAK = "SELECT id FROM refunds WHERE id = ?"\n',  # noqa: S608
           tests=TABLES),
     Break("(4) the core's access fragment claims a pack table", CORE_ACCESS,
-          "  evidence: [actors, actor_permissions]\n",
-          "  evidence: [actors, actor_permissions, orders]\n", tests=("tests/domain",)),
+          "  evidence: [actors, actor_permissions, task_scopes]\n",
+          "  evidence: [actors, actor_permissions, task_scopes, orders]\n",
+          tests=("tests/domain",)),
     Break("(5) a table granted twice to a role is accepted", DOMAIN_API,
           "                            if table in target:\n"
           '                                problems.append(f"role {role}: {grant}.{table} '

@@ -19,6 +19,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from anglers_guardrail.core_rules import CURRENT_CORE_RULES_VERSION
 from anglers_guardrail.db.connections import DatabaseNotReady, audit_writer_conn
 
 
@@ -75,6 +76,7 @@ class DecisionRow:
     evidence_refs: dict[str, object]
     missing_refs: list[str]
     latency: dict[str, object]
+    core_rules_version: int = CURRENT_CORE_RULES_VERSION  # the live pipeline never sets another
 
     def params(self) -> tuple[object, ...]:
         return (self.decision_id, self.decided_at, self.effect, self.routed_verdict,
@@ -82,7 +84,7 @@ class DecisionRow:
                 None if self.risk is None else dumps(self.risk), self.contract_id,
                 self.contract_hash, self.policy_hash, dumps(self.obligations),
                 dumps(self.evidence), dumps(self.evidence_refs), dumps(self.missing_refs),
-                dumps(self.latency))
+                dumps(self.latency), self.core_rules_version)
 
 
 RUN_INSERT_SQL = (
@@ -99,8 +101,9 @@ WRITTEN, REFUSED, FAILED = "WRITTEN", "REFUSED", "FAILED"
 DECISION_INSERT_SQL = (
     "INSERT INTO decisions (decision_id, decided_at, effect, routed_verdict, final_verdict,"
     " reason_code, reasons_json, tier, risk_json, contract_id, contract_hash, policy_hash,"
-    " obligations_json, evidence_json, evidence_refs_json, missing_refs_json, latency_json)"
-    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+    " obligations_json, evidence_json, evidence_refs_json, missing_refs_json, latency_json,"
+    " core_rules_version)"
+    " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
 
 
 def _insert_status(db_path: str | Path, sql: str, params: tuple[object, ...], *,

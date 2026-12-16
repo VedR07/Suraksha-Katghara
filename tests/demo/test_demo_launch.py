@@ -58,5 +58,5 @@ def test_streamlit_listens_on_loopback_only_and_reports_nothing():
 
 def test_config_survives_the_environment_variable(demo_config):
     assert DemoConfig.from_json(demo_config.to_json()) == demo_config
-    assert set(demo_config.sessions) == {"ACT-1001", "ACT-1006"}
+    assert set(demo_config.sessions) == {"ACT-1001", "ACT-1006", "ACT-1001/summarise"}
     assert demo_config.asec_db != demo_config.unprotected_db

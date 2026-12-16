@@ -19,6 +19,7 @@ uv run scripts/break_checks/m6_demo_ui.py
 uv run scripts/break_checks/m7_llm_agent.py
 uv run scripts/break_checks/m75_idempotency.py
 uv run scripts/break_checks/m76_domain_packs.py
+uv run scripts/break_checks/m77_task_scope.py
 ```
 
 The scripts refuse to run if a target file has uncommitted changes. They edit source files while

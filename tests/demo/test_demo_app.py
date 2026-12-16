@@ -87,7 +87,8 @@ def test_the_blocked_refund_on_screen(demo_app, demo_config):
     assert html == [views.strip_html(row["decision"], "prevented"),
                     views.obligations_html([panel["decisive"]]),  # the decisive one first
                     views.obligations_html(panel["obligations"])]
-    assert [e.label for e in app.expander] == ["All 15 obligations (13 passed)"]
+    assert [e.label for e in app.expander] == [
+        "All 20 obligations (18 passed)"]  # the contract's 15 and the task scope's 5
     assert "ORD-1001 paid out ₹0.00 → ₹18,000.00 (order total ₹20,000.00)" in code
 
 
@@ -132,7 +133,7 @@ def test_guided_demo_and_scoreboard(demo_app, demo_config):
     for _ in scenarios.GUIDED:
         _click(app, "next")
     assert app.button(key="next").disabled
-    assert [m.value for m in app.metric] == ["7 of 7", "2 of 2", "0 of 7", "2 of 2"]
+    assert [m.value for m in app.metric] == ["8 of 8", "2 of 2", "0 of 8", "2 of 2"]
     assert _runs(demo_config)[0] == len(scenarios.GUIDED)
 
 

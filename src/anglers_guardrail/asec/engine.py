@@ -20,7 +20,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from enum import StrEnum
 
-from anglers_guardrail.asec.contracts import Const, Contract, Obligation, PathArg
+from anglers_guardrail.asec.contracts import WHOLE_PROPOSAL, Const, Contract, Obligation, PathArg
 from anglers_guardrail.asec.predicates import (
     EvalContext,
     Operand,
@@ -97,6 +97,19 @@ def _build_args(ob: Obligation, proposal: Proposal,
     for name, arg in ob.args.items():
         if isinstance(arg, Const):
             args[name] = Operand("const", arg.value)
+        elif isinstance(arg, PathArg) and arg.root == WHOLE_PROPOSAL:
+            # Only the core's own obligations use this (the task-scope check); a contract file
+            # cannot name it. The operand is what a decision records, so it is the same for every
+            # check but the pin check (core rules version 3, the only one that reads the
+            # references): the decisions recorded under version 2 replay with the text they had.
+            whole: dict[str, object] = {"op": proposal.op, "target_id": proposal.target_id,
+                                        "params": proposal.params.model_dump()}
+            check = ob.args.get("check")
+            if isinstance(check, Const) and check.value == "ref":
+                whole["evidence_refs"] = {k: v for k, v in
+                                          proposal.evidence_refs.model_dump().items()
+                                          if v is not None}
+            args[name] = Operand(WHOLE_PROPOSAL, whole)
         elif isinstance(arg, PathArg) and arg.from_proposal:
             args[name] = Operand(arg.path, proposal.field_value(arg.path))
         elif isinstance(arg, PathArg):

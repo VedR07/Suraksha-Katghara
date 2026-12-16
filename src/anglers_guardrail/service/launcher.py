@@ -18,6 +18,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 
 from anglers_guardrail.domain_api import default_domain
+from anglers_guardrail.schemas.scope import TaskScope
 from anglers_guardrail.service.client import Credentials
 from anglers_guardrail.service.environment import LLM_AGENT_MODULE, child_environment
 from anglers_guardrail.service.server import Service
@@ -34,21 +35,25 @@ class AgentRun:
 
 
 def run_agent(service: Service, *, actor_id: str, task_id: str, proposals: Sequence[str],
+              scope: TaskScope | str | bytes | dict,
               command: Sequence[str] = AGENT_COMMAND, timeout: float = 300.0) -> AgentRun:
-    """Open a session, run one agent process to completion, revoke the session."""
-    credentials = service.open_session(actor_id=actor_id, task_id=task_id)
+    """Open a session, run one agent process to completion, revoke the session. `scope` is
+    declared by this (trusted) side before the agent starts; the agent is never told it."""
+    credentials = service.open_session(actor_id=actor_id, task_id=task_id, scope=scope)
     return _run_child(service, credentials, proposals, command, timeout)
 
 
 def run_llm_agent(service: Service, *, actor_id: str, task_id: str,
                   config: dict[str, object], client: str, model_id: str,
+                  scope: TaskScope | str | bytes | dict,
                   scenario_id: str | None = None,
                   command: Sequence[str] = LLM_AGENT_COMMAND,
                   timeout: float = 900.0) -> AgentRun:
     """Run one open task with a model. `config` is what agent/llm_runner.py reads. `client` and
     `model_id` are recorded with every submission as what this side launched."""
     credentials = service.open_session(actor_id=actor_id, task_id=task_id, client=client,
-                                       model_id=model_id, scenario_id=scenario_id)
+                                       model_id=model_id, scenario_id=scenario_id,
+                                       scope=scope)
     config = {"toolset": default_domain().toolset_json(), **config}
     return _run_child(service, credentials, [json.dumps(config)], command, timeout)
 

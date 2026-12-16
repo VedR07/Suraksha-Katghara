@@ -25,9 +25,10 @@ if TYPE_CHECKING:
 
 @runtime_checkable
 class EvidenceSource(Protocol):
-    def resolve(self, contract: Contract, proposal: Proposal, *,
-                actor_id: str) -> EvidenceBundle:
+    def resolve(self, contract: Contract, proposal: Proposal, *, actor_id: str,
+                task_id: str | None = None) -> EvidenceBundle:
         """Fetch every evidence entry of `contract`, in dependency order, from one snapshot.
+        `actor_id` and `task_id` come from the authenticated session, never from the proposal.
         Raises `evidence.resolver.ResolverError` (with `busy` set when the source was only
         locked) on any failure; the caller turns that into a BLOCK."""
         ...
@@ -36,7 +37,7 @@ class EvidenceSource(Protocol):
 @runtime_checkable
 class ExecutionAdapter(Protocol):
     def commit_allow(self, *, contract: Contract, proposal: Proposal, actor_id: str,
-                     decision_id: str, verified: AsecResult, clock: Clock,
+                     task_id: str | None, decision_id: str, verified: AsecResult, clock: Clock,
                      make_decision: DecisionFactory) -> CommitOutcome:
         """Run the ALLOW for a proposal the router allowed: re-read the evidence, re-run the
         contract, consume single-use evidence, make the business write, and insert the ALLOW

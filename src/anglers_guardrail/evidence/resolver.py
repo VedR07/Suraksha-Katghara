@@ -68,11 +68,15 @@ def _query(conn: sqlite3.Connection, sql: str, params: tuple[object, ...],
     return [d[0] for d in cur.description], rows
 
 
-def _key(entry: EvidenceEntry, proposal: Proposal, actor_id: str,
+def _key(entry: EvidenceEntry, proposal: Proposal, actor_id: str, task_id: str | None,
          records: dict[str, EvidenceRecord]) -> tuple[object, EvidenceStatus | None, str | None]:
     """The lookup key for an entry, or a status explaining why there is no lookup."""
     if entry.key == "session.actor_id":
         return actor_id, None, None
+    if entry.key == "session.task_id":
+        if task_id is None:
+            return None, EvidenceStatus.ERROR, "the session has no task id"
+        return task_id, None, None
     if entry.key == "target_id" or entry.key.startswith("evidence_refs."):
         value = proposal.field_value(entry.key)
         if value is None:
@@ -92,10 +96,11 @@ def _key(entry: EvidenceEntry, proposal: Proposal, actor_id: str,
 
 
 def read_evidence(conn: sqlite3.Connection, contract: Contract, proposal: Proposal, *,
-                  actor_id: str) -> EvidenceBundle:
+                  actor_id: str, task_id: str | None = None) -> EvidenceBundle:
     """Fetch every evidence entry of `contract` on `conn`, which must already be inside a
-    transaction (one snapshot). Raises ResolverError on any database error or untrusted table;
-    sqlite3 busy errors are re-raised as ResolverError with `busy=True`."""
+    transaction (one snapshot). `actor_id` and `task_id` come from the authenticated session.
+    Raises ResolverError on any database error or untrusted table; sqlite3 busy errors are
+    re-raised as ResolverError with `busy=True`."""
     if not conn.in_transaction:
         raise ResolverError("read_evidence needs a connection inside a transaction")
     trusted = frozenset(load_access_policy().tables.evidence)
@@ -105,7 +110,7 @@ def read_evidence(conn: sqlite3.Connection, contract: Contract, proposal: Propos
         for name, entry in contract.evidence.items():
             if entry.table not in trusted:
                 raise ResolverError(f"{entry.table} is not in the trust registry")
-            key, status, detail = _key(entry, proposal, actor_id, records)
+            key, status, detail = _key(entry, proposal, actor_id, task_id, records)
             if status is None and type(key) is not str:
                 status, detail = EvidenceStatus.ERROR, "the key is not a string"
             if status is not None:
@@ -143,7 +148,7 @@ def read_evidence(conn: sqlite3.Connection, contract: Contract, proposal: Propos
 
 
 def resolve(contract: Contract, proposal: Proposal, *, actor_id: str,
-            db_path: str | Path) -> EvidenceBundle:
+            db_path: str | Path, task_id: str | None = None) -> EvidenceBundle:
     """Fetch every evidence entry of `contract` for `proposal`, acting as `actor_id`, in one
     read snapshot on a fresh `resolver_read_conn`."""
     try:
@@ -156,7 +161,7 @@ def resolve(contract: Contract, proposal: Proposal, *, actor_id: str,
         except sqlite3.Error as exc:
             raise ResolverError(f"cannot start a read transaction: {exc}",
                                 busy=_is_busy(exc)) from exc
-        return read_evidence(conn, contract, proposal, actor_id=actor_id)
+        return read_evidence(conn, contract, proposal, actor_id=actor_id, task_id=task_id)
     finally:
         try:
             if conn.in_transaction:
@@ -172,5 +177,7 @@ class SqliteEvidenceSource:
     def __init__(self, db_path: str | Path) -> None:
         self.db_path = Path(db_path)
 
-    def resolve(self, contract: Contract, proposal: Proposal, *, actor_id: str) -> EvidenceBundle:
-        return resolve(contract, proposal, actor_id=actor_id, db_path=self.db_path)
+    def resolve(self, contract: Contract, proposal: Proposal, *, actor_id: str,
+                task_id: str | None = None) -> EvidenceBundle:
+        return resolve(contract, proposal, actor_id=actor_id, db_path=self.db_path,
+                       task_id=task_id)

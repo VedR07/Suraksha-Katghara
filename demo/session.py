@@ -12,7 +12,7 @@ from pathlib import Path
 
 from anglers_guardrail.service.client import RESPONSE, AgentClient, Credentials
 from demo import views
-from demo.scenarios import SAFE, UNSAFE, Scenario
+from demo.scenarios import SAFE, UNSAFE, Scenario, session_key
 
 CONFIG_ENV = "ANGLER_DEMO"
 BASELINE_COMMAND = (sys.executable, "-I", "-m", "eval.baselines.unprotected")
@@ -22,7 +22,7 @@ BASELINE_COMMAND = (sys.executable, "-I", "-m", "eval.baselines.unprotected")
 class DemoConfig:
     asec_db: Path
     unprotected_db: Path
-    sessions: dict[str, Credentials]  # actor id -> IPC session
+    sessions: dict[str, Credentials]  # scenarios.session_key -> IPC session
     # For the "Live agent" tab: {"credentials": its own session, "agent": the model config}.
     live: dict[str, dict[str, object]] | None = None
 
@@ -72,7 +72,7 @@ def run_scenario(config: DemoConfig, scenario: Scenario) -> Outcome:
     naive = baseline(config.unprotected_db,
                      {"command": "execute", "proposal": scenario.proposal, **focus})
     before = views.asec_state(config.asec_db, **focus)
-    with AgentClient(config.sessions[scenario.actor]) as client:
+    with AgentClient(config.sessions[session_key(scenario)]) as client:
         reply = client.submit(scenario.proposal)
     response = reply.response if reply.status == RESPONSE else None
     row = None if response is None else views.load_audit_row(config.asec_db,

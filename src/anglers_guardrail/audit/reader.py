@@ -98,6 +98,24 @@ def read_audit_row(db_path: str | Path, decision_id: str) -> dict[str, object] |
         conn.close()
 
 
+def executions_for_entry(db_path: str | Path, *, task_id: str, op: str,
+                         targets: list[str]) -> int:
+    """Executions of `op` on any of `targets` by runs of `task_id`: the count a task-scope
+    entry's max_count is held to (the controller counts the same rows under its write lock)."""
+    from anglers_guardrail.controller.scope_count import count_sql
+
+    try:
+        conn = audit_read_conn(db_path)
+    except (sqlite3.Error, DatabaseNotReady, OSError) as exc:
+        raise AuditUnavailable(str(exc)) from exc
+    try:
+        return int(conn.execute(count_sql(len(targets)), (task_id, op, *targets)).fetchone()[0])
+    except sqlite3.Error as exc:
+        raise AuditUnavailable(str(exc)) from exc
+    finally:
+        conn.close()
+
+
 def prior_evidence_requests(db_path: str | Path, *, task_id: str, op: str,
                             target_id: str) -> int:
     """Earlier REQUEST_EVIDENCE decisions for (task_id, op, target_id): the R3 retry budget is

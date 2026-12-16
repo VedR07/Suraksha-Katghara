@@ -40,7 +40,10 @@ testpaths = ["tests"]
 pythonpath = [".", "tests", "tests/pipeline", "tests/service", "tests/demo"]
 addopts = "-ra --strict-markers --strict-config"
 xfail_strict = true
-markers = ["live: needs a real model; run with ANGLER_LIVE=1"]
+markers = [
+  "live: needs a real model; run with ANGLER_LIVE=1",
+  "real_scope: the test declares its own task scopes (no broad test scope is added)",
+]
 
 [tool.ruff]
 line-length = 100

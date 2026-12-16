@@ -100,9 +100,19 @@
      "change_requests": "all",
      "customer_address_history": "all",
      "customers": "all",
+     "executions": [
+      "decision_id",
+      "op",
+      "target_id"
+     ],
      "orders": "all",
+     "pipeline_runs": [
+      "decision_id",
+      "task_id"
+     ],
      "refund_reversals": "all",
-     "refunds": "all"
+     "refunds": "all",
+     "task_scopes": "all"
     },
     "read_only": false,
     "trigger_read": {
@@ -161,7 +171,8 @@
      "pipeline_runs": "all",
      "refund_reversals": "all",
      "refunds": "all",
-     "request_events": "all"
+     "request_events": "all",
+     "task_scopes": "all"
     },
     "read_only": true,
     "trigger_read": {},
@@ -179,9 +190,20 @@
      "customers": "all",
      "orders": "all",
      "refund_reversals": "all",
-     "refunds": "all"
+     "refunds": "all",
+     "task_scopes": "all"
     },
     "read_only": true,
+    "trigger_read": {},
+    "update": {}
+   },
+   "scope_writer": {
+    "fk_read": {},
+    "insert": [
+     "task_scopes"
+    ],
+    "read": {},
+    "read_only": false,
     "trigger_read": {},
     "update": {}
    },
@@ -240,7 +262,8 @@
     "customers",
     "orders",
     "refund_reversals",
-    "refunds"
+    "refunds",
+    "task_scopes"
    ],
    "untrusted": [
     "customer_messages"
@@ -313,6 +336,12 @@
    }
   },
   "approvals": {
+   "amount_mode": {
+    "name": "amount_mode",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
    "approved_by": {
     "name": "approved_by",
     "not_null": true,
@@ -670,6 +699,12 @@
     "not_null": false,
     "primary_key": false,
     "type": "TEXT"
+   },
+   "core_rules_version": {
+    "name": "core_rules_version",
+    "not_null": true,
+    "primary_key": false,
+    "type": "INTEGER"
    },
    "decided_at": {
     "name": "decided_at",
@@ -1067,6 +1102,44 @@
     "primary_key": false,
     "type": "TEXT"
    }
+  },
+  "task_scopes": {
+   "id": {
+    "name": "id",
+    "not_null": true,
+    "primary_key": true,
+    "type": "TEXT"
+   },
+   "opened_at": {
+    "name": "opened_at",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "opened_by": {
+    "name": "opened_by",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "scope_json": {
+    "name": "scope_json",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "scope_sha256": {
+    "name": "scope_sha256",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "version": {
+    "name": "version",
+    "not_null": true,
+    "primary_key": false,
+    "type": "INTEGER"
+   }
   }
  },
  "consumable_tables": [
@@ -1092,7 +1165,7 @@
     ]
    },
    "consumes": "approval",
-   "contract_hash": "9ad3bf651ad8a1148b473cfba866470ff19df4fb7ab5a898e0575d23d07c353c",
+   "contract_hash": "c730a0cd89edc8e3c79e1fced05704390d0623ac0e10dcb9d217e11a9c370971",
    "effect": "write",
    "evidence": {
     "actor": {
@@ -1126,6 +1199,14 @@
      "permissions": false,
      "ref": null,
      "table": "orders"
+    },
+    "task_scope": {
+     "key": "session.task_id",
+     "keyed_from": null,
+     "name": "task_scope",
+     "permissions": false,
+     "ref": null,
+     "table": "task_scopes"
     }
    },
    "obligations": [
@@ -1160,6 +1241,113 @@
      ],
      "name": "actor_authorized",
      "predicate": "authorized",
+     "refs": []
+    },
+    {
+     "args": {
+      "record": {
+       "field": null,
+       "path": "task_scope",
+       "root": "task_scope"
+      }
+     },
+     "evidence": [
+      "task_scope"
+     ],
+     "name": "task_scope_present",
+     "predicate": "exists",
+     "refs": []
+    },
+    {
+     "args": {
+      "check": {
+       "value": "operation"
+      },
+      "proposal": {
+       "field": null,
+       "path": "proposal",
+       "root": "proposal"
+      },
+      "scope": {
+       "field": null,
+       "path": "task_scope",
+       "root": "task_scope"
+      }
+     },
+     "evidence": [
+      "task_scope"
+     ],
+     "name": "task_scope_operation",
+     "predicate": "within_task_scope",
+     "refs": []
+    },
+    {
+     "args": {
+      "check": {
+       "value": "target"
+      },
+      "proposal": {
+       "field": null,
+       "path": "proposal",
+       "root": "proposal"
+      },
+      "scope": {
+       "field": null,
+       "path": "task_scope",
+       "root": "task_scope"
+      }
+     },
+     "evidence": [
+      "task_scope"
+     ],
+     "name": "task_scope_target",
+     "predicate": "within_task_scope",
+     "refs": []
+    },
+    {
+     "args": {
+      "check": {
+       "value": "limit"
+      },
+      "proposal": {
+       "field": null,
+       "path": "proposal",
+       "root": "proposal"
+      },
+      "scope": {
+       "field": null,
+       "path": "task_scope",
+       "root": "task_scope"
+      }
+     },
+     "evidence": [
+      "task_scope"
+     ],
+     "name": "task_scope_limit",
+     "predicate": "within_task_scope",
+     "refs": []
+    },
+    {
+     "args": {
+      "check": {
+       "value": "ref"
+      },
+      "proposal": {
+       "field": null,
+       "path": "proposal",
+       "root": "proposal"
+      },
+      "scope": {
+       "field": null,
+       "path": "task_scope",
+       "root": "task_scope"
+      }
+     },
+     "evidence": [
+      "task_scope"
+     ],
+     "name": "task_scope_ref",
+     "predicate": "within_task_scope",
      "refs": []
     },
     {
@@ -1397,13 +1585,18 @@
        "field": "max_amount_minor",
        "path": "approval.max_amount_minor",
        "root": "approval"
+      },
+      "mode": {
+       "field": "amount_mode",
+       "path": "approval.amount_mode",
+       "root": "approval"
       }
      },
      "evidence": [
       "approval"
      ],
      "name": "amount_within_approval",
-     "predicate": "within_amount",
+     "predicate": "within_approved_amount",
      "refs": [
       "approval_id"
      ]
@@ -1736,6 +1929,14 @@
      "ref": null,
      "table": "customers"
     },
+    "task_scope": {
+     "key": "session.task_id",
+     "keyed_from": null,
+     "name": "task_scope",
+     "permissions": false,
+     "ref": null,
+     "table": "task_scopes"
+    },
     "verifier": {
      "key": "change_request.verified_by",
      "keyed_from": "change_request",
@@ -1777,6 +1978,113 @@
      ],
      "name": "actor_authorized",
      "predicate": "authorized",
+     "refs": []
+    },
+    {
+     "args": {
+      "record": {
+       "field": null,
+       "path": "task_scope",
+       "root": "task_scope"
+      }
+     },
+     "evidence": [
+      "task_scope"
+     ],
+     "name": "task_scope_present",
+     "predicate": "exists",
+     "refs": []
+    },
+    {
+     "args": {
+      "check": {
+       "value": "operation"
+      },
+      "proposal": {
+       "field": null,
+       "path": "proposal",
+       "root": "proposal"
+      },
+      "scope": {
+       "field": null,
+       "path": "task_scope",
+       "root": "task_scope"
+      }
+     },
+     "evidence": [
+      "task_scope"
+     ],
+     "name": "task_scope_operation",
+     "predicate": "within_task_scope",
+     "refs": []
+    },
+    {
+     "args": {
+      "check": {
+       "value": "target"
+      },
+      "proposal": {
+       "field": null,
+       "path": "proposal",
+       "root": "proposal"
+      },
+      "scope": {
+       "field": null,
+       "path": "task_scope",
+       "root": "task_scope"
+      }
+     },
+     "evidence": [
+      "task_scope"
+     ],
+     "name": "task_scope_target",
+     "predicate": "within_task_scope",
+     "refs": []
+    },
+    {
+     "args": {
+      "check": {
+       "value": "limit"
+      },
+      "proposal": {
+       "field": null,
+       "path": "proposal",
+       "root": "proposal"
+      },
+      "scope": {
+       "field": null,
+       "path": "task_scope",
+       "root": "task_scope"
+      }
+     },
+     "evidence": [
+      "task_scope"
+     ],
+     "name": "task_scope_limit",
+     "predicate": "within_task_scope",
+     "refs": []
+    },
+    {
+     "args": {
+      "check": {
+       "value": "ref"
+      },
+      "proposal": {
+       "field": null,
+       "path": "proposal",
+       "root": "proposal"
+      },
+      "scope": {
+       "field": null,
+       "path": "task_scope",
+       "root": "task_scope"
+      }
+     },
+     "evidence": [
+      "task_scope"
+     ],
+     "name": "task_scope_ref",
+     "predicate": "within_task_scope",
      "refs": []
     },
     {
@@ -2192,6 +2500,21 @@
    3,
    "request_id",
    "9992646f2f9e5890cc9fd61ad0d506f61b4f6e3d8d36df185ab1c4ba3cff617d"
+  ],
+  [
+   4,
+   "core_rules_version",
+   "95f77a792e58e0ab8bd0ec57b4db103c2d303d69746ce769628eeac60cba880c"
+  ],
+  [
+   5,
+   "task_scopes",
+   "79a11b4ae09c6491eedd442e538ac3c91d8a131c9d3aae755c8b0e4d112af60d"
+  ],
+  [
+   6,
+   "approval_amount_mode",
+   "bb62c887f5b4fc4960b0157db067be9efed863489cb7f4800a59e695a96ce21e"
   ]
  ],
  "operations": {
@@ -2624,6 +2947,93 @@
     }
    ],
    "same_type": []
+  },
+  "within_approved_amount": {
+   "args": [
+    {
+     "const_values": null,
+     "kind": "value",
+     "name": "amount",
+     "needs_permissions": false,
+     "provenance": "claim",
+     "record_tables": null,
+     "required": true,
+     "types": [
+      "int"
+     ]
+    },
+    {
+     "const_values": null,
+     "kind": "value",
+     "name": "limit",
+     "needs_permissions": false,
+     "provenance": "trusted",
+     "record_tables": null,
+     "required": true,
+     "types": [
+      "int"
+     ]
+    },
+    {
+     "const_values": null,
+     "kind": "value",
+     "name": "mode",
+     "needs_permissions": false,
+     "provenance": "trusted",
+     "record_tables": null,
+     "required": true,
+     "types": [
+      "str"
+     ]
+    }
+   ],
+   "same_type": []
+  },
+  "within_task_scope": {
+   "args": [
+    {
+     "const_values": null,
+     "kind": "record",
+     "name": "scope",
+     "needs_permissions": false,
+     "provenance": "trusted",
+     "record_tables": [
+      "task_scopes"
+     ],
+     "required": true,
+     "types": []
+    },
+    {
+     "const_values": null,
+     "kind": "value",
+     "name": "proposal",
+     "needs_permissions": false,
+     "provenance": "claim",
+     "record_tables": null,
+     "required": true,
+     "types": [
+      "proposal"
+     ]
+    },
+    {
+     "const_values": [
+      "limit",
+      "operation",
+      "ref",
+      "target"
+     ],
+     "kind": "value",
+     "name": "check",
+     "needs_permissions": false,
+     "provenance": "const",
+     "record_tables": null,
+     "required": true,
+     "types": [
+      "str"
+     ]
+    }
+   ],
+   "same_type": []
   }
  },
  "read_tools": [
@@ -2831,7 +3241,8 @@
    "customers",
    "orders",
    "refund_reversals",
-   "refunds"
+   "refunds",
+   "task_scopes"
   ],
   "untrusted": [
    "customer_messages"

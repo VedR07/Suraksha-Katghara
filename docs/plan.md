@@ -536,6 +536,39 @@ scenarios run through the pipeline on a fixed clock, without a model; it prints 
 audit row, business table and replay), the last two run on the commit before the refactor and on
 the last commit and compared byte for byte, the full suite, and every break script.
 
+### M7.7 additions (approved during M7.7 design review)
+
+Task-scoped authorization. What the review settled:
+
+- **A task's scope is data the operator declares once** (`schemas/scope.py`, table `task_scopes`,
+  `task_scope.declare_scope`), keyed by the task id, immutable, insert-only for one role. The
+  identical scope may be declared again; a different one is refused, and widening means a new
+  task id. The agent never sets or widens it; no message or tool carries it.
+- **Enforcement is core rules version 2, with the pin check in version 3** (a rules version is
+  frozen once a decision can name it; `tests/golden/core_rules_versions.json` fingerprints each).
+  Version 2: a scope evidence entry and four obligations added to
+  every write contract after the leading actor-only checks (`task_scope_present`, `_operation`,
+  `_target`, `_limit`, from the core predicate `within_task_scope`), with no engine change and
+  without editing a contract file. A missing, unreadable or hash-mismatched scope fails closed.
+- **Old decisions stay replayable** (review change 1). `core_rules_version` is recorded on every
+  decision (existing rows 1, M7.7 writes 2); replay compiles the contracts with the stored version.
+  The live pipeline always uses the current version. A changed contract file keeps its earlier
+  text in the pack's `contract_history/` named by its hash, and replay resolves by the stored hash.
+- **`max_count` per scope entry, default 1** (review change 2), counted from the audit trail
+  (executed ALLOW decisions of the same task and entry) inside the controller's `BEGIN IMMEDIATE`
+  transaction, like the retry budget. Exceeding it is BLOCK `TASK_SCOPE_COUNT`. It is an *entry
+  total* across that entry's targets.
+- **Exact-amount approvals**: `approvals.amount_mode` (`max` default, `exact`), pack predicate
+  `within_approved_amount`; an unknown mode is undecidable.
+- **Pins on `evidence_refs`** (review): an entry may pin the approval or change request the task
+  cites; a mismatch is BLOCK `task_scope_ref` / `REF_NOT_IN_SCOPE`. **Scope is required** in
+  `open_session`, the launcher and the CLI (`--scope FILE` or `--read-only`); `read_only_scope()`
+  is the explicit no-write scope. Writes without a stored scope stay blocked.
+- **Not implemented (deferred): per-customer read scoping.** `read_subjects` is reserved and refused.
+- Evaluation: the same I1-I5 tasks under a full scope (operation, target, exact amount from the
+  task definition) and a loose scope (operation and target only), a scripted differential and live
+  local-model cells, every number from `scripts/scope_eval.py` and `eval.injection.run`.
+
 ### R8 — Actor identity
 
 Comes from the trusted session (in evaluation, the harness sets it per case). A proposal with an
