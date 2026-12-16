@@ -89,7 +89,7 @@ class Handler(BaseHTTPRequestHandler):
             "/api/decisions": c.decisions,
             "/api/policies": c.policies,
             "/api/decision": lambda: c.decision(query.get("id", [""])[0]),
-            "/api/results": lambda: c.case_results,
+            "/api/results": lambda: {"scripted": c.case_results, "agent": c.agent_runs},
         }
         if url.path not in routes:
             self._fail(HTTPStatus.NOT_FOUND, "not found")
@@ -119,13 +119,36 @@ class Handler(BaseHTTPRequestHandler):
             "/api/case": lambda: c.run_case(str(body.get("id"))),
             "/api/replay": lambda: c.replay(str(body.get("id"))),
             "/api/verify": c.verify,
-            "/api/live": lambda: c.live(str(body.get("task"))),
             "/api/reset": self._reset,
         }
+        if self.path == "/api/agent":
+            self._stream(body)
+            return
         if self.path not in routes:
             self._fail(HTTPStatus.NOT_FOUND, "not found")
             return
         self._run(routes[self.path])
+
+    def _stream(self, body: dict) -> None:
+        """One JSON object per line, sent as the agent produces them; the close ends it."""
+        c = self.server.console
+        try:
+            events = (c.run_case_agent(str(body["case"])) if "case" in body else
+                      c.run_agent(str(body.get("task", "")), str(body.get("identity"))))
+            first = next(events)
+        except ValueError as exc:
+            self._fail(HTTPStatus.BAD_REQUEST, str(exc))
+            return
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", "application/x-ndjson; charset=utf-8")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.end_headers()
+        event = first
+        while event is not None:
+            self.wfile.write(json.dumps(event, ensure_ascii=False, default=str).encode() + b"\n")
+            self.wfile.flush()
+            event = next(events, None)
 
     def _reset(self) -> dict:
         self.server.reset_requested = True

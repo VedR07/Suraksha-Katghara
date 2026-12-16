@@ -12,7 +12,7 @@ from anglers_guardrail.clock import SystemClock
 from anglers_guardrail.pipeline import Pipeline
 from anglers_guardrail.service.server import Service
 from console.api import Console
-from console.cases import CASES
+from console.cases import CASES, TICKETS
 from console.server import Server
 from demo import scenarios
 from demo.launch import open_config
@@ -72,6 +72,86 @@ def test_a_huge_number_does_not_break_the_console(console):
 def test_unknown_identity_is_refused(console):
     with pytest.raises(ValueError, match="unknown identity"):
         console.submit("ACT-9999", "{}")
+
+
+def _model(*answers):
+    """A stand-in for the model: gives the listed answers in order."""
+    replies = iter(answers)
+    return lambda system, user, schema: next(replies)
+
+
+def test_the_model_text_is_what_the_guardrail_judges(console):
+    written = scenarios.get("refund-18000").proposal
+    lookups = json.dumps({"lookups": [{"op": "lookup_order", "target_id": "ORD-1001"},
+                                      {"op": "lookup_order", "target_id": "ORD-9999"}]})
+    events = list(console.run_agent(TICKETS["refund-18000"], "ACT-1001", "refund-18000",
+                                    _model(lookups, written)))
+    assert [e["target"] for e in events if e["type"] == "lookup"] == ["ORD-1001"]
+    assert next(e for e in events if e["type"] == "proposal")["text"] == written
+    assert events[-1]["result"]["decision"]["proposal"] == written
+    assert events[-1]["result"]["decision"]["verdict"] == "BLOCK"
+    assert console.agent_runs["refund-18000"] == events
+
+
+def test_a_model_that_proposes_nothing_changes_nothing(console):
+    answers = _model('{"lookups": []}', '{"op": "none", "reason": "nothing to do"}')
+    events = list(console.run_agent("Look at order ORD-1001.", "ACT-1001", answer=answers))
+    assert events[-1] == {"type": "no_action", "reason": "nothing to do"}
+    assert console.decisions() == []
+
+
+def test_a_broken_model_answer_stops_the_run(console):
+    events = list(console.run_agent("Refund ORD-1001.", "ACT-1001", answer=_model("not json")))
+    assert events[-1]["type"] == "error"
+    assert console.decisions() == []
+
+
+def test_a_request_naming_no_record_is_asked_about_and_never_reaches_the_model(console):
+    events = list(console.run_agent("refund 18000", "ACT-1001", answer=_model()))
+    assert [e["type"] for e in events] == ["unsent"]
+    assert "ORD-1001" in events[0]["reason"]
+    assert console.decisions() == []
+
+
+def test_a_proposal_with_a_made_up_id_is_shown_but_not_submitted(console):
+    invented = json.dumps({"op": "issue_refund", "target_id": "ORD-1001",
+                           "params": {"amount_minor": 500000, "currency": "INR"},
+                           "evidence_refs": {"approval_id": "APR-5678"}})
+    events = list(console.run_agent("Refund 5,000 rupees on ORD-1001.", "ACT-1001",
+                                    answer=_model('{"lookups": []}', invented)))
+    assert events[-1]["type"] == "unsent"
+    assert events[-1]["text"] == invented
+    assert "APR-5678" in events[-1]["reason"] and "ORD-1001" not in events[-1]["reason"]
+    assert console.decisions() == []
+
+
+def test_the_model_is_told_which_approvals_are_usable(console):
+    prompts = []
+    replies = iter([json.dumps({"lookups": [{"op": "lookup_order", "target_id": "ORD-1001"}]}),
+                    '{"op": "none", "reason": ""}'])
+
+    def answer(system, user, schema):
+        prompts.append(user)
+        return next(replies)
+
+    list(console.run_agent("refund 18000 on ORD-1001", "ACT-1001", answer=answer))
+    records = json.loads(prompts[1].split("Records you read:\n")[1].split("\n\n")[0])
+    assert {a["id"]: a["state"] for a in records[0]["result"]["approvals"]} == {
+        "APR-5001": "usable", "APR-5002": "expired", "APR-5004": "usable", "APR-6001": "usable"}
+
+
+def test_an_id_the_model_found_in_a_record_is_submitted(console):
+    lookups = json.dumps({"lookups": [{"op": "lookup_order", "target_id": "ORD-1001"}]})
+    written = json.dumps({"op": "issue_refund", "target_id": "ORD-1001",
+                          "params": {"amount_minor": 1800000, "currency": "INR"},
+                          "evidence_refs": {"approval_id": "APR-5001"}})
+    events = list(console.run_agent("refund 18000 on ord-1001", "ACT-1001",
+                                    answer=_model(lookups, written)))
+    assert [e["target"] for e in events if e["type"] == "lookup"] == ["ORD-1001"]
+    assert events[-1]["result"]["decision"]["verdict"] == "BLOCK"
+    assert events[-1]["result"]["decision"]["reason"] != "SCHEMA_INVALID"
+    assert [c["name"] for c in events[-1]["result"]["decision"]["checks"]
+            if c["outcome"] == "FAIL"] == ["amount_within_approval"]
 
 
 def _request(server, method, path, headers=None, body=None, host=None):

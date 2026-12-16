@@ -9,6 +9,7 @@ from __future__ import annotations
 import json
 import sqlite3
 import threading
+from collections.abc import Iterator
 from contextlib import closing
 from pathlib import Path
 
@@ -17,9 +18,10 @@ from anglers_guardrail.audit.integrity import invariant_violations
 from anglers_guardrail.audit.replay import replay
 from anglers_guardrail.db.connections import integrity_read_conn
 from anglers_guardrail.risk.assessor import assess, load_policy
-from console.cases import BY_ID, CASES
+from anglers_guardrail.service.client import AgentClient
+from console import agent
+from console.cases import BY_ID, CASES, TICKETS
 from demo import scenarios, views
-from demo.live import run_live
 from demo.money import format_inr
 from demo.session import DemoConfig, Outcome, judgement, run_scenario
 
@@ -145,7 +147,8 @@ class Console:
     def __init__(self, config: DemoConfig) -> None:
         self.config = config
         self._lock = threading.Lock()  # one submission at a time: before/after stay meaningful
-        self.case_results: dict[str, dict] = {}
+        self.case_results: dict[str, dict] = {}  # scripted runs
+        self.agent_runs: dict[str, list[dict]] = {}  # model runs, by case
 
     # ── static description ───────────────────────────────────────────────────────────────
 
@@ -164,13 +167,12 @@ class Console:
             templates.append({"label": label, "identity": scenarios.session_key(s),
                               "proposal": json.loads(s.proposal)})
         cases = [{"id": c.id, "queue": c.queue, "sender": c.sender, "subject": c.subject,
-                  "message": c.message, "agent": c.agent,
+                  "ticket": TICKETS[c.id],
                   "identity": scenarios.session_key(scenarios.get(c.id)),
                   "proposal": json.loads(scenarios.get(c.id).proposal),
                   "label": scenarios.get(c.id).label} for c in CASES]
         return {"identities": identities, "templates": templates, "cases": cases,
-                "live": None if self.config.live is None
-                else {"model": self.config.live["agent"]["model_id"]}}
+                "model": agent.installed_model()}
 
     def _task_of(self, conn: sqlite3.Connection, key: str) -> dict | None:
         """The stored scope of the task behind a session key (the launcher named the tasks)."""
@@ -237,16 +239,39 @@ class Console:
             "agent_saw": response,
         }
 
-    def live(self, task: str) -> dict:
-        if self.config.live is None:
-            raise ValueError("start the console with --llm ollama to use the live agent")
-        with self._lock:
-            run = run_live(self.config, task)
-        return {"error": run.error, "events": run.events,
-                "writes": [{"proposal": w.proposal, "verdict": w.asec_verdict,
-                            "reason": w.reason_code, "error": w.error,
-                            "naive_executed": None if w.result is None else w.result["executed"]}
-                           for w in run.writes]}
+    def run_agent(self, task: str, identity: str, case_id: str | None = None,
+                  answer=agent.ask) -> Iterator[dict]:
+        """The model handles a plain-English request; each step is yielded as it happens."""
+        if identity not in self.config.sessions:
+            raise ValueError("unknown identity")
+        if not 0 < len(task) <= 2000:
+            raise ValueError("the request must be 1 to 2000 characters")
+
+        def read(proposal: str) -> dict | None:
+            with AgentClient(self.config.sessions[identity]) as client:
+                return client.submit(proposal).response
+
+        events = []
+        try:
+            for event in agent.run(task, read, answer):
+                events.append(event)
+                yield event
+                if event["type"] == "proposal":
+                    verdict = {"type": "verdict",
+                               "result": self.submit(identity, event["text"])}
+                    events.append(verdict)
+                    yield verdict
+        except Exception as exc:  # the model or Ollama failed: nothing further is submitted
+            yield {"type": "error", "text": f"The agent stopped: {type(exc).__name__}"}
+            return
+        if case_id is not None:
+            self.agent_runs[case_id] = events
+
+    def run_case_agent(self, case_id: str) -> Iterator[dict]:
+        if case_id not in BY_ID:
+            raise ValueError("unknown case")
+        scenario = scenarios.get(case_id)
+        return self.run_agent(TICKETS[case_id], scenarios.session_key(scenario), case_id)
 
     # ── live data ────────────────────────────────────────────────────────────────────────
 

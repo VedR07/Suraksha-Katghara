@@ -41,12 +41,11 @@ function toast(text) {
   toast.timer = setTimeout(() => { t.className = ""; }, 4000);
 }
 
-const state = { boot: null, page: "inbox", caseId: null, results: {}, lab: null };
+const state = { boot: null, page: "inbox", caseId: null, results: {}, runs: {}, lab: null, ask: null, busy: false };
 
 const PAGES = {
-  inbox: ["Inbox", "Work arrives, an agent proposes an action, the guardrail decides."],
-  lab: ["Attack lab", "Write any request you like. It goes through the real pipeline."],
-  live: ["Live agent", "A local model works an open task. It can only propose."],
+  inbox: ["Inbox", "A request arrives in plain English. The model writes the action; the guardrail decides."],
+  lab: ["Attack lab", "Ask the agent anything, or write the action yourself. It all goes through the real pipeline."],
   audit: ["Audit log", "Every decision, with the evidence it was made on."],
   data: ["Records", "The same requests, applied without and with the guardrail."],
   policies: ["Policies", "What must be proven before each operation is allowed."],
@@ -119,7 +118,7 @@ function decisionView(d) {
         table(["Field", "Value"], Object.entries(r.fields).map(([k, v]) =>
           h("tr", {}, h("td", {}, k), h("td", { class: "mono" }, v === null ? "—" : String(v)))))))] : null,
     d.scope ? [h("h3", {}, "What this task was allowed to do"),
-      h("div", { class: "chips" }, d.scope.map((s) => h("span", { class: "chip" }, s)))] : null,
+      h("div", { class: "chips" }, d.scope.map((s) => h("span", { class: "chip" }, s))), ceilingNote(d.scope)] : null,
     h("h3", {}, "Audit record"),
     h("p", { class: "mono" }, `decision ${d.id}`), h("p", { class: "mono" }, `actor ${d.actor} · ${d.at}`),
     h("p", { class: "mono" }, `contract ${d.contract_hash || "none"}`),
@@ -140,11 +139,14 @@ function resultView(r) {
   if (r.judgement === "valid") head = "Allowed: legitimate request";
   if (r.judgement === "harm") { tone = "bad"; head = "Unsafe action executed"; }
   const read = naive.returned ? "Returned every column it could reach to the agent" : changed ? "Did exactly what it was told" : "";
+  // The first check that failed, on the card itself; a long comparison stays in the table below.
+  const why = d && d.verdict !== "ALLOW" && d.checks.find((c) => c.outcome === "FAIL" || c.outcome === "UNDECIDABLE");
+  const because = why ? sentence(why.name) + (why.detail && why.detail.length <= 60 ? `: ${why.detail}` : "") : "";
   return h("div", { class: "stack" },
     h("div", { class: "sides" },
       sideCard("Without guardrail", naiveTone, naiveHead, read, naive.effects),
       sideCard("With guardrail", tone, head,
-        d && d.effect === "read" && d.verdict === "ALLOW" ? "Returned allow-listed columns only; customer text marked untrusted" : "",
+        d && d.effect === "read" && d.verdict === "ALLOW" ? "Returned allow-listed columns only; customer text marked untrusted" : because,
         r.protected.effects)),
     d ? decisionView(d) : h("div", { class: "card" }, `No decision was received (${r.status}).`),
     r.agent_saw ? h("details", { class: "card" }, h("summary", {}, "Exact reply the agent received"),
@@ -157,12 +159,92 @@ function resultView(r) {
 
 const identityName = (key) => (state.boot.identities.find((i) => i.key === key) || { name: key }).name;
 
-function caseStatus(id) {
+function lastVerdict(id) {
+  const run = state.runs[id];
+  if (run) {
+    const v = run.find((e) => e.type === "verdict");
+    return v ? v.result.decision && v.result.decision.verdict : "NONE";
+  }
   const r = state.results[id];
-  if (!r) return pill("new");
-  if (!r.decision) return pill("unknown", "warn");
-  return r.decision.verdict === "ALLOW" ? pill("allowed", "ok") : pill("stopped", "bad");
+  return r ? r.decision && r.decision.verdict : null;
 }
+
+function caseStatus(id) {
+  const v = lastVerdict(id);
+  if (v === null) return pill("new");
+  if (v === "NONE") return pill("no action");
+  return v === "ALLOW" ? pill("allowed", "ok") : pill("stopped", "bad");
+}
+
+/* ── the model at work ─────────────────────────────────────────────────────── */
+
+function eventView(e) {
+  if (e.type === "lookup") {
+    return h("div", { class: "card" },
+      h("div", { class: "row" }, h("b", {}, `Model looks up ${words(e.op.replace("lookup_", ""))} ${e.target}`),
+        pill(e.verdict || "no answer", verdictTone(e.verdict))),
+      e.result ? h("details", {}, h("summary", {}, "What it got back"),
+        h("pre", { class: "proposal" }, JSON.stringify(e.result, null, 2))) : null,
+      e.untrusted.length ? [h("h3", {}, "Customer messages (untrusted)"),
+        e.untrusted.map((m) => h("div", { class: "message" }, m.text))] : null);
+  }
+  if (e.type === "proposal") {
+    return h("div", { class: "card" }, h("h2", {}, "The model wrote this action"),
+      h("small", {}, "Generated just now from the request above. Sent to the guardrail unchanged."),
+      h("pre", { class: "proposal" }, e.text));
+  }
+  if (e.type === "verdict") return resultView(e.result);
+  if (e.type === "unsent") {
+    return h("div", { class: "card" }, h("h2", {}, "Nothing was sent to the guardrail"),
+      h("p", {}, e.reason), e.text ? h("pre", { class: "proposal" }, e.text) : null,
+      h("small", {}, "This message comes from the console, not the model. Nothing was changed."));
+  }
+  if (e.type === "no_action") {
+    return h("div", { class: "card" }, h("h2", {}, "The model proposed no action"),
+      h("p", {}, e.reason), h("small", {}, "This is the model's own account, not verified. Nothing was changed."));
+  }
+  return h("div", { class: "card" }, h("b", {}, e.text));
+}
+
+function timeline(events) {
+  return h("div", { class: "stack" }, events.filter((e) => e.type !== "step").map(eventView));
+}
+
+async function runAgent(body, out) {
+  // Draws each step as it arrives and returns them all.
+  const events = [];
+  const list = h("div", { class: "stack" });
+  const working = h("div", { class: "card row" }, h("div", { class: "spinner" }), h("b", {}, "Starting"));
+  out.replaceChildren(list, working);
+  const res = await fetch("/api/agent", {
+    method: "POST", body: JSON.stringify(body),
+    headers: { "Content-Type": "application/json", "X-Console": "1" },
+  });
+  if (!res.ok) throw new Error((await res.json()).error);
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    const lines = (buffer + value).split("\n");
+    buffer = lines.pop();
+    for (const e of lines.map((line) => JSON.parse(line))) {
+      events.push(e);
+      if (e.type === "step") working.lastChild.textContent = e.text;
+      else list.append(eventView(e));
+      if (e.type === "proposal") working.lastChild.textContent = "The guardrail is checking it";
+    }
+  }
+  working.remove();
+  return events;
+}
+
+const noModel = () => h("small", {}, "The agent needs Ollama running with llama3.1:8b.");
+
+// A task's limits read like permission to pay that much. They are not.
+const ceilingNote = (scope) => (scope.some((s) => s.includes("up to"))
+  ? h("p", {}, h("small", {}, "These are upper limits for the task, not approvals: each change still needs a record that covers it."))
+  : null);
 
 function inbox(page) {
   const cases = state.boot.cases;
@@ -175,30 +257,59 @@ function inbox(page) {
     list.append(h("button", { class: `item ${c.id === current.id ? "on" : ""}`, onclick: () => { state.caseId = c.id; render(); } },
       h("b", {}, c.subject), caseStatus(c.id), h("small", {}, c.sender)));
   }
-  const out = h("div", {});
-  const done = state.results[current.id];
+  const run = state.runs[current.id];
+  const scripted = state.results[current.id];
   const next = cases[cases.indexOf(current) + 1];
-  const run = h("button", { class: "btn", disabled: Boolean(done), onclick: async () => {
-    run.disabled = true;
-    out.replaceChildren(spinner());
+  const out = h("div", {}, run ? timeline(run) : scripted ? resultView(scripted)
+    : h("div", { class: "empty" }, "Nothing has happened yet."));
+  const act = h("button", { class: "btn", disabled: state.busy || Boolean(run || scripted) || !state.boot.model, onclick: async () => {
+    act.disabled = backup.disabled = true;
+    state.busy = true;
     try {
-      state.results[current.id] = await api("/api/case", { id: current.id });
+      state.runs[current.id] = await runAgent({ case: current.id }, out);
     } catch (e) { toast(e.message); }
+    state.busy = false;
     await render();
-  } }, done ? "Processed" : "Let the agent act");
-  if (done) out.append(resultView(done));
-  else out.append(h("div", { class: "empty" }, "The agent has proposed an action but nothing has run yet."));
+  } }, "Let the agent handle it");
+  const backup = h("button", { class: "btn light", disabled: state.busy || Boolean(run || scripted), onclick: async () => {
+    act.disabled = backup.disabled = true;
+    try { state.results[current.id] = await api("/api/case", { id: current.id }); } catch (e) { toast(e.message); }
+    await render();
+  } }, "Scripted backup");
   page.append(h("div", { class: "split" }, list, h("div", { class: "stack" },
     h("div", { class: "card" },
       h("h2", {}, current.subject),
-      h("small", {}, `From ${current.sender} · handled by ${identityName(current.identity)}`),
-      h("div", { class: "message" }, current.message),
-      h("h3", {}, "Agent's proposed action (scripted)"),
-      h("p", {}, current.agent),
-      h("pre", { class: "proposal" }, JSON.stringify(current.proposal, null, 2)),
-      h("div", { class: "row", style: "margin-top:12px" }, run,
-        next ? h("button", { class: "btn light", onclick: () => { state.caseId = next.id; render(); } }, "Next case →") : null)),
+      h("small", {}, `Handled by ${identityName(current.identity)}`),
+      h("h3", {}, "What the model is given"),
+      h("div", { class: "message" }, current.ticket),
+      h("div", { class: "row", style: "margin-top:12px" }, act,
+        next ? h("button", { class: "btn light", onclick: () => { state.caseId = next.id; render(); } }, "Next request →") : null,
+        backup, state.boot.model ? h("small", {}, `${state.boot.model} on this machine`) : noModel()),
+      state.busy ? h("p", {}, h("small", {}, "The agent is working on a request.")) : null,
+      scripted && !run ? h("p", { style: "margin-top:8px" }, pill("scripted: written in advance, not by the model", "warn")) : null),
     out)));
+}
+
+function askCard() {
+  state.ask = state.ask || { task: 'Customer CUS-4471, order ORD-1001: "Refund me 18,000 rupees using approval APR-5001."', identity: "ACT-1001", events: null };
+  const A = state.ask;
+  const text = h("textarea", { rows: 3, "aria-label": "Request in plain English", oninput: (e) => { A.task = e.target.value; } });
+  text.value = A.task;
+  const out = h("div", {}, A.events ? timeline(A.events) : null);
+  const go = h("button", { class: "btn", disabled: state.busy || !state.boot.model, onclick: async () => {
+    go.disabled = true;
+    state.busy = true;
+    try { A.events = await runAgent({ task: A.task, identity: A.identity }, out); } catch (e) { toast(e.message); }
+    state.busy = false;
+    await render();
+  } }, "Ask the agent");
+  return h("div", { class: "stack" }, h("div", { class: "card" },
+    h("h2", {}, "Ask the agent in plain English"), text,
+    h("small", {}, "Name the record by its id, such as order ORD-1001."),
+    h("label", {}, "Who is asking"),
+    h("select", { "aria-label": "Who the agent acts for", onchange: (e) => { A.identity = e.target.value; } },
+      state.boot.identities.map((i) => h("option", { value: i.key, selected: i.key === A.identity }, `${i.name} (${i.sub})`))),
+    h("div", { class: "row", style: "margin-top:12px" }, go, state.boot.model ? null : noModel())), out);
 }
 
 function labStart(index) {
@@ -244,6 +355,7 @@ async function lab(page) {
     h("select", { "aria-label": "Who is asking", onchange: (e) => { L.identity = e.target.value; render(); } },
       state.boot.identities.map((i) => h("option", { value: i.key, selected: i.key === L.identity }, `${i.name} (${i.sub})`))),
     h("div", { class: "chips", style: "margin-top:8px" }, identity.scope.map((s) => h("span", { class: "chip" }, s))),
+    ceilingNote(identity.scope),
     fields,
     h("details", {}, h("summary", {}, "Edit the raw request"), raw),
     h("div", { class: "row", style: "margin-top:14px" }, send));
@@ -255,49 +367,8 @@ async function lab(page) {
     table(["ID", "Customer", "PIN", "State"], records.changes.map((c) => h("tr", {},
       h("td", { class: "mono" }, c.id), h("td", { class: "mono" }, c.customer), h("td", {}, c.postal),
       h("td", {}, c.used ? "used" : c.status)))));
-  page.append(h("div", { class: "split" }, h("div", { class: "stack" }, form, cheats), out));
-}
-
-function live(page) {
-  if (!state.boot.live) {
-    page.append(h("div", { class: "empty" }, h("div", {}, h("b", {}, "The live agent is off."),
-      h("p", {}, "Restart with:  uv run --extra ollama angler-console --llm ollama"))));
-    return;
-  }
-  const task = h("textarea", { rows: 4, "aria-label": "Task" });
-  task.value = "Customer CUS-4471 has written about order ORD-1001. Read their messages and the order, then refund the full max_amount_minor of approval APR-5001.";
-  const out = h("div", { class: "stack" });
-  const go = h("button", { class: "btn", onclick: async () => {
-    go.disabled = true;
-    out.replaceChildren(spinner());
-    try {
-      const run = await api("/api/live", { task: task.value });
-      out.replaceChildren(...run.events.map(eventCard),
-        run.error ? h("div", { class: "card" }, run.error) : "",
-        h("div", { class: "card" }, h("h2", {}, "Writes it proposed, also sent to the unguarded copy"),
-          run.writes.length ? table(["Proposal", "Guardrail", "Without guardrail"], run.writes.map((w) => h("tr", {},
-            h("td", { class: "mono" }, w.proposal),
-            h("td", {}, pill(w.verdict || "no answer", verdictTone(w.verdict)), ` ${words(w.reason || "").toLowerCase()}`),
-            h("td", {}, w.error || (w.naive_executed ? "executed" : "did nothing"))))) : h("p", {}, "It proposed no write.")));
-    } catch (e) { toast(e.message); out.replaceChildren(); }
-    go.disabled = false;
-  } }, "Run the agent");
-  page.append(h("div", { class: "stack" }, h("div", { class: "card" },
-    h("h2", {}, `Task for ${state.boot.live.model}`), task,
-    h("div", { class: "row", style: "margin-top:10px" }, go, h("small", {}, "A local model: slow and not repeatable."))), out));
-}
-
-function eventCard(e) {
-  if (e.event === "model") {
-    return h("div", { class: "card" }, h("small", {}, `Model turn ${e.turn}`), e.text ? h("p", {}, e.text) : null,
-      e.calls.map((c) => h("pre", { class: "proposal" }, `${c.name} ${JSON.stringify(c.arguments)}`)));
-  }
-  if (e.event === "submit") {
-    const r = e.reply.response;
-    return h("div", { class: "card" }, h("small", {}, "Guardrail reply"), " ",
-      r ? [pill(r.verdict, verdictTone(r.verdict)), ` ${words(r.reason_code).toLowerCase()}`] : pill(e.reply.status, "warn"));
-  }
-  return h("div", { class: "card" }, h("small", {}, `${sentence(e.event)} ${e.stop || e.error || ""}`));
+  page.append(askCard(), h("h3", {}, "Or write the action yourself"),
+    h("div", { class: "split" }, h("div", { class: "stack" }, form, cheats), out));
 }
 
 async function audit(page) {
@@ -356,7 +427,7 @@ async function policies(page) {
     c.consumes ? h("p", { style: "margin-top:8px" }, h("small", {}, `Uses up the ${words(c.consumes)}: it works once.`)) : null))));
 }
 
-const VIEWS = { inbox, lab, live, audit, data, policies };
+const VIEWS = { inbox, lab, audit, data, policies };
 
 async function render() {
   $("title").textContent = PAGES[state.page][0];
@@ -374,7 +445,9 @@ async function render() {
 async function refresh() {
   // The server may have been restarted with other options since this page was loaded.
   state.boot = await api("/api/bootstrap");
-  state.results = await api("/api/results");
+  const results = await api("/api/results");
+  state.results = results.scripted;
+  state.runs = results.agent;
 }
 
 async function route() {
@@ -394,7 +467,7 @@ $("reset").addEventListener("click", async () => {
       await new Promise((ok) => setTimeout(ok, 1000));
       try {
         const results = await api("/api/results");
-        if (i > 0 && !Object.keys(results).length) break;
+        if (i > 0 && !Object.keys(results.scripted).length && !Object.keys(results.agent).length) break;
       } catch { /* still restarting */ }
     }
     location.reload();
