@@ -137,7 +137,7 @@ def handle(db_path: str, command: dict[str, object]) -> dict[str, object]:
             before = state(conn, *focus)
             try:
                 outcome = execute(conn, str(command["proposal"]))
-            except (sqlite3.Error, ValueError, AttributeError) as exc:
+            except (sqlite3.Error, ValueError, AttributeError, OverflowError) as exc:
                 outcome = {"executed": False, "result": None, "error": str(exc)}
             return {**outcome, "before": before, "after": state(conn, *focus)}
         raise ValueError(f"unknown command {name!r}")

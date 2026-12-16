@@ -14,6 +14,7 @@ dependencies = [
 angler = "anglers_guardrail.cli:main"
 angler-setup = "anglers_guardrail.db.setup:main"
 angler-demo = "demo.launch:main"
+angler-console = "console.launch:main"
 
 [project.optional-dependencies]
 ollama = ["ollama>=0.3"]
@@ -32,8 +33,8 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-# demo/ and eval/ stay outside the runtime package: it never imports them.
-packages = ["src/anglers_guardrail", "demo", "eval"]
+# console/, demo/ and eval/ stay outside the runtime package: it never imports them.
+packages = ["src/anglers_guardrail", "console", "demo", "eval"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

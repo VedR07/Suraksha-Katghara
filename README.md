@@ -22,6 +22,19 @@ uv run --extra demo angler-demo --check
 uv run --extra demo angler-demo
 ```
 
+## Operations console
+
+```powershell
+uv run angler-console                                   # http://127.0.0.1:8600, Ctrl+C to stop
+uv run --extra ollama angler-console --llm ollama       # adds the live agent page
+```
+
+It starts with a fresh sandbox each time (`--keep` keeps the last one). **Inbox** runs scripted
+agent proposals, **Attack lab** sends any request you write through the real pipeline, **Audit
+log** replays stored decisions, **Records** compares the databases with and without the
+guardrail, and **Policies** lists each operation's checks. All effects are simulated. The
+guided Streamlit demo above is still available.
+
 ## Development
 
 ```powershell
