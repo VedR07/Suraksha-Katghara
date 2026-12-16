@@ -485,3 +485,17 @@ def test_mandates_expiring_between_orders_are_checked_each_time(tdb, traw) -> No
                  " WHERE id = ?", (T.INDEX,))
     assert go(early, order()).final_verdict is Verdict.ALLOW
     assert blocked_on(go(late, order()))[0] == "mandate_current"
+
+
+@pytest.mark.parametrize("changed", [
+    "quantity = 1", "limit_price_minor = 1", "side = 'sell'", "mandate_id = 'MND-3013'",
+    "created_at = '2020-01-01T00:00:00Z'"])
+def test_a_cancellation_cannot_also_change_the_order(changed, tpipeline, traw) -> None:
+    placed_order = go(tpipeline, order(quantity=40))
+    order_id = placed_order.agent_view().result["order_id"]
+    traw.execute("PRAGMA foreign_keys = OFF")
+    with pytest.raises(sqlite3.IntegrityError, match="open -> cancelled only"):
+        traw.execute(
+            f"UPDATE trade_orders SET status = 'cancelled', cancelled_by_decision_id = ?,"  # noqa: S608
+            f" cancelled_at = ?, {changed}, version = version + 1 WHERE id = ?",
+            (placed_order.decision_id, to_ts(NOW), order_id))
