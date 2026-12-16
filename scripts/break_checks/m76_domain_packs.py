@@ -78,7 +78,9 @@ BREAKS = [
           tests=("tests/pipeline/test_replay.py", "tests/domain/test_toolset_and_policy.py")),
     Break("(13) a byte of the risk policy changes (the golden snapshot's policy hash)",
           RISK_POLICY,
+          "    reversibility: 1  # sandbox ledger entry, undone by a compensating reversal (R1)\n"
           "    sensitivity: 1    # one customer's financial data\n",
+          "    reversibility: 1  # sandbox ledger entry, undone by a compensating reversal (R1)\n"
           "    sensitivity: 1    # one customer's financial data!\n", tests=("tests/golden",)),
 ]
 

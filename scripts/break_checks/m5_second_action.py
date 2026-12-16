@@ -25,14 +25,22 @@ NAMED = [
           '    **{f"params.{c}": f"change_request.new_{c}" for c in _ADDRESS_COLUMNS},\n',
           '    **{f"params.{c}": CLAIM for c in _ADDRESS_COLUMNS},\n', tests=PIPE),
     Break("(2) no address history row", EXECUTORS,
-          '    conn.execute(\n        "INSERT INTO customer_address_history',
-          '    if False: conn.execute(\n        "INSERT INTO customer_address_history',
+          '    conn.execute(\n        "INSERT INTO customer_address_history (id, customer_id,'
+          ' prev_addr_line1,"\n'
+          '        " prev_addr_line2, prev_city, prev_region, prev_postal_code, prev_country,"\n'
+          '        " replaced_by_decision_id, recorded_at, kind, revert_expires_at)"\n'
+          '        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, \'change\', ?)",',
+          '    if False: conn.execute(\n        "INSERT INTO customer_address_history (id,'
+          ' customer_id, prev_addr_line1,"\n'
+          '        " prev_addr_line2, prev_city, prev_region, prev_postal_code, prev_country,"\n'
+          '        " replaced_by_decision_id, recorded_at, kind, revert_expires_at)"\n'
+          '        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, \'change\', ?)",',
           tests=PIPE),
     Break("(3) no version condition on the address update", EXECUTORS,
-          ' postal_code = ?, country = ?, version = version + 1 WHERE id = ? AND version = ?",\n'
-          '        (*new.values(), customer_id, customer["version"]))',
-          ' postal_code = ?, country = ?, version = version + 1 WHERE id = ?",\n'
-          "        (*new.values(), customer_id))", tests=PIPE),
+          '        " WHERE id = ? AND version = ?",\n'
+          '        (*new.values(), history_id, customer_id, customer["version"]))',
+          '        " WHERE id = ?",\n'
+          "        (*new.values(), history_id, customer_id))", tests=PIPE),
     Break("(4) router allows a read at any tier", ROUTER,
           ' and risk.effect == "read" and risk.tier == 0:\n', ' and risk.effect == "read":\n',
           tests=("tests/router",)),

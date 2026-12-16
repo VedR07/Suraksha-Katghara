@@ -22,6 +22,8 @@ from conftest import NOW
 
 OPS = {"lookup_order": F.ORDER_A, "lookup_customer": F.CUSTOMER_A,
        "lookup_customer_messages": F.CUSTOMER_A}
+# every read operation of every enabled pack (the pipeline refuses to start without a reader)
+READ_OPERATIONS = [*OPS, "lookup_desk_notes"]
 
 
 def read(op: str, target: str | None = None, **extra) -> str:
@@ -102,7 +104,7 @@ def test_unauthorized_read_returns_nothing_and_never_queries(db, clock, op, acto
     def forbidden(conn, target):
         raise AssertionError("queried before the permission check")
 
-    pipeline = Pipeline(db, clock=clock, readers={name: forbidden for name in OPS})
+    pipeline = Pipeline(db, clock=clock, readers={name: forbidden for name in READ_OPERATIONS})
     r = run(pipeline, read(op), actor)
     view = r.agent_view()
     assert r.final_verdict is Verdict.BLOCK
@@ -143,7 +145,7 @@ def test_read_failure_is_a_recorded_block(db, clock, raw, error, code) -> None:
     def fail(conn, target):
         raise error
 
-    r = run(Pipeline(db, clock=clock, readers={name: fail for name in OPS}),
+    r = run(Pipeline(db, clock=clock, readers={name: fail for name in READ_OPERATIONS}),
             read("lookup_order"))
     assert (r.routed_verdict, r.final_verdict, r.reason_code) == (
         Verdict.ALLOW, Verdict.BLOCK, code)

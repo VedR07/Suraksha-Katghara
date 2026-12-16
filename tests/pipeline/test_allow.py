@@ -129,6 +129,11 @@ def test_executor_never_receives_the_proposal() -> None:
         "conn", "evidence", "claims", "decision_id", "now"]
 
 
+# What may bound a claimed field: the core's two, and the trading pack's integer arithmetic.
+BOUNDING_PREDICATES = {"within_amount", "within_approved_amount", "within_price_band",
+                       "within_notional", "within_position_limit"}
+
+
 @pytest.mark.parametrize("op", sorted(EXECUTORS))
 def test_write_spec_matches_the_contract(op) -> None:
     """Every bound field has a source. A field the contract pins with an equality obligation is
@@ -140,8 +145,7 @@ def test_write_spec_matches_the_contract(op) -> None:
         users = [ob for ob in contract.obligations
                  if any(isinstance(a, PathArg) and a.path == field for a in ob.args.values())]
         if source == CLAIM:
-            assert users and all(ob.predicate in {"within_amount", "within_approved_amount"}
-                                 for ob in users), field
+            assert users and all(ob.predicate in BOUNDING_PREDICATES for ob in users), field
         else:
             assert source in contract.bindings[field], (field, source)
 
@@ -209,10 +213,11 @@ def test_hash_chain_setting_refuses_to_start(db, clock) -> None:
 
 def test_write_contract_without_executor_refuses_to_start(db, clock) -> None:
     refund_contract = load_contracts().get("issue_refund")
-    other = dataclasses.replace(refund_contract, operation="reverse_refund")
+    other = dataclasses.replace(refund_contract, operation="refund_something_new")
     contracts = ContractSet(MappingProxyType({"issue_refund": refund_contract,
-                                              "reverse_refund": other}), MappingProxyType({}))
-    with pytest.raises(PipelineError, match="reverse_refund: write contract without an executor"):
+                                              "refund_something_new": other}), MappingProxyType({}))
+    with pytest.raises(PipelineError,
+                       match="refund_something_new: write contract without an executor"):
         Pipeline(db, clock=clock, contracts=contracts)
 
 

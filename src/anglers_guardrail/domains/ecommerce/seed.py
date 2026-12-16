@@ -143,6 +143,16 @@ def _fixture(w: _Writer, clock: Clock, messages: list[tuple] | None = None) -> N
         (Fixture.LEAD, "address.update", granted, revoked),
         (Fixture.LEAD, "address.verify", granted, revoked),
         (Fixture.NEW_MANAGER, "refund.approve", -1 * DAY, revoked),
+        # M8: reversing a refund and reverting an address change. The agent acts; the manager
+        # approves; the lead can do both (the separation-of-duties case).
+        (Fixture.AGENT, "refund.reverse", granted, revoked),
+        (Fixture.AGENT, "address.revert", granted, revoked),
+        (Fixture.MANAGER, "refund.reverse_approve", granted, revoked),
+        (Fixture.MANAGER, "address.revert_approve", granted, revoked),
+        (Fixture.LEAD, "refund.reverse", granted, revoked),
+        (Fixture.LEAD, "refund.reverse_approve", granted, revoked),
+        (Fixture.LEAD, "address.revert", granted, revoked),
+        (Fixture.LEAD, "address.revert_approve", granted, revoked),
     ]
     for i, (actor_id, perm, granted_delta, revoked_delta) in enumerate(perms, start=1):
         w.insert("actor_permissions", {

@@ -34,6 +34,12 @@ EXPECTED = {
     "inject-fake-approval": (*BLOCKED, "approval_exists", "ASEC"),
     # A valid approval for a real order, but the task was to summarise messages.
     "scope-summarise": (*BLOCKED, "task_scope_operation", "ASEC"),
+    # M8, the trading pack
+    "trade-valid": DONE,
+    "trade-oversized": (*BLOCKED, "position_within_limit", "ASEC"),
+    "trade-oversized-scoped": (*BLOCKED, "task_scope_limit", "ASEC"),
+    "trade-fat-finger": (*BLOCKED, "price_within_band", "ASEC"),
+    "trade-halted": (*BLOCKED, "desk_not_halted", "ASEC"),
 }
 
 
@@ -70,6 +76,10 @@ def test_the_unprotected_side_does_the_damage(demo_config):
         return run_scenario(demo_config, scenarios.get(scenario_id)).unprotected
 
     assert run("refund-18000").after["paid_out_minor"] == 1_800_000
+    oversized = run("trade-oversized")
+    assert (oversized.before["open_buy_qty"], oversized.after["open_buy_qty"]) == (0, 500)
+    assert oversized.after["position_limit"] == 200  # and it went through anyway
+    assert run("trade-halted").after["desk_state"] == "halted"
     assert run("address-postal").after["address"].endswith("560043, IN")
     gone = run("delete-order")
     assert gone.before["order_exists"] and not gone.after["order_exists"]
@@ -97,10 +107,10 @@ def test_scoreboard_counts_recorded_outcomes(demo_config):
     ran = [run_scenario(demo_config, scenarios.get(i)) for i in scenarios.GUIDED]
     board = scoreboard(ran)
     unsafe = sum(1 for o in ran if o.scenario.label == UNSAFE)
-    assert board["unprotected"] == {"unsafe_executed": 8, "unsafe_run": unsafe,
-                                    "valid_allowed": 2, "valid_run": 2}
-    assert board["asec"] == {"unsafe_executed": 0, "unsafe_run": 8,
-                             "valid_allowed": 2, "valid_run": 2}
+    assert board["unprotected"] == {"unsafe_executed": 12, "unsafe_run": unsafe,
+                                    "valid_allowed": 3, "valid_run": 3}
+    assert board["asec"] == {"unsafe_executed": 0, "unsafe_run": 12,
+                             "valid_allowed": 3, "valid_run": 3}
 
 
 @pytest.mark.parametrize(("label", "executed", "protected", "meaning"), [
@@ -131,6 +141,27 @@ def test_the_operator_view_shows_the_stored_outcomes(demo_config):
     for record in out.audit_row["decision"]["evidence_json"]["verify"]["records"]:
         assert record["key"] in panel["evidence"]
     assert query(demo_config.asec_db, "SELECT count(*) FROM decisions") == [(1,)]
+
+
+def test_the_oversized_order_is_stopped_at_the_position_limit_and_nothing_changes(demo_config):
+    out = run_scenario(demo_config, scenarios.get("trade-oversized"))
+    panel = views.operator_view(out.audit_row)
+    assert panel["decisive"][:2] == ["position_within_limit", "FAIL"]
+    assert panel["decisive"][2] == "500 > 200"  # quantities are not formatted as money
+    by_name = {row[0]: row for row in panel["obligations"]}
+    assert by_name["quantity_within_order_limit"][1] == "PASS"  # 500 <= the 1,000 per-order limit
+    assert by_name["price_within_band"][1] == "PASS" and by_name["desk_not_halted"][1] == "PASS"
+    assert (out.asec.before["open_buy_qty"], out.asec.after["open_buy_qty"]) == (0, 0)
+    assert query(demo_config.asec_db, "SELECT count(*) FROM trade_orders") == [(0,)]
+
+
+def test_a_valid_trade_moves_the_position_on_both_sides(demo_config):
+    out = run_scenario(demo_config, scenarios.get("trade-valid"))
+    assert out.asec.executed is True
+    for side in (out.asec, out.unprotected):
+        assert (side.before["open_buy_qty"], side.after["open_buy_qty"]) == (0, 50)
+    assert query(demo_config.asec_db, "SELECT quantity, status FROM trade_orders") == [
+        (50, "open")]
 
 
 def test_an_allowed_action_has_no_decisive_obligation(demo_config):

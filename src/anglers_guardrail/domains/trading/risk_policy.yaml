@@ -1,0 +1,29 @@
+# Risk-tier policy of the trading pack (docs/plan.md, "Risk-tier policy"). Fixed levels 0-2 per
+# operation; the tier is computed from them only.
+policy_version: 1
+operations:
+  submit_order:
+    effect: write
+    impact: 1         # one order, capped by the mandate's limits and the position limit
+    reversibility: 1  # sandbox: no matching engine, the order is never filled and can be cancelled
+    sensitivity: 1    # one trading account's positions
+    rationale: >-
+      A limit order in a sandbox with no matching engine: it is never filled and stays cancellable,
+      so the controller can always undo it (cancel_order). Connecting a real exchange makes it
+      irreversible (reversibility 2, Tier 2, ESCALATE): nothing here may be pointed at a real
+      exchange without that change.
+  cancel_order:
+    effect: write
+    impact: 1         # one order
+    reversibility: 1  # a new order can be placed again within the mandate
+    sensitivity: 1    # one trading account's positions
+    rationale: >-
+      Cancels one open order of the actor's own and takes its quantity out of the open totals. It
+      only removes exposure. On a real exchange a cancel can fail or race a fill (Tier 2).
+  lookup_desk_notes:
+    effect: read
+    impact: 0         # no state change
+    reversibility: 0  # no state change
+    sensitivity: 0    # disclosure is controlled by permissions and the column allow-list
+    rationale: >-
+      Reads an instrument's desk notes, returned as untrusted text; needs note.read.

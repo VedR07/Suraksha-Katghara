@@ -63,7 +63,9 @@ def test_history_written_by_a_block_decision_is_flagged(db, raw) -> None:
     insert_run(raw, d)
     insert_decision(raw, d, routed="BLOCK")
     history = insert_address_history(raw, "CUS-4471", d)
-    assert [(v.invariant, v.record_id) for v in check(db)] == [("HISTORY_WITHOUT_ALLOW", history)]
+    # the helper adds a history row without moving the customer's pointer to it
+    assert sorted((v.invariant, v.record_id) for v in check(db)) == [
+        ("ADDRESS_POINTER_STALE", "CUS-4471"), ("HISTORY_WITHOUT_ALLOW", history)]
 
 
 def test_balance_drift_is_flagged(db, raw) -> None:

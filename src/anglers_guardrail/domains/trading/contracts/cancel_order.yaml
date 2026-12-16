@@ -1,0 +1,40 @@
+# ASEC contract: cancel_order
+# Cancels one open order of the actor's own. Cancelling only removes exposure, so it is allowed
+# while a desk is halted. Obligations run in this order; the first FAIL skips the rest.
+
+contract_version: 1
+operation: cancel_order
+effect: write
+target: order
+
+evidence:
+  actor:    {table: actors,       key: session.actor_id, permissions: true}
+  order:    {table: trade_orders, key: target_id}
+  mandate:  {table: mandates,     key: order.mandate_id}
+  position: {table: positions,    key: mandate.position_id}
+
+bindings:
+  target_id: [order.id]
+
+require:
+  - name: actor_exists
+    predicate: exists
+    args: {record: actor}
+  - name: actor_authorized
+    predicate: authorized
+    args: {actor: actor, permission: {const: order.cancel}}
+  - name: order_exists
+    predicate: exists
+    args: {record: order}
+  - name: order_open
+    predicate: matches_exactly
+    args: {actual: order.status, expected: {const: open}}
+  - name: mandate_exists
+    predicate: exists
+    args: {record: mandate}
+  - name: order_is_the_actors
+    predicate: belongs_to
+    args: {child: mandate.actor_id, parent: actor.id}
+  - name: position_exists
+    predicate: exists
+    args: {record: position}

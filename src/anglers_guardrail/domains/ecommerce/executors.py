@@ -15,7 +15,7 @@ from __future__ import annotations
 import sqlite3
 import uuid
 from collections.abc import Callable, Mapping
-from datetime import datetime
+from datetime import datetime, timedelta
 from types import MappingProxyType
 
 from anglers_guardrail.clock import to_ts
@@ -95,6 +95,8 @@ def execute_issue_refund(conn: sqlite3.Connection, *, evidence: EvidenceBundle,
 
 _ADDRESS_COLUMNS = ("addr_line1", "addr_line2", "city", "region", "postal_code", "country")
 
+REVERT_WINDOW = timedelta(days=7)  # how long after a change it may be reverted
+
 # Every field is pinned by the contract to the verified change request, so nothing is a claim:
 # the record's values are written, even where the proposal differs in case or spacing.
 UPDATE_CUSTOMER_ADDRESS = WriteSpec("update_customer_address", MappingProxyType({
@@ -125,12 +127,15 @@ def execute_update_customer_address(conn: sqlite3.Connection, *, evidence: Evide
     conn.execute(
         "INSERT INTO customer_address_history (id, customer_id, prev_addr_line1,"
         " prev_addr_line2, prev_city, prev_region, prev_postal_code, prev_country,"
-        " replaced_by_decision_id, recorded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        (history_id, customer_id, *old.values(), decision_id, to_ts(now)))
+        " replaced_by_decision_id, recorded_at, kind, revert_expires_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'change', ?)",
+        (history_id, customer_id, *old.values(), decision_id, to_ts(now),
+         to_ts(now + REVERT_WINDOW)))
     cur = conn.execute(
         "UPDATE customers SET addr_line1 = ?, addr_line2 = ?, city = ?, region = ?,"
-        " postal_code = ?, country = ?, version = version + 1 WHERE id = ? AND version = ?",
-        (*new.values(), customer_id, customer["version"]))
+        " postal_code = ?, country = ?, last_history_id = ?, version = version + 1"
+        " WHERE id = ? AND version = ?",
+        (*new.values(), history_id, customer_id, customer["version"]))
     if cur.rowcount != 1:
         raise StaleWrite(f"customer {customer_id} changed")
     after = {"customer": {**new, "version": customer["version"] + 1},

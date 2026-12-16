@@ -1,0 +1,56 @@
+# The trading pack's part of the access policy: its tables and the grants on them.
+# Merged with the core's part and the other packs' by domain_api.merge_access.
+# "all" means every column of the table.
+
+tables:
+  # Trusted tables the resolver may use as evidence (the trust registry).
+  evidence: [desks, instruments, reference_prices, mandates, positions, trade_orders]
+  # Untrusted free text: never evidence.
+  untrusted: [desk_notes]
+  audit: []
+
+roles:
+  resolver_read:
+    read:
+      desks: all
+      instruments: all
+      reference_prices: all
+      mandates: all
+      positions: all
+      trade_orders: all
+
+  # Fixed, parameterized Tier 0 queries run by the trusted service on the agent's behalf.
+  tier0_read:
+    read:
+      instruments: [id, symbol, currency, status]
+      desk_notes: all
+
+  # Cross-checks business ledgers against audit rows (invariants, INCOMPLETE runs).
+  integrity_read:
+    read:
+      desks: all
+      instruments: all
+      reference_prices: all
+      mandates: all
+      positions: all
+      trade_orders: all
+
+  # The key columns SQLite's foreign-key enforcement reads when a decisions row is inserted.
+  audit_writer:
+    fk_read:
+      trade_orders: [decision_id, cancelled_by_decision_id]
+
+  # The business writes of the executors. Mandates, desks, prices and instruments are read-only
+  # to it: only trusted setup changes them.
+  controller:
+    read:
+      desks: all
+      instruments: all
+      reference_prices: all
+      mandates: all
+      positions: all
+      trade_orders: all
+    insert: [trade_orders]
+    update:
+      trade_orders: [status, cancelled_by_decision_id, cancelled_at, version]
+      positions: [open_buy_qty, open_sell_qty, version]

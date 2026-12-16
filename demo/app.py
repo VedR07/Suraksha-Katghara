@@ -150,6 +150,8 @@ def _state_text(before: dict, after: dict | None = None) -> str:
         lines.append(f"{before['order_id']} paid out {paid}")
         if before["order_exists"] != after["order_exists"]:
             lines.append(f"{before['order_id']} record    DELETED")
+    if "mandate_id" in before:
+        lines.append(_mandate_text(before, after, now))
     if "customer_id" in before:
         if now:
             lines.append(f"{before['customer_id']} address  {before['address']}")
@@ -159,6 +161,17 @@ def _state_text(before: dict, after: dict | None = None) -> str:
             lines.append(f"{before['customer_id']} address  {before['address']}\n"
                          f"              → {after['address']}")
     return views.printable_lines("\n".join(lines) or "read only: no record changed")
+
+
+def _mandate_text(before: dict, after: dict, now: bool) -> str:
+    if not before["mandate_found"]:
+        return f"{before['mandate_id']}  not found"
+    bought = str(before["open_buy_qty"]) + ("" if now else f" → {after['open_buy_qty']}")
+    return (f"{before['symbol']} ({before['instrument_id']}) under {before['mandate_id']}"
+            f"  desk {before['desk_state']}\n"
+            f"  open buy quantity {bought}"
+            f"  (position limit {before['position_limit']:,}, per-order limit "
+            f"{before['max_order_qty']:,})")
 
 
 def _sides(outcome) -> None:
@@ -280,7 +293,8 @@ def _scenarios_view(config: DemoConfig) -> None:
     if current is None:
         st.caption(f"Proposal to be sent (actor {scenario.actor}). The arrows are annotations.")
         st.code(views.annotated_json(scenario.proposal), language="json")
-        focus = {"order_id": scenario.order_id, "customer_id": scenario.customer_id}
+        focus = {"order_id": scenario.order_id, "customer_id": scenario.customer_id,
+                 "mandate_id": scenario.mandate_id}
         now = views.asec_state(config.asec_db, **focus)
         st.caption("Current state, ASEC database")
         st.code(_state_text(now), language=None, wrap_lines=True)

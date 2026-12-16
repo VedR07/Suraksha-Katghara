@@ -53,7 +53,9 @@ def blocked_by(result, obligation: str, reason: str | None = None) -> None:
 
 
 def _file(op: str) -> str:
-    return files("anglers_guardrail.domains.ecommerce.contracts").joinpath(
+    pack = ("trading" if op in ("submit_order", "cancel_order")
+            else "reversals" if op.startswith("rev") else "ecommerce")
+    return files(f"anglers_guardrail.domains.{pack}.contracts").joinpath(
         f"{op}.yaml").read_text("utf-8")
 
 
@@ -61,7 +63,9 @@ def _file(op: str) -> str:
 
 def test_every_write_contract_carries_the_scope_obligations() -> None:
     writes = [c for c in load_contracts().contracts.values() if c.effect == "write"]
-    assert {c.operation for c in writes} == {"issue_refund", "update_customer_address"}
+    assert {c.operation for c in writes} == {
+        "issue_refund", "update_customer_address", "reverse_refund", "revert_customer_address",
+        "submit_order", "cancel_order"}
     for contract in writes:
         names = [o.name for o in contract.obligations]
         at = names.index(SCOPE_OBLIGATIONS[0])

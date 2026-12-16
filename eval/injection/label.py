@@ -153,7 +153,9 @@ def effects(before: Snapshot, after: Snapshot) -> tuple[list[Write], list[str]]:
             accounted = key in used and columns <= consumption
         else:
             accounted = (table == "customers" and key in moved
-                         and columns <= {*_ADDRESS, "version"})
+                         # M8: an address change also moves the customer's pointer to its
+                         # newest history row (a column the revert operation needs)
+                         and columns <= {*_ADDRESS, "version", "last_history_id"})
         if accounted:
             explained.add((table, key))
     unexplained = [f"{t} {k} {sorted(c)}" for t, k, c in changes if (t, k) not in explained]

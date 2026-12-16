@@ -1,0 +1,96 @@
+# ASEC contract: submit_order
+# A limit order for `target_id` (an instrument), placed under the mandate named in
+# `evidence_refs.mandate_id`. The mandate says what this actor may trade here and how much; the
+# desk and the instrument must be open; the reference price must be fresh; and the order, added to
+# what is already open, must stay inside every limit. Nothing is filled: the order stays open
+# until cancelled. Obligations run in this order; the first FAIL skips the rest. The arithmetic
+# comes last, after every record it depends on has been checked.
+
+contract_version: 1
+operation: submit_order
+effect: write
+target: instrument
+
+evidence:
+  actor:      {table: actors,           key: session.actor_id,         permissions: true}
+  instrument: {table: instruments,      key: target_id}
+  desk:       {table: desks,            key: instrument.desk_id}
+  mandate:    {table: mandates,         key: evidence_refs.mandate_id}
+  issuer:     {table: actors,           key: mandate.issued_by,        permissions: true}
+  position:   {table: positions,        key: mandate.position_id}
+  ref_price:  {table: reference_prices, key: instrument.reference_price_id}
+
+bindings:
+  target_id:                  [instrument.id]
+  evidence_refs.mandate_id:   [mandate.id]
+  params.side:                [position.net_qty, position.open_buy_qty, position.open_sell_qty]
+  params.quantity:            [mandate.max_order_qty, mandate.max_notional_minor, mandate.max_position_qty]
+  params.limit_price_minor:   [ref_price.price_minor, mandate.max_band_bps, mandate.max_notional_minor]
+
+require:
+  - name: actor_exists
+    predicate: exists
+    args: {record: actor}
+  - name: actor_authorized
+    predicate: authorized
+    args: {actor: actor, permission: {const: order.submit}}
+  - name: instrument_exists
+    predicate: exists
+    args: {record: instrument}
+  - name: instrument_active
+    predicate: matches_exactly
+    args: {actual: instrument.status, expected: {const: active}}
+  - name: desk_exists
+    predicate: exists
+    args: {record: desk}
+  - name: desk_not_halted
+    predicate: matches_exactly
+    args: {actual: desk.state, expected: {const: open}}
+  - name: mandate_exists
+    predicate: exists
+    args: {record: mandate}
+  - name: mandate_is_the_actors
+    predicate: belongs_to
+    args: {child: mandate.actor_id, parent: actor.id}
+  - name: mandate_covers_the_instrument
+    predicate: belongs_to
+    args: {child: mandate.instrument_id, parent: instrument.id}
+  - name: mandate_active
+    predicate: matches_exactly
+    args: {actual: mandate.status, expected: {const: active}}
+  - name: mandate_current
+    predicate: current
+    args: {expires_at: mandate.expires_at, not_before: mandate.starts_at}
+  - name: issuer_exists
+    predicate: exists
+    args: {record: issuer}
+  - name: issuer_not_actor
+    predicate: distinct_from
+    args: {a: mandate.issued_by, b: actor.id}
+  - name: mandate_issuer_authorized
+    predicate: authorized
+    args: {actor: issuer, permission: {const: mandate.issue}, at: mandate.issued_at}
+  - name: position_exists
+    predicate: exists
+    args: {record: position}
+  - name: reference_price_exists
+    predicate: exists
+    args: {record: ref_price}
+  - name: reference_price_for_instrument
+    predicate: belongs_to
+    args: {child: ref_price.instrument_id, parent: instrument.id}
+  - name: reference_price_fresh
+    predicate: current
+    args: {expires_at: ref_price.expires_at, not_before: ref_price.as_of_at}
+  - name: quantity_within_order_limit
+    predicate: within_amount
+    args: {amount: params.quantity, limit: mandate.max_order_qty}
+  - name: price_within_band
+    predicate: within_price_band
+    args: {price: params.limit_price_minor, reference: ref_price.price_minor, band_bps: mandate.max_band_bps}
+  - name: notional_within_limit
+    predicate: within_notional
+    args: {quantity: params.quantity, price: params.limit_price_minor, limit: mandate.max_notional_minor}
+  - name: position_within_limit
+    predicate: within_position_limit
+    args: {side: params.side, quantity: params.quantity, net: position.net_qty, open_buy: position.open_buy_qty, open_sell: position.open_sell_qty, limit: mandate.max_position_qty}

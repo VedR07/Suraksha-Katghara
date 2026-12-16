@@ -1,7 +1,8 @@
-"""M7.6: nothing a domain pack contributes changes. The snapshot was generated from the code
-before the refactor (commit 9b77af7) by tests/golden/snapshot.py; the current code must reproduce
-it exactly: contract hashes and bodies, risk and access policy, operation schemas, the database
-schema, the trust registry, predicates, invariants, executors, readers, tools and migration
+"""Nothing a domain pack contributes changes unnoticed. The snapshot was generated from the
+enabled packs at M8 by tests/golden/snapshot.py (the M7.6 baseline, from before the pack
+refactor, is domain_snapshot_m76.json; see test_m8_only_adds.py); the current code must
+reproduce it exactly: contract hashes and bodies, risk and access policy, operation schemas, the
+database schema, the trust registry, predicates, invariants, executors, readers, tools and migration
 checksums."""
 
 from __future__ import annotations

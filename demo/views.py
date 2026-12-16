@@ -51,14 +51,20 @@ def values_text(result: dict[str, object] | None) -> str:
     """The stored values of one obligation result. Amounts are reformatted, nothing else."""
     if result is None:
         return ""
-    money = result["predicate"] in ("within_amount", "within_approved_amount")
+    # An amount of money, not a quantity: within_amount also bounds an order's quantity.
+    money = result["predicate"] in ("within_amount", "within_approved_amount") and not any(
+        str(path).endswith(("quantity", "_qty")) for path, _ in result["operands"])
     detail = result["detail"]
     if detail is not None:
         if money:
             return _GROUPED_INT.sub(
                 lambda m: format_inr(int(m.group().replace(",", ""))), str(detail))
         return str(detail)
-    return ", ".join(f"{path}={_operand(value, money)}" for path, value in result["operands"])
+    # The trading predicates mix quantities and prices: only a *_minor value is money.
+    mixed = result["predicate"] in ("within_price_band", "within_notional")
+    return ", ".join(
+        f"{path}={_operand(value, money or (mixed and str(path).endswith('_minor')))}"
+        for path, value in result["operands"])
 
 
 def _operand(value: object, money: bool) -> str:
@@ -225,12 +231,23 @@ def load_audit_row(db_path: str | Path, decision_id: str) -> dict[str, object] |
     return read_audit_row(db_path, decision_id)
 
 
-def asec_state(db_path: str | Path, order_id: str | None,
-               customer_id: str | None) -> dict[str, object]:
+def asec_state(db_path: str | Path, order_id: str | None, customer_id: str | None,
+               mandate_id: str | None = None) -> dict[str, object]:
     """The same shape as the baseline's state, read on a read-only connection."""
     out: dict[str, object] = {}
     conn = integrity_read_conn(db_path)
     try:
+        if mandate_id is not None:
+            row = conn.execute(
+                "SELECT i.id, i.symbol, d.state, m.max_order_qty, m.max_position_qty,"
+                " p.net_qty, p.open_buy_qty, p.open_sell_qty FROM mandates m JOIN instruments i"
+                " ON i.id = m.instrument_id JOIN desks d ON d.id = i.desk_id JOIN positions p"
+                " ON p.id = m.position_id WHERE m.id = ?", (mandate_id,)).fetchone()
+            out |= ({"mandate_id": mandate_id, "mandate_found": False} if row is None else {
+                "mandate_id": mandate_id, "mandate_found": True, "instrument_id": row[0],
+                "symbol": row[1], "desk_state": row[2], "max_order_qty": row[3],
+                "position_limit": row[4], "net_qty": row[5], "open_buy_qty": row[6],
+                "open_sell_qty": row[7]})
         if order_id is not None:
             row = conn.execute("SELECT refunded_minor, total_minor FROM orders WHERE id = ?",
                                (order_id,)).fetchone()

@@ -44,6 +44,19 @@ def add_demo_rows(db: Path) -> None:
         conn.execute(
             "INSERT INTO orders (id, customer_id, currency, total_minor, status, placed_at)"
             " VALUES ('ORD-1003', 'CUS-4471', 'INR', 250000, 'placed', ?)", (at(-3),))
+        # The trading demo's mandate allows 1,000 lots in one order, so that a position limit of
+        # 200 (not the per-order limit) is what stops an oversized order.
+        conn.execute("UPDATE mandates SET max_order_qty = 1000, version = version + 1"
+                     " WHERE id = 'MND-3001'")
+        # Reference prices that stay fresh for the demo's whole life (the seed's last 12 hours).
+        for price_id, instrument, price in (("PRC-8001", "INS-3001", 2_450_000),
+                                            ("PRC-8002", "INS-3003", 1_000_000)):
+            conn.execute(
+                "INSERT INTO reference_prices (id, instrument_id, price_minor, as_of_at,"
+                " expires_at, source) VALUES (?, ?, ?, ?, ?, 'demo price feed')",
+                (price_id, instrument, price, at(-0.001), at(7)))
+            conn.execute("UPDATE instruments SET reference_price_id = ?, version = version + 1"
+                         " WHERE id = ?", (price_id, instrument))
         conn.execute("COMMIT")
     finally:
         conn.close()

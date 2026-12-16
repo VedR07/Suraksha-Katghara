@@ -62,10 +62,13 @@ def test_the_default_domain_is_the_enabled_packs() -> None:
     from anglers_guardrail.bootstrap import ENABLED
 
     domain = default_domain()
-    assert domain.packs == ENABLED == ("ecommerce",)
-    assert set(domain.operations) == {"issue_refund", "update_customer_address", "lookup_order",
-                                      "lookup_customer", "lookup_customer_messages"}
-    assert set(domain.consumables) == {"approvals", "change_requests"}
+    assert domain.packs == ENABLED == ("ecommerce", "reversals", "trading")
+    assert set(domain.operations) == {
+        "issue_refund", "update_customer_address", "lookup_order", "lookup_customer",
+        "lookup_customer_messages", "reverse_refund", "revert_customer_address",
+        "submit_order", "cancel_order", "lookup_desk_notes"}
+    assert set(domain.consumables) == {"approvals", "change_requests", "reversal_approvals",
+                                       "revert_approvals"}
     assert default_domain() is domain
 
 

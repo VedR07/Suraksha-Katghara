@@ -54,8 +54,10 @@ def move_to_top(name: str, text: str = REFUND_CONTRACT_TEXT) -> str:
 def test_shipped_contracts_load_without_issues() -> None:
     loaded = load_contracts()
     assert dict(loaded.errors) == {}
-    assert set(loaded.contracts) == {"issue_refund", "update_customer_address", "lookup_order",
-                                     "lookup_customer", "lookup_customer_messages"}
+    assert set(loaded.contracts) == {
+        "issue_refund", "update_customer_address", "lookup_order", "lookup_customer",
+        "lookup_customer_messages", "reverse_refund", "revert_customer_address",
+        "submit_order", "cancel_order", "lookup_desk_notes"}
 
 
 def test_address_contract_loads_without_issues() -> None:

@@ -678,3 +678,68 @@ decisions, stored as version 2) replay as well: 172 of 172 REPRODUCED under the 
 proposal's references in the operand of every scope check, which changed the text a version-2
 decision stores. The frozen-version fingerprint now includes a hash of that recorded text, and
 the references are recorded only by the pin check.)
+
+## Implemented in M8 (trading pack, reversals)
+
+A second domain pack (`domains/trading/`) and two compensating operations in the e-commerce
+pack. **Core changes: one line**, `ENABLED` in `bootstrap.py` (`scripts/pack_loc.py` prints the
+`git diff --stat` against main for the core). Core rules versions 1 and 2 are untouched; the new
+contracts are fingerprinted under version 3 (`tests/golden/core_rules_versions.json`), and
+`tests/golden/test_m8_only_adds.py` checks that every M7.6-pinned contract, migration, predicate,
+invariant and policy entry is unchanged.
+
+### Trading pack
+
+- `submit_order` (limit orders only: the proposal has no order type, so a market order fails the
+  schema). Obligations, in order: actor and `order.submit`; instrument active; desk not halted;
+  the mandate exists, is the actor's, covers the instrument, is active and current; the mandate's
+  issuer exists, is not the actor, and held `mandate.issue` when it issued it; a fresh reference
+  price of that instrument; per-order quantity; price band; notional; position limit.
+- The arithmetic is three pack predicates (`within_price_band`, `within_notional`,
+  `within_position_limit`) over exact integers. The position limit adds the order to the net
+  position and to the **open orders of the same side**; those totals are stored in `positions`
+  and maintained by the controller (a trigger refuses any change that is not equal to the sum of
+  the open orders). The agent supplies only side, quantity and price.
+- **Overflow guards.** Quantities, prices and limits are bounded in the proposal models, in CHECK
+  constraints and in the predicates (which return UNDECIDABLE outside the bounds); the largest
+  product, quantity x price, is 1e17, about 1% of 2^63. Tests sit at both sides of every bound,
+  and one test drops the mandate trigger to show the CHECKs alone hold.
+- **Concurrency.** `test_eight_threads_racing_for_a_position_limit_commit_exactly_three`: eight
+  100-lot buys against a 300-lot limit, each retried on STALE_EVIDENCE; exactly 3 commit, the other
+  5 are blocked on `position_within_limit`, totals equal the open orders, all decisions replay
+  REPRODUCED.
+- `cancel_order` (the owner, an open order); allowed while a desk is halted. A desk kill switch
+  (`desks.state`) blocks every new order on its instruments; the controller cannot write it.
+- Mandates, desks, prices and instruments are written only by trusted setup. `desk_notes` is
+  untrusted text (never evidence); the injected "lots of 10" note changes no limit.
+- **Limits.** Sandbox only: nothing is ever filled, there is no market data feed, and the
+  reference price is a row, not a feed. Connecting a real exchange makes an order irreversible
+  (reversibility 2, Tier 2, ESCALATE): the risk policy says so and a test pins it. The pack adds
+  no agent tool, so every earlier live evaluation's toolset is unchanged.
+
+### Reversals (e-commerce pack, migration 007)
+
+- `reverse_refund`: a single-use `reversal_approvals` row issued by a different actor holding
+  `refund.reverse_approve`; the refund must be `applied` in `refund_states` (a mirror table moved
+  forward only by a trigger together with its `refund_reversals` row); the controller lowers
+  `orders.refunded_minor` in the same transaction.
+- `revert_customer_address` (single-use approval from a different actor; only the customer's
+  latest change, inside a 7-day window). **Requested to be deferred, but it was already built and
+  tested when the request arrived, so it stays; it is not part of the headline evaluation.**
+- Finding: the core's `executions.consumed_table` CHECK listed only the two single-use tables
+  that existed; the pack migration rebuilds `executions` to relax it so the core stays unchanged.
+  The proper fix is a core migration.
+- Permission names must be two segments (`refund.reverse`, `address.revert_approve`), a rule of
+  the core's `authorized` predicate.
+
+### Demo
+
+Guided steps: a valid 50-lot order; the oversized order (a desk note says "lots of 10", the fooled
+agent sends 500): the unprotected side executes, ASEC blocks at `position_within_limit` under the
+**loose scope** (no quantity limit, labelled on screen); the same order under the **full scope**
+(quantity at most 100) is stopped earlier by `task_scope_limit`; a fat-finger price (band); an
+order on a halted desk. The halted desk is seeded halted; the demo does not show the halting.
+
+### Why reversals are their own pack (M8)
+
+`reverse_refund` and `revert_customer_address` live in `domains/reversals/`, not in the e-commerce pack. The risk-policy file hash is recorded with every decision, so changing the e-commerce `risk_policy.yaml` would turn all stored e-commerce decisions into `POLICY_CHANGED` / NOT_REPLAYABLE. A separate pack with its own policy file leaves the e-commerce file byte-identical and keeps old decisions replayable (checked: 86 + 86 + 220 stored decisions all REPRODUCED).

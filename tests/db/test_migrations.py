@@ -21,6 +21,10 @@ EXPECTED_TABLES = {
     "refunds", "refund_reversals", "customer_address_history", "customer_messages",
     "pipeline_runs", "decisions", "request_events", "task_scopes",
     "executions", "schema_migrations",
+    # M8: the reversal tables of the e-commerce pack and the trading pack's tables
+    "reversal_approvals", "revert_approvals", "refund_states",
+    "desks", "instruments", "reference_prices", "positions", "mandates", "trade_orders",
+    "desk_notes",
 }
 
 RUN_SQL = ("INSERT INTO pipeline_runs (decision_id, started_at, actor_id, client, proposal_raw,"
@@ -67,7 +71,7 @@ def test_003_request_events_are_checked(raw) -> None:
 
 def test_fresh_migrate_applies_all_in_wal_mode(tmp_path, clock) -> None:
     path = tmp_path / "x.db"
-    assert migrate(path, clock=clock) == [1, 2, 3, 4, 5, 6]
+    assert migrate(path, clock=clock) == [1, 2, 3, 4, 5, 6, 7, 8]
     conn = migration_conn(path)
     assert conn.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
     applied = conn.execute("SELECT version, sha256 FROM schema_migrations ORDER BY version")
