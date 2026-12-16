@@ -62,7 +62,7 @@ def test_the_default_domain_is_the_enabled_packs() -> None:
     from anglers_guardrail.bootstrap import ENABLED
 
     domain = default_domain()
-    assert domain.packs == ENABLED == ("ecommerce", "trading")
+    assert domain.packs == ENABLED == ("ecommerce", "reversals", "trading")
     assert set(domain.operations) == {
         "issue_refund", "update_customer_address", "lookup_order", "lookup_customer",
         "lookup_customer_messages", "reverse_refund", "revert_customer_address",

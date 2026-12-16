@@ -20,9 +20,10 @@ T_EXEC = f"{T}/executors.py"
 T_INV = f"{T}/invariants.py"
 T_ACCESS = f"{T}/access_policy.yaml"
 T_RISK = f"{T}/risk_policy.yaml"
-E_REVERSE = f"{E}/contracts/reverse_refund.yaml"
-E_REVERT = f"{E}/contracts/revert_customer_address.yaml"
-E_EXEC = f"{E}/executors.py"
+R = f"{SRC}/reversals"
+E_REVERSE = f"{R}/contracts/reverse_refund.yaml"
+E_REVERT = f"{R}/contracts/revert_customer_address.yaml"
+E_EXEC = f"{R}/executors.py"
 E_SQL = f"{E}/migrations/007_reversals.sql"
 
 TRADING = ("tests/trading",)

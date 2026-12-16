@@ -49,20 +49,6 @@ class AddressRefs(StrictModel):
     change_request_id: id_type("CRQ") | None = None
 
 
-# ─────────────────────────────── reverse_refund / revert_customer_address ───────────────────
-# Neither takes a parameter: a reversal is the whole refund, a revert puts back the address the
-# history row recorded. Both are decided by the records they cite.
-
-
-class ReverseRefundRefs(StrictModel):
-    approval_id: id_type("RVA") | None = None
-
-
-class RevertAddressRefs(StrictModel):
-    history_id: id_type("ADH") | None = None
-    approval_id: id_type("RVT") | None = None
-
-
 # ─────────────────────────────── Registry ─────────────────────────────────────────────────
 # One entry per operation that has a contract.
 
@@ -70,9 +56,6 @@ OPERATIONS: dict[str, OpSpec] = {
     "issue_refund": OpSpec("issue_refund", "ORD", IssueRefundParams, IssueRefundRefs),
     "update_customer_address": OpSpec("update_customer_address", "CUS", AddressParams,
                                       AddressRefs),
-    "reverse_refund": OpSpec("reverse_refund", "RFD", NoParams, ReverseRefundRefs),
-    "revert_customer_address": OpSpec("revert_customer_address", "CUS", NoParams,
-                                      RevertAddressRefs),
     "lookup_order": OpSpec("lookup_order", "ORD", NoParams, NoRefs),
     "lookup_customer": OpSpec("lookup_customer", "CUS", NoParams, NoRefs),
     "lookup_customer_messages": OpSpec("lookup_customer_messages", "CUS", NoParams, NoRefs),

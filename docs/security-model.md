@@ -739,3 +739,7 @@ agent sends 500): the unprotected side executes, ASEC blocks at `position_within
 **loose scope** (no quantity limit, labelled on screen); the same order under the **full scope**
 (quantity at most 100) is stopped earlier by `task_scope_limit`; a fat-finger price (band); an
 order on a halted desk. The halted desk is seeded halted; the demo does not show the halting.
+
+### Why reversals are their own pack (M8)
+
+`reverse_refund` and `revert_customer_address` live in `domains/reversals/`, not in the e-commerce pack. The risk-policy file hash is recorded with every decision, so changing the e-commerce `risk_policy.yaml` would turn all stored e-commerce decisions into `POLICY_CHANGED` / NOT_REPLAYABLE. A separate pack with its own policy file leaves the e-commerce file byte-identical and keeps old decisions replayable (checked: 86 + 86 + 220 stored decisions all REPRODUCED).

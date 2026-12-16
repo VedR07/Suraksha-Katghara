@@ -53,7 +53,8 @@ def blocked_by(result, obligation: str, reason: str | None = None) -> None:
 
 
 def _file(op: str) -> str:
-    pack = "trading" if op in ("submit_order", "cancel_order") else "ecommerce"
+    pack = ("trading" if op in ("submit_order", "cancel_order")
+            else "reversals" if op.startswith("rev") else "ecommerce")
     return files(f"anglers_guardrail.domains.{pack}.contracts").joinpath(
         f"{op}.yaml").read_text("utf-8")
 

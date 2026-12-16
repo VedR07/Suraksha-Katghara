@@ -19,7 +19,7 @@ from anglers_guardrail.asec.predicates import PREDICATES
 from anglers_guardrail.audit.integrity import CORE_INVARIANTS
 from anglers_guardrail.domain_api import CoreParts, Domain, DomainPack, build_domain
 
-ENABLED = ("ecommerce", "trading")
+ENABLED = ("ecommerce", "reversals", "trading")
 
 
 def core_parts() -> CoreParts:

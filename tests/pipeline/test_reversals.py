@@ -14,8 +14,8 @@ from pipeline_support import add_approval, assert_invariants, decision, refund
 
 from anglers_guardrail.audit.replay import REPRODUCED, replay
 from anglers_guardrail.clock import to_ts
-from anglers_guardrail.domains.ecommerce.executors import reversal_id_for
 from anglers_guardrail.domains.ecommerce.seed import Fixture as F
+from anglers_guardrail.domains.reversals.executors import reversal_id_for
 from anglers_guardrail.pipeline import Pipeline
 from anglers_guardrail.schemas.decisions import Verdict
 from conftest import NOW
