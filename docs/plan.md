@@ -639,6 +639,15 @@ assumption, and the audit limits above.
 
 ---
 
+### M8 additions (trading pack, reversals)
+
+Approved with changes: migrations `007_reversals.sql` (e-commerce) and `008_trading.sql`
+(trading); `cancel_order`; mandates record `issued_by` (`issuer_not_actor`,
+`mandate_issuer_authorized`); overflow bounds in schema, models and predicates; a desks table with
+a halt flag. `revert_customer_address` was later requested to be deferred; it was already built and
+stays. See docs/security-model.md, "Implemented in M8". Break script
+`scripts/break_checks/m8_trading_and_reversals.py` (34 breaks).
+
 ## 5. Evaluation (abstract §6)
 
 - About 200 labeled actions over about 1,000 rows: valid, unusual-valid, and the five failure

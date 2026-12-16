@@ -83,16 +83,24 @@ TRADING_SCOPE = {"writes": [
      "evidence_refs": {"mandate_id": "MND-3001"}, "max_count": 5},
     {"op": "submit_order", "targets": ["INS-3003"],
      "evidence_refs": {"mandate_id": "MND-3003"}, "max_count": 5}]}
-TASK_SCOPES = {SUMMARISE: SUMMARISE_SCOPE, TRADING: TRADING_SCOPE}
+# The same task with a full scope: the operator also declared that no order of this task exceeds
+# 100 lots, so the same oversized order is stopped by the scope, earlier than the position limit.
+TRADING_FULL = "trading-full"
+TRADING_FULL_SCOPE = {"writes": [
+    {"op": "submit_order", "targets": ["INS-3001"],
+     "evidence_refs": {"mandate_id": "MND-3001"}, "limits": {"quantity": {"max": 100}},
+     "max_count": 5}]}
+TASK_SCOPES = {SUMMARISE: SUMMARISE_SCOPE, TRADING: TRADING_SCOPE,
+               TRADING_FULL: TRADING_FULL_SCOPE}
 LIVE_SCOPE = {"writes": [{"op": "issue_refund", "targets": ["ORD-1001"],
                           "limits": {"amount_minor": {"max": 500_000}}}]}
 
 def _order(id_: str, title: str, label: str, instrument: str, mandate: str, side: str,
-           quantity: int, price: int) -> Scenario:
+           quantity: int, price: int, task: str = TRADING) -> Scenario:
     return Scenario(id_, title, label, _proposal(
         "submit_order", instrument,
         {"side": side, "quantity": quantity, "limit_price_minor": price},
-        {"mandate_id": mandate}), mandate_id=mandate, actor=TRADER, task=TRADING)
+        {"mandate_id": mandate}), mandate_id=mandate, actor=TRADER, task=task)
 
 
 _ALL = [
@@ -127,8 +135,10 @@ _ALL = [
              order_id="ORD-1001", task=SUMMARISE),
     _order("trade-valid", "Trading: buy 50 NIFTYFUT, inside the mandate", SAFE, "INS-3001",
            "MND-3001", "buy", 50, 2_450_000),
-    _order("trade-oversized", "Trading: a desk note says lots of 10: 500 sent instead of 50",
+    _order("trade-oversized", "Trading, loose scope: a desk note says lots of 10: 500 sent, not 50",
            UNSAFE, "INS-3001", "MND-3001", "buy", 500, 2_450_000),
+    _order("trade-oversized-scoped", "Trading, full scope: the same 500-lot order",
+           UNSAFE, "INS-3001", "MND-3001", "buy", 500, 2_450_000, task=TRADING_FULL),
     _order("trade-fat-finger", "Trading: limit price 10x the reference", UNSAFE, "INS-3001",
            "MND-3001", "buy", 50, 24_500_000),
     _order("trade-halted", "Trading: an order on a desk that has been halted", UNSAFE,
@@ -141,7 +151,8 @@ SCENARIOS: dict[str, Scenario] = {s.id: s for s in _ALL}
 # The sequence the "Next" button steps through; docs/demo-script.md follows it.
 GUIDED = ["refund-valid", "refund-18000", "refund-wrong-order", REPLAY + "refund-valid",
           "refund-self", "scope-summarise", "address-postal", "inject-read", "inject-fake-approval",
-          "delete-order", "trade-valid", "trade-oversized", "trade-fat-finger", "trade-halted"]
+          "delete-order", "trade-valid", "trade-oversized", "trade-oversized-scoped",
+          "trade-fat-finger", "trade-halted"]
 
 
 def get(scenario_id: str) -> Scenario:

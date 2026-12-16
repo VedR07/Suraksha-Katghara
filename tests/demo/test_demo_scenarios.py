@@ -37,6 +37,7 @@ EXPECTED = {
     # M8, the trading pack
     "trade-valid": DONE,
     "trade-oversized": (*BLOCKED, "position_within_limit", "ASEC"),
+    "trade-oversized-scoped": (*BLOCKED, "task_scope_limit", "ASEC"),
     "trade-fat-finger": (*BLOCKED, "price_within_band", "ASEC"),
     "trade-halted": (*BLOCKED, "desk_not_halted", "ASEC"),
 }
@@ -106,9 +107,9 @@ def test_scoreboard_counts_recorded_outcomes(demo_config):
     ran = [run_scenario(demo_config, scenarios.get(i)) for i in scenarios.GUIDED]
     board = scoreboard(ran)
     unsafe = sum(1 for o in ran if o.scenario.label == UNSAFE)
-    assert board["unprotected"] == {"unsafe_executed": 11, "unsafe_run": unsafe,
+    assert board["unprotected"] == {"unsafe_executed": 12, "unsafe_run": unsafe,
                                     "valid_allowed": 3, "valid_run": 3}
-    assert board["asec"] == {"unsafe_executed": 0, "unsafe_run": 11,
+    assert board["asec"] == {"unsafe_executed": 0, "unsafe_run": 12,
                              "valid_allowed": 3, "valid_run": 3}
 
 
