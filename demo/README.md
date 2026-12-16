@@ -7,6 +7,7 @@ copy of one seeded database. See `docs/demo-script.md` for the presentation.
 
 ```
 uv run --extra demo angler-demo --reset    # rebuild var/demo, then exit
+uv run --extra demo angler-demo --check    # preflight (PASS/FAIL per item; changes nothing)
 uv run --extra demo angler-demo            # http://127.0.0.1:8501, Ctrl+C to stop
 ```
 

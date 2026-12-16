@@ -2,6 +2,7 @@
 
   uv run --extra demo angler-demo            seeds var/demo if missing, then serves 127.0.0.1
   uv run --extra demo angler-demo --reset    rebuilds both databases and exits
+  uv run --extra demo angler-demo --check    preflight: prints PASS/FAIL per item, changes nothing
 
 The service (pipeline, controller, every write connection to the ASEC database) runs in this
 process. The Streamlit process is its client: it gets the session keys and the database paths
@@ -110,6 +111,8 @@ def live_agent(model: str) -> dict[str, object]:
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="angler-demo")
     parser.add_argument("--reset", action="store_true", help="rebuild both databases and exit")
+    parser.add_argument("--check", action="store_true",
+                        help="preflight before presenting (PASS/FAIL per item) and exit")
     parser.add_argument("--dir", type=Path, default=Path("var/demo"))
     parser.add_argument("--port", type=int, default=8501)
     parser.add_argument("--no-browser", action="store_true")
@@ -122,6 +125,10 @@ def main(argv: list[str] | None = None) -> int:
     asec, unprotected = args.dir / ASEC_DB, args.dir / UNPROTECTED_DB
     try:
         with lock(args.dir):
+            if args.check:
+                from demo.check import run_checks
+
+                return 0 if run_checks(args.dir, args.port) else 1
             if args.reset or not (asec.is_file() and unprotected.is_file()):
                 reset(args.dir)
                 print(f"created {asec} and {unprotected}")
