@@ -371,7 +371,14 @@ async function render() {
   if (token === render.token) $("page").replaceChildren(page);
 }
 
-function route() {
+async function refresh() {
+  // The server may have been restarted with other options since this page was loaded.
+  state.boot = await api("/api/bootstrap");
+  state.results = await api("/api/results");
+}
+
+async function route() {
+  try { await refresh(); } catch (e) { toast(e.message); }
   const name = location.hash.slice(1);
   state.page = Object.hasOwn(PAGES, name) ? name : "inbox";
   render();
@@ -395,8 +402,4 @@ $("reset").addEventListener("click", async () => {
 });
 
 window.addEventListener("hashchange", route);
-(async () => {
-  state.boot = await api("/api/bootstrap");
-  state.results = await api("/api/results");
-  route();
-})().catch((e) => toast(e.message));
+route();
