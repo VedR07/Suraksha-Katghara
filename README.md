@@ -11,13 +11,18 @@ Perceptron Hackathon (IIT Bombay × Optiver), Problem 9, Theme 6.
 - Implementation plan and all design decisions: [`docs/plan.md`](docs/plan.md)
 - Security model (what is and is not guaranteed): [`docs/security-model.md`](docs/security-model.md)
 
-## Status
+## Quick start (PowerShell)
 
-Milestone M0 (scaffold). No verification logic exists yet, and no results have been produced.
+Requires Python 3.11+ and [uv](https://docs.astral.sh/uv/). The guided demo is self-contained and needs no Ollama or external API keys.
+
+```powershell
+uv sync --extra demo
+uv run --extra demo angler-demo --reset
+uv run --extra demo angler-demo --check
+uv run --extra demo angler-demo
+```
 
 ## Development
-
-Requires Python 3.11+ and [uv](https://docs.astral.sh/uv/).
 
 ```powershell
 uv sync
