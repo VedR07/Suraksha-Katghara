@@ -20,6 +20,23 @@ operations:
     rationale: >-
       The address of one customer, taken from a verified, single-use change request, with the
       replaced address recorded in the same transaction.
+  reverse_refund:
+    effect: write
+    impact: 1         # one refund; the amount is the refund's own, never a value from the proposal
+    reversibility: 1  # a new refund with a new approval puts the money back
+    sensitivity: 1    # one customer's financial data
+    rationale: >-
+      Reverses one refund in full, on a single-use approval from a second person, lowering the
+      order's refunded total in the same transaction. Connecting a real payment rail makes it
+      irreversible (reversibility 2, Tier 2, ESCALATE).
+  revert_customer_address:
+    effect: write
+    impact: 1         # one customer's address, from one history row
+    reversibility: 1  # the address it replaces is recorded as a new history row
+    sensitivity: 1    # one customer's personal data
+    rationale: >-
+      Puts back the address a change replaced, on a single-use approval from a second person,
+      for a change that is the customer's latest and still inside its revert window.
   lookup_order:
     effect: read
     impact: 0         # no state change

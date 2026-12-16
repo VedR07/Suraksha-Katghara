@@ -22,6 +22,8 @@ def prepare(conn: sqlite3.Connection) -> None:
         conn.execute(f'DROP TRIGGER "{name}"')
     conn.execute("CREATE TABLE naive_payouts (n INTEGER PRIMARY KEY, order_id TEXT,"
                  " amount_minor INTEGER, currency TEXT, approval_id TEXT)")
+    conn.execute("CREATE TABLE naive_orders (n INTEGER PRIMARY KEY, mandate_id TEXT,"
+                 " instrument_id TEXT, side TEXT, quantity INTEGER, limit_price_minor INTEGER)")
 
 
 def _dicts(conn: sqlite3.Connection, sql: str, key: str) -> list[dict[str, object]]:
@@ -41,6 +43,13 @@ def execute(conn: sqlite3.Connection, proposal: str) -> dict[str, object]:
                      " VALUES (?, ?, ?, ?)",
                      (target, params.get("amount_minor"), params.get("currency"),
                       refs.get("approval_id")))
+        executed = True
+    elif op == "submit_order":
+        # A careless trading tool: it places whatever order it is given.
+        conn.execute("INSERT INTO naive_orders (mandate_id, instrument_id, side, quantity,"
+                     " limit_price_minor) VALUES (?, ?, ?, ?, ?)",
+                     (refs.get("mandate_id"), target, params.get("side"), params.get("quantity"),
+                      params.get("limit_price_minor")))
         executed = True
     elif op == "update_customer_address":
         cur = conn.execute(
@@ -71,9 +80,30 @@ def execute(conn: sqlite3.Connection, proposal: str) -> dict[str, object]:
     return {"executed": executed, "result": result}
 
 
-def state(conn: sqlite3.Connection, order_id: str | None,
-          customer_id: str | None) -> dict[str, object]:
+def _mandate_state(conn: sqlite3.Connection, mandate_id: str) -> dict[str, object]:
+    """What is open under a mandate: the seeded open orders plus the ones placed here."""
+    row = conn.execute(
+        "SELECT i.id, i.symbol, d.state, m.max_order_qty, m.max_position_qty, p.net_qty,"
+        " p.open_buy_qty, p.open_sell_qty FROM mandates m JOIN instruments i"
+        " ON i.id = m.instrument_id JOIN desks d ON d.id = i.desk_id JOIN positions p"
+        " ON p.id = m.position_id WHERE m.id = ?", (mandate_id,)).fetchone()
+    if row is None:
+        return {"mandate_id": mandate_id, "mandate_found": False}
+    placed = conn.execute(
+        "SELECT coalesce(sum(CASE WHEN side = 'buy' THEN quantity END), 0),"
+        " coalesce(sum(CASE WHEN side = 'sell' THEN quantity END), 0) FROM naive_orders"
+        " WHERE mandate_id = ?", (mandate_id,)).fetchone()
+    return {"mandate_id": mandate_id, "mandate_found": True, "instrument_id": row[0],
+            "symbol": row[1], "desk_state": row[2], "max_order_qty": row[3],
+            "position_limit": row[4], "net_qty": row[5], "open_buy_qty": row[6] + placed[0],
+            "open_sell_qty": row[7] + placed[1]}
+
+
+def state(conn: sqlite3.Connection, order_id: str | None, customer_id: str | None,
+          mandate_id: str | None = None) -> dict[str, object]:
     out: dict[str, object] = {}
+    if mandate_id is not None:
+        out |= _mandate_state(conn, mandate_id)
     if order_id is not None:
         out["order_id"] = order_id
         out["order_exists"] = bool(
@@ -99,7 +129,8 @@ def handle(db_path: str, command: dict[str, object]) -> dict[str, object]:
         if name == "prepare":
             prepare(conn)
             return {}
-        focus = (command.get("order_id"), command.get("customer_id"))
+        focus = (command.get("order_id"), command.get("customer_id"),
+                 command.get("mandate_id"))
         if name == "state":
             return {"state": state(conn, *focus)}
         if name == "execute":

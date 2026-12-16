@@ -1,0 +1,68 @@
+# ASEC contract: reverse_refund
+# Reverses one refund in full: `target_id` is the refund, and `evidence_refs.approval_id` names a
+# single-use reversal approval issued for that refund by someone other than the actor. There is
+# no amount to send: the reversal is always the whole refund, taken from the refund's own record.
+# Obligations run in this order; the first FAIL skips the rest.
+
+contract_version: 1
+operation: reverse_refund
+effect: write
+target: refund
+
+evidence:
+  actor:        {table: actors,            key: session.actor_id,     permissions: true}
+  refund:       {table: refunds,           key: target_id}
+  refund_state: {table: refund_states,     key: refund.id}
+  order:        {table: orders,            key: refund.order_id}
+  approval:     {table: reversal_approvals, key: evidence_refs.approval_id}
+  approver:     {table: actors,            key: approval.approved_by, permissions: true}
+
+bindings:
+  target_id:                 [refund.id]
+  evidence_refs.approval_id: [approval.id]
+
+require:
+  - name: actor_exists
+    predicate: exists
+    args: {record: actor}
+  - name: actor_authorized
+    predicate: authorized
+    args: {actor: actor, permission: {const: refund.reverse}}
+  - name: refund_exists
+    predicate: exists
+    args: {record: refund}
+  - name: refund_state_exists
+    predicate: exists
+    args: {record: refund_state}
+  - name: refund_not_reversed
+    predicate: matches_exactly
+    args: {actual: refund_state.state, expected: {const: applied}}
+  - name: order_exists
+    predicate: exists
+    args: {record: order}
+  - name: order_holds_the_refund
+    predicate: within_amount
+    args: {amount: refund.amount_minor, limit: order.refunded_minor}
+  - name: approval_exists
+    predicate: exists
+    args: {record: approval}
+  - name: approval_for_refund
+    predicate: belongs_to
+    args: {child: approval.refund_id, parent: refund.id}
+  - name: approval_unused
+    predicate: unused
+    args: {record: approval}
+  - name: approval_current
+    predicate: current
+    args: {expires_at: approval.expires_at, not_before: approval.issued_at}
+  - name: approver_exists
+    predicate: exists
+    args: {record: approver}
+  - name: approver_not_actor
+    predicate: distinct_from
+    args: {a: approval.approved_by, b: actor.id}
+  - name: approver_authorized
+    predicate: authorized
+    args: {actor: approver, permission: {const: refund.reverse_approve}, at: approval.issued_at}
+
+consumes: approval

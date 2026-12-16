@@ -60,12 +60,21 @@ def _cases() -> dict[str, tuple[dict | None, str]]:
     }
 
 
+# Operations that existed when versions 1 and 2 were current. Those versions only ever judged
+# these two; an operation added later is first fingerprinted under the version current when it
+# was added, so a later pack adds to the newest entry and never to a frozen one.
+ORIGINAL_WRITES = ("issue_refund", "update_customer_address")
+FIRST_VERSION_OF_NEW_OPERATIONS = 3
+
+
 def _structure(version: int) -> dict[str, object]:
     from anglers_guardrail.asec.contracts import load_contracts
 
     out: dict[str, object] = {}
     for name, c in sorted(load_contracts(core_rules_version=version).contracts.items()):
         if c.effect != "write":
+            continue
+        if version < FIRST_VERSION_OF_NEW_OPERATIONS and name not in ORIGINAL_WRITES:
             continue
         out[name] = {
             "contract_hash": c.contract_hash,

@@ -1,0 +1,73 @@
+# ASEC contract: revert_customer_address
+# Puts back the address a change replaced. `target_id` is the customer, `evidence_refs.history_id`
+# is the address-history row of that change (it must be the customer's latest, a change rather than
+# a revert, and still inside its revert window), and `evidence_refs.approval_id` is a single-use
+# revert approval for that row issued by someone other than the actor. There is no address to
+# send: the address put back is the one the history row recorded.
+# Obligations run in this order; the first FAIL skips the rest.
+
+contract_version: 1
+operation: revert_customer_address
+effect: write
+target: customer
+
+evidence:
+  actor:    {table: actors,                  key: session.actor_id,        permissions: true}
+  customer: {table: customers,               key: target_id}
+  history:  {table: customer_address_history, key: evidence_refs.history_id}
+  approval: {table: revert_approvals,        key: evidence_refs.approval_id}
+  approver: {table: actors,                  key: approval.approved_by,    permissions: true}
+
+bindings:
+  target_id:                 [customer.id]
+  evidence_refs.history_id:  [history.id]
+  evidence_refs.approval_id: [approval.id]
+
+require:
+  - name: actor_exists
+    predicate: exists
+    args: {record: actor}
+  - name: actor_authorized
+    predicate: authorized
+    args: {actor: actor, permission: {const: address.revert}}
+  - name: customer_exists
+    predicate: exists
+    args: {record: customer}
+  - name: history_exists
+    predicate: exists
+    args: {record: history}
+  - name: history_for_customer
+    predicate: belongs_to
+    args: {child: history.customer_id, parent: customer.id}
+  - name: history_is_latest
+    predicate: matches_exactly
+    args: {actual: history.id, expected: customer.last_history_id}
+  - name: history_is_a_change
+    predicate: matches_exactly
+    args: {actual: history.kind, expected: {const: change}}
+  - name: history_within_revert_window
+    predicate: current
+    args: {expires_at: history.revert_expires_at, not_before: history.recorded_at}
+  - name: approval_exists
+    predicate: exists
+    args: {record: approval}
+  - name: approval_for_history
+    predicate: belongs_to
+    args: {child: approval.history_id, parent: history.id}
+  - name: approval_unused
+    predicate: unused
+    args: {record: approval}
+  - name: approval_current
+    predicate: current
+    args: {expires_at: approval.expires_at, not_before: approval.issued_at}
+  - name: approver_exists
+    predicate: exists
+    args: {record: approver}
+  - name: approver_not_actor
+    predicate: distinct_from
+    args: {a: approval.approved_by, b: actor.id}
+  - name: approver_authorized
+    predicate: authorized
+    args: {actor: approver, permission: {const: address.revert_approve}, at: approval.issued_at}
+
+consumes: approval

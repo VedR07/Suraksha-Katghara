@@ -10,7 +10,8 @@ import anglers_guardrail
 SRC = Path(anglers_guardrail.__file__).parent
 
 # Only these modules may touch the unrestricted migration connection.
-MIGRATION_ALLOWED = {"db/migrate.py", "db/setup.py", "domains/ecommerce/seed.py"}
+MIGRATION_ALLOWED = {"db/migrate.py", "db/setup.py", "domains/ecommerce/seed.py",
+                     "domains/trading/seed.py"}
 # Only these modules may open SQLite connections directly.
 SQLITE_CONNECT_ALLOWED = {"db/migrate.py", "db/connections.py"}
 # The untrusted side must not import the database package at all.

@@ -5,7 +5,7 @@
 tables:
   # Trusted tables the resolver may use as evidence (the trust registry).
   evidence: [customers, customer_address_history, orders, approvals, change_requests, refunds,
-             refund_reversals]
+             refund_reversals, refund_states, reversal_approvals, revert_approvals]
   # Untrusted free text: never evidence.
   untrusted: [customer_messages]
   audit: []
@@ -20,6 +20,9 @@ roles:
       change_requests: all
       refunds: all
       refund_reversals: all
+      refund_states: all
+      reversal_approvals: all
+      revert_approvals: all
 
   # Fixed, parameterized Tier 0 queries run by the trusted service on the agent's behalf.
   tier0_read:
@@ -41,6 +44,9 @@ roles:
       change_requests: all
       refunds: all
       refund_reversals: all
+      refund_states: all
+      reversal_approvals: all
+      revert_approvals: all
 
   # The key columns SQLite's foreign-key enforcement reads when a decisions row is inserted.
   audit_writer:
@@ -49,6 +55,8 @@ roles:
       change_requests: [used_by_decision_id]
       refunds: [decision_id]
       refund_reversals: [decision_id]
+      reversal_approvals: [used_by_decision_id]
+      revert_approvals: [used_by_decision_id]
       customer_address_history: [replaced_by_decision_id]
 
   # The business writes of the executors.
@@ -61,9 +69,16 @@ roles:
       change_requests: all
       refunds: all
       refund_reversals: all
-    insert: [refunds, refund_reversals, customer_address_history]
+      refund_states: all
+      reversal_approvals: all
+      revert_approvals: all
+    insert: [refunds, refund_reversals, customer_address_history, refund_states]
     update:
       orders: [refunded_minor, version]
       approvals: [used, used_at, used_by_decision_id, version]
       change_requests: [used, used_at, used_by_decision_id, version]
-      customers: [addr_line1, addr_line2, city, region, postal_code, country, version]
+      customers: [addr_line1, addr_line2, city, region, postal_code, country, last_history_id,
+                  version]
+      refund_states: [state, reversal_id, version]
+      reversal_approvals: [used, used_at, used_by_decision_id, version]
+      revert_approvals: [used, used_at, used_by_decision_id, version]

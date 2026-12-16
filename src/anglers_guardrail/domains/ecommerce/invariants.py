@@ -62,6 +62,31 @@ INVARIANT_SQL: dict[str, str] = {
         SELECT h.id FROM customer_address_history AS h
         LEFT JOIN decisions AS d ON d.decision_id = h.replaced_by_decision_id
         WHERE d.final_verdict IS NOT 'ALLOW'""",
+    "REVERSAL_WITHOUT_ALLOW": """
+        SELECT v.id FROM refund_reversals AS v
+        LEFT JOIN decisions AS d ON d.decision_id = v.decision_id
+        WHERE d.final_verdict IS NOT 'ALLOW'""",
+    "REVERSAL_APPROVAL_WITHOUT_ONE_REVERSAL": """
+        SELECT a.id FROM reversal_approvals AS a WHERE a.used = 1
+          AND (SELECT count(*) FROM refund_reversals AS v
+               WHERE v.decision_id = a.used_by_decision_id AND v.refund_id = a.refund_id) <> 1""",
+    "REVERT_APPROVAL_WITHOUT_ONE_REVERT": """
+        SELECT a.id FROM revert_approvals AS a WHERE a.used = 1
+          AND (SELECT count(*) FROM customer_address_history AS h
+               WHERE h.replaced_by_decision_id = a.used_by_decision_id AND h.kind = 'revert'
+                 AND h.customer_id = (SELECT c.customer_id FROM customer_address_history AS c
+                                      WHERE c.id = a.history_id)) <> 1""",
+    "REFUND_STATE_MISMATCH": """
+        SELECT r.id FROM refunds AS r LEFT JOIN refund_states AS s ON s.id = r.id
+        WHERE s.id IS NULL
+           OR s.state <> CASE WHEN EXISTS (SELECT 1 FROM refund_reversals AS v
+                                           WHERE v.refund_id = r.id)
+                              THEN 'reversed' ELSE 'applied' END""",
+    "ADDRESS_POINTER_STALE": """
+        SELECT c.id FROM customers AS c
+        WHERE c.last_history_id IS NOT (
+            SELECT h.id FROM customer_address_history AS h WHERE h.customer_id = c.id
+            ORDER BY h.rowid DESC LIMIT 1)""",
 }
 
 INVARIANTS: tuple[InvariantSpec, ...] = (

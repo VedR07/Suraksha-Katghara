@@ -1,9 +1,11 @@
 """A snapshot of everything a domain pack contributes, as plain JSON.
 
 `python tests/golden/snapshot.py` writes tests/golden/domain_snapshot.json. The committed file was
-generated from the code before the M7.6 refactor (commit 9b77af7); tests/golden/
-test_domain_snapshot.py recomputes it and requires an exact match, so the refactor cannot change
-a contract hash, a policy, a schema, a registry or a checksum without a test failing.
+generated from the enabled packs as of M8 (the e-commerce and trading packs); tests/golden/
+test_domain_snapshot.py recomputes it and requires an exact match, so nothing can change a
+contract hash, a policy, a schema, a registry or a checksum without a test failing. The M7.6
+baseline (generated from the code before the pack refactor, commit 9b77af7) is kept in
+domain_snapshot_m76.json, and tests/golden/test_m8_only_adds.py checks that M8 only added to it.
 
 Nothing here is typed by hand: every value is read from the loaded code and files. The only part
 that changes with the refactor is `_sources()`, which says where to fetch each piece from.
@@ -39,12 +41,6 @@ def _jsonable(value: object) -> object:
     return repr(value)
 
 
-def _one(values: set[str]) -> str:
-    """The baseline has one pack, so one policy file and one hash."""
-    (only,) = values
-    return only
-
-
 def sorted_name_lists(value: object) -> object:
     """The same structure with every list of names sorted. The access policy is assembled from
     the core's part and each pack's part, so the order of its lists (tables, columns, functions)
@@ -72,28 +68,25 @@ def _sources() -> dict[str, object]:
     from anglers_guardrail.db.connections import load_access_policy, schema_catalog
     from anglers_guardrail.db.migration_files import load_migrations
     from anglers_guardrail.domain_api import default_domain
-    from anglers_guardrail.domains.ecommerce.executors import EXECUTORS, RESULTS
-    from anglers_guardrail.domains.ecommerce.ops import OPERATIONS
-    from anglers_guardrail.domains.ecommerce.reads import READERS
-    from anglers_guardrail.domains.ecommerce.tools import READ_TOOLS, TOOLS
     from anglers_guardrail.risk.assessor import load_policy
     from anglers_guardrail.schemas.result import MESSAGES
 
+    domain = default_domain()
     return {
         "contracts": load_contracts(),
         "risk_policy": load_policy(),
         "access_policy": load_access_policy(),
-        "operations": OPERATIONS,
+        "operations": domain.operations,
         "catalog": schema_catalog(),
         "trust": TrustRegistry.from_access_policy(),
         "consumables": default_domain().consumables,
         "predicates": default_domain().predicates,
         "invariants": default_domain().invariants,
-        "executors": EXECUTORS,
-        "results": RESULTS,
-        "readers": READERS,
-        "tools": TOOLS,
-        "read_tools": READ_TOOLS,
+        "executors": domain.executors,
+        "results": domain.results,
+        "readers": domain.readers,
+        "tools": domain.tools,
+        "read_tools": domain.read_tools,
         "migrations": load_migrations(),
         "messages": MESSAGES,
     }
@@ -118,7 +111,7 @@ def compute() -> dict[str, object]:
     return {
         "contracts": {op: _jsonable(c) for op, c in contracts.contracts.items()},
         "contract_errors": {op: _jsonable(e) for op, e in contracts.errors.items()},
-        "risk_policy": {"hash": _one(set(s["risk_policy"].op_hashes.values())),
+        "risk_policy": {"hashes": dict(s["risk_policy"].op_hashes),
                         "entries": _jsonable(s["risk_policy"].entries)},
         "access_policy": sorted_name_lists(_jsonable(s["access_policy"])),
         "operations": ops,

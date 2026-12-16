@@ -444,13 +444,19 @@ EXPECTED_WRITES = {
     Role.AUDIT_WRITER: ({"pipeline_runs", "decisions", "request_events"}, {}),
     Role.SCOPE_WRITER: ({"task_scopes"}, {}),
     Role.CONTROLLER: (
-        {"refunds", "refund_reversals", "customer_address_history", "decisions", "executions"},
+        {"refunds", "refund_reversals", "refund_states", "customer_address_history", "decisions",
+         "executions", "trade_orders"},
         {
             "orders": {"refunded_minor", "version"},
             "approvals": {"used", "used_at", "used_by_decision_id", "version"},
             "change_requests": {"used", "used_at", "used_by_decision_id", "version"},
+            "reversal_approvals": {"used", "used_at", "used_by_decision_id", "version"},
+            "revert_approvals": {"used", "used_at", "used_by_decision_id", "version"},
             "customers": {"addr_line1", "addr_line2", "city", "region", "postal_code", "country",
-                          "version"},
+                          "last_history_id", "version"},
+            "refund_states": {"state", "reversal_id", "version"},
+            "positions": {"open_buy_qty", "open_sell_qty", "version"},
+            "trade_orders": {"status", "cancelled_by_decision_id", "cancelled_at", "version"},
         },
     ),
 }

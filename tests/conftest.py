@@ -12,6 +12,7 @@ from demo_support import demo_app, demo_config, demo_dbs  # noqa: F401 - fixture
 from anglers_guardrail.clock import FixedClock
 from anglers_guardrail.db.migrate import migrate, migration_conn
 from anglers_guardrail.domains.ecommerce.seed import seed_database
+from trading_support import tdb, tpipeline, traw  # noqa: F401 - fixtures
 
 NOW = datetime(2026, 6, 1, 12, 0, 0, tzinfo=UTC)
 

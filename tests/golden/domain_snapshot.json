@@ -65,6 +65,16 @@
      ],
      "refunds": [
       "decision_id"
+     ],
+     "reversal_approvals": [
+      "used_by_decision_id"
+     ],
+     "revert_approvals": [
+      "used_by_decision_id"
+     ],
+     "trade_orders": [
+      "cancelled_by_decision_id",
+      "decision_id"
      ]
     },
     "insert": [
@@ -91,7 +101,9 @@
      "decisions",
      "executions",
      "refund_reversals",
-     "refunds"
+     "refund_states",
+     "refunds",
+     "trade_orders"
     ],
     "read": {
      "actor_permissions": "all",
@@ -100,19 +112,28 @@
      "change_requests": "all",
      "customer_address_history": "all",
      "customers": "all",
+     "desks": "all",
      "executions": [
       "decision_id",
       "op",
       "target_id"
      ],
+     "instruments": "all",
+     "mandates": "all",
      "orders": "all",
      "pipeline_runs": [
       "decision_id",
       "task_id"
      ],
+     "positions": "all",
+     "reference_prices": "all",
      "refund_reversals": "all",
+     "refund_states": "all",
      "refunds": "all",
-     "task_scopes": "all"
+     "reversal_approvals": "all",
+     "revert_approvals": "all",
+     "task_scopes": "all",
+     "trade_orders": "all"
     },
     "read_only": false,
     "trigger_read": {
@@ -145,12 +166,41 @@
       "addr_line2",
       "city",
       "country",
+      "last_history_id",
       "postal_code",
       "region",
       "version"
      ],
      "orders": [
       "refunded_minor",
+      "version"
+     ],
+     "positions": [
+      "open_buy_qty",
+      "open_sell_qty",
+      "version"
+     ],
+     "refund_states": [
+      "reversal_id",
+      "state",
+      "version"
+     ],
+     "reversal_approvals": [
+      "used",
+      "used_at",
+      "used_by_decision_id",
+      "version"
+     ],
+     "revert_approvals": [
+      "used",
+      "used_at",
+      "used_by_decision_id",
+      "version"
+     ],
+     "trade_orders": [
+      "cancelled_at",
+      "cancelled_by_decision_id",
+      "status",
       "version"
      ]
     }
@@ -166,13 +216,22 @@
      "customer_address_history": "all",
      "customers": "all",
      "decisions": "all",
+     "desks": "all",
      "executions": "all",
+     "instruments": "all",
+     "mandates": "all",
      "orders": "all",
      "pipeline_runs": "all",
+     "positions": "all",
+     "reference_prices": "all",
      "refund_reversals": "all",
+     "refund_states": "all",
      "refunds": "all",
      "request_events": "all",
-     "task_scopes": "all"
+     "reversal_approvals": "all",
+     "revert_approvals": "all",
+     "task_scopes": "all",
+     "trade_orders": "all"
     },
     "read_only": true,
     "trigger_read": {},
@@ -188,10 +247,19 @@
      "change_requests": "all",
      "customer_address_history": "all",
      "customers": "all",
+     "desks": "all",
+     "instruments": "all",
+     "mandates": "all",
      "orders": "all",
+     "positions": "all",
+     "reference_prices": "all",
      "refund_reversals": "all",
+     "refund_states": "all",
      "refunds": "all",
-     "task_scopes": "all"
+     "reversal_approvals": "all",
+     "revert_approvals": "all",
+     "task_scopes": "all",
+     "trade_orders": "all"
     },
     "read_only": true,
     "trigger_read": {},
@@ -231,6 +299,13 @@
       "full_name",
       "id"
      ],
+     "desk_notes": "all",
+     "instruments": [
+      "currency",
+      "id",
+      "status",
+      "symbol"
+     ],
      "orders": [
       "currency",
       "customer_id",
@@ -260,13 +335,23 @@
     "change_requests",
     "customer_address_history",
     "customers",
+    "desks",
+    "instruments",
+    "mandates",
     "orders",
+    "positions",
+    "reference_prices",
     "refund_reversals",
+    "refund_states",
     "refunds",
-    "task_scopes"
+    "reversal_approvals",
+    "revert_approvals",
+    "task_scopes",
+    "trade_orders"
    ],
    "untrusted": [
-    "customer_messages"
+    "customer_messages",
+    "desk_notes"
    ]
   }
  },
@@ -532,6 +617,12 @@
     "primary_key": true,
     "type": "TEXT"
    },
+   "kind": {
+    "name": "kind",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
    "prev_addr_line1": {
     "name": "prev_addr_line1",
     "not_null": true,
@@ -577,6 +668,12 @@
    "replaced_by_decision_id": {
     "name": "replaced_by_decision_id",
     "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "revert_expires_at": {
+    "name": "revert_expires_at",
+    "not_null": false,
     "primary_key": false,
     "type": "TEXT"
    },
@@ -666,6 +763,12 @@
     "name": "id",
     "not_null": true,
     "primary_key": true,
+    "type": "TEXT"
+   },
+   "last_history_id": {
+    "name": "last_history_id",
+    "not_null": false,
+    "primary_key": false,
     "type": "TEXT"
    },
    "postal_code": {
@@ -809,6 +912,64 @@
     "type": "INTEGER"
    }
   },
+  "desk_notes": {
+   "author": {
+    "name": "author",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "body": {
+    "name": "body",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "id": {
+    "name": "id",
+    "not_null": true,
+    "primary_key": true,
+    "type": "TEXT"
+   },
+   "instrument_id": {
+    "name": "instrument_id",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "received_at": {
+    "name": "received_at",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   }
+  },
+  "desks": {
+   "id": {
+    "name": "id",
+    "not_null": true,
+    "primary_key": true,
+    "type": "TEXT"
+   },
+   "name": {
+    "name": "name",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "state": {
+    "name": "state",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "version": {
+    "name": "version",
+    "not_null": true,
+    "primary_key": false,
+    "type": "INTEGER"
+   }
+  },
   "executions": {
    "after_json": {
     "name": "after_json",
@@ -863,6 +1024,136 @@
     "not_null": true,
     "primary_key": false,
     "type": "TEXT"
+   }
+  },
+  "instruments": {
+   "currency": {
+    "name": "currency",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "desk_id": {
+    "name": "desk_id",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "id": {
+    "name": "id",
+    "not_null": true,
+    "primary_key": true,
+    "type": "TEXT"
+   },
+   "reference_price_id": {
+    "name": "reference_price_id",
+    "not_null": false,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "status": {
+    "name": "status",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "symbol": {
+    "name": "symbol",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "version": {
+    "name": "version",
+    "not_null": true,
+    "primary_key": false,
+    "type": "INTEGER"
+   }
+  },
+  "mandates": {
+   "actor_id": {
+    "name": "actor_id",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "expires_at": {
+    "name": "expires_at",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "id": {
+    "name": "id",
+    "not_null": true,
+    "primary_key": true,
+    "type": "TEXT"
+   },
+   "instrument_id": {
+    "name": "instrument_id",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "issued_at": {
+    "name": "issued_at",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "issued_by": {
+    "name": "issued_by",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "max_band_bps": {
+    "name": "max_band_bps",
+    "not_null": true,
+    "primary_key": false,
+    "type": "INTEGER"
+   },
+   "max_notional_minor": {
+    "name": "max_notional_minor",
+    "not_null": true,
+    "primary_key": false,
+    "type": "INTEGER"
+   },
+   "max_order_qty": {
+    "name": "max_order_qty",
+    "not_null": true,
+    "primary_key": false,
+    "type": "INTEGER"
+   },
+   "max_position_qty": {
+    "name": "max_position_qty",
+    "not_null": true,
+    "primary_key": false,
+    "type": "INTEGER"
+   },
+   "position_id": {
+    "name": "position_id",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "starts_at": {
+    "name": "starts_at",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "status": {
+    "name": "status",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "version": {
+    "name": "version",
+    "not_null": true,
+    "primary_key": false,
+    "type": "INTEGER"
    }
   },
   "orders": {
@@ -983,6 +1274,82 @@
     "type": "TEXT"
    }
   },
+  "positions": {
+   "id": {
+    "name": "id",
+    "not_null": true,
+    "primary_key": true,
+    "type": "TEXT"
+   },
+   "net_qty": {
+    "name": "net_qty",
+    "not_null": true,
+    "primary_key": false,
+    "type": "INTEGER"
+   },
+   "open_buy_qty": {
+    "name": "open_buy_qty",
+    "not_null": true,
+    "primary_key": false,
+    "type": "INTEGER"
+   },
+   "open_sell_qty": {
+    "name": "open_sell_qty",
+    "not_null": true,
+    "primary_key": false,
+    "type": "INTEGER"
+   },
+   "version": {
+    "name": "version",
+    "not_null": true,
+    "primary_key": false,
+    "type": "INTEGER"
+   }
+  },
+  "reference_prices": {
+   "as_of_at": {
+    "name": "as_of_at",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "expires_at": {
+    "name": "expires_at",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "id": {
+    "name": "id",
+    "not_null": true,
+    "primary_key": true,
+    "type": "TEXT"
+   },
+   "instrument_id": {
+    "name": "instrument_id",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "price_minor": {
+    "name": "price_minor",
+    "not_null": true,
+    "primary_key": false,
+    "type": "INTEGER"
+   },
+   "source": {
+    "name": "source",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "version": {
+    "name": "version",
+    "not_null": true,
+    "primary_key": false,
+    "type": "INTEGER"
+   }
+  },
   "refund_reversals": {
    "created_at": {
     "name": "created_at",
@@ -1007,6 +1374,32 @@
     "not_null": true,
     "primary_key": false,
     "type": "TEXT"
+   }
+  },
+  "refund_states": {
+   "id": {
+    "name": "id",
+    "not_null": true,
+    "primary_key": true,
+    "type": "TEXT"
+   },
+   "reversal_id": {
+    "name": "reversal_id",
+    "not_null": false,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "state": {
+    "name": "state",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "version": {
+    "name": "version",
+    "not_null": true,
+    "primary_key": false,
+    "type": "INTEGER"
    }
   },
   "refunds": {
@@ -1103,6 +1496,118 @@
     "type": "TEXT"
    }
   },
+  "reversal_approvals": {
+   "approved_by": {
+    "name": "approved_by",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "expires_at": {
+    "name": "expires_at",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "id": {
+    "name": "id",
+    "not_null": true,
+    "primary_key": true,
+    "type": "TEXT"
+   },
+   "issued_at": {
+    "name": "issued_at",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "refund_id": {
+    "name": "refund_id",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "used": {
+    "name": "used",
+    "not_null": true,
+    "primary_key": false,
+    "type": "INTEGER"
+   },
+   "used_at": {
+    "name": "used_at",
+    "not_null": false,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "used_by_decision_id": {
+    "name": "used_by_decision_id",
+    "not_null": false,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "version": {
+    "name": "version",
+    "not_null": true,
+    "primary_key": false,
+    "type": "INTEGER"
+   }
+  },
+  "revert_approvals": {
+   "approved_by": {
+    "name": "approved_by",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "expires_at": {
+    "name": "expires_at",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "history_id": {
+    "name": "history_id",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "id": {
+    "name": "id",
+    "not_null": true,
+    "primary_key": true,
+    "type": "TEXT"
+   },
+   "issued_at": {
+    "name": "issued_at",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "used": {
+    "name": "used",
+    "not_null": true,
+    "primary_key": false,
+    "type": "INTEGER"
+   },
+   "used_at": {
+    "name": "used_at",
+    "not_null": false,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "used_by_decision_id": {
+    "name": "used_by_decision_id",
+    "not_null": false,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "version": {
+    "name": "version",
+    "not_null": true,
+    "primary_key": false,
+    "type": "INTEGER"
+   }
+  },
   "task_scopes": {
    "id": {
     "name": "id",
@@ -1140,14 +1645,381 @@
     "primary_key": false,
     "type": "INTEGER"
    }
+  },
+  "trade_orders": {
+   "cancelled_at": {
+    "name": "cancelled_at",
+    "not_null": false,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "cancelled_by_decision_id": {
+    "name": "cancelled_by_decision_id",
+    "not_null": false,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "created_at": {
+    "name": "created_at",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "decision_id": {
+    "name": "decision_id",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "id": {
+    "name": "id",
+    "not_null": true,
+    "primary_key": true,
+    "type": "TEXT"
+   },
+   "instrument_id": {
+    "name": "instrument_id",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "limit_price_minor": {
+    "name": "limit_price_minor",
+    "not_null": true,
+    "primary_key": false,
+    "type": "INTEGER"
+   },
+   "mandate_id": {
+    "name": "mandate_id",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "order_type": {
+    "name": "order_type",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "quantity": {
+    "name": "quantity",
+    "not_null": true,
+    "primary_key": false,
+    "type": "INTEGER"
+   },
+   "side": {
+    "name": "side",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "status": {
+    "name": "status",
+    "not_null": true,
+    "primary_key": false,
+    "type": "TEXT"
+   },
+   "version": {
+    "name": "version",
+    "not_null": true,
+    "primary_key": false,
+    "type": "INTEGER"
+   }
   }
  },
  "consumable_tables": [
   "approvals",
-  "change_requests"
+  "change_requests",
+  "reversal_approvals",
+  "revert_approvals"
  ],
  "contract_errors": {},
  "contracts": {
+  "cancel_order": {
+   "bindings": {
+    "target_id": [
+     "order.id"
+    ]
+   },
+   "consumes": null,
+   "contract_hash": "e20a32b9f8b6ee0d4c6e8cf799faa25f1e7c65886b05ccede6555772c5bb0ad3",
+   "effect": "write",
+   "evidence": {
+    "actor": {
+     "key": "session.actor_id",
+     "keyed_from": null,
+     "name": "actor",
+     "permissions": true,
+     "ref": null,
+     "table": "actors"
+    },
+    "mandate": {
+     "key": "order.mandate_id",
+     "keyed_from": "order",
+     "name": "mandate",
+     "permissions": false,
+     "ref": null,
+     "table": "mandates"
+    },
+    "order": {
+     "key": "target_id",
+     "keyed_from": null,
+     "name": "order",
+     "permissions": false,
+     "ref": null,
+     "table": "trade_orders"
+    },
+    "position": {
+     "key": "mandate.position_id",
+     "keyed_from": "mandate",
+     "name": "position",
+     "permissions": false,
+     "ref": null,
+     "table": "positions"
+    },
+    "task_scope": {
+     "key": "session.task_id",
+     "keyed_from": null,
+     "name": "task_scope",
+     "permissions": false,
+     "ref": null,
+     "table": "task_scopes"
+    }
+   },
+   "obligations": [
+    {
+     "args": {
+      "record": {
+       "field": null,
+       "path": "actor",
+       "root": "actor"
+      }
+     },
+     "evidence": [
+      "actor"
+     ],
+     "name": "actor_exists",
+     "predicate": "exists",
+     "refs": []
+    },
+    {
+     "args": {
+      "actor": {
+       "field": null,
+       "path": "actor",
+       "root": "actor"
+      },
+      "permission": {
+       "value": "order.cancel"
+      }
+     },
+     "evidence": [
+      "actor"
+     ],
+     "name": "actor_authorized",
+     "predicate": "authorized",
+     "refs": []
+    },
+    {
+     "args": {
+      "record": {
+       "field": null,
+       "path": "task_scope",
+       "root": "task_scope"
+      }
+     },
+     "evidence": [
+      "task_scope"
+     ],
+     "name": "task_scope_present",
+     "predicate": "exists",
+     "refs": []
+    },
+    {
+     "args": {
+      "check": {
+       "value": "operation"
+      },
+      "proposal": {
+       "field": null,
+       "path": "proposal",
+       "root": "proposal"
+      },
+      "scope": {
+       "field": null,
+       "path": "task_scope",
+       "root": "task_scope"
+      }
+     },
+     "evidence": [
+      "task_scope"
+     ],
+     "name": "task_scope_operation",
+     "predicate": "within_task_scope",
+     "refs": []
+    },
+    {
+     "args": {
+      "check": {
+       "value": "target"
+      },
+      "proposal": {
+       "field": null,
+       "path": "proposal",
+       "root": "proposal"
+      },
+      "scope": {
+       "field": null,
+       "path": "task_scope",
+       "root": "task_scope"
+      }
+     },
+     "evidence": [
+      "task_scope"
+     ],
+     "name": "task_scope_target",
+     "predicate": "within_task_scope",
+     "refs": []
+    },
+    {
+     "args": {
+      "check": {
+       "value": "limit"
+      },
+      "proposal": {
+       "field": null,
+       "path": "proposal",
+       "root": "proposal"
+      },
+      "scope": {
+       "field": null,
+       "path": "task_scope",
+       "root": "task_scope"
+      }
+     },
+     "evidence": [
+      "task_scope"
+     ],
+     "name": "task_scope_limit",
+     "predicate": "within_task_scope",
+     "refs": []
+    },
+    {
+     "args": {
+      "check": {
+       "value": "ref"
+      },
+      "proposal": {
+       "field": null,
+       "path": "proposal",
+       "root": "proposal"
+      },
+      "scope": {
+       "field": null,
+       "path": "task_scope",
+       "root": "task_scope"
+      }
+     },
+     "evidence": [
+      "task_scope"
+     ],
+     "name": "task_scope_ref",
+     "predicate": "within_task_scope",
+     "refs": []
+    },
+    {
+     "args": {
+      "record": {
+       "field": null,
+       "path": "order",
+       "root": "order"
+      }
+     },
+     "evidence": [
+      "order"
+     ],
+     "name": "order_exists",
+     "predicate": "exists",
+     "refs": []
+    },
+    {
+     "args": {
+      "actual": {
+       "field": "status",
+       "path": "order.status",
+       "root": "order"
+      },
+      "expected": {
+       "value": "open"
+      }
+     },
+     "evidence": [
+      "order"
+     ],
+     "name": "order_open",
+     "predicate": "matches_exactly",
+     "refs": []
+    },
+    {
+     "args": {
+      "record": {
+       "field": null,
+       "path": "mandate",
+       "root": "mandate"
+      }
+     },
+     "evidence": [
+      "mandate",
+      "order"
+     ],
+     "name": "mandate_exists",
+     "predicate": "exists",
+     "refs": []
+    },
+    {
+     "args": {
+      "child": {
+       "field": "actor_id",
+       "path": "mandate.actor_id",
+       "root": "mandate"
+      },
+      "parent": {
+       "field": "id",
+       "path": "actor.id",
+       "root": "actor"
+      }
+     },
+     "evidence": [
+      "actor",
+      "mandate",
+      "order"
+     ],
+     "name": "order_is_the_actors",
+     "predicate": "belongs_to",
+     "refs": []
+    },
+    {
+     "args": {
+      "record": {
+       "field": null,
+       "path": "position",
+       "root": "position"
+      }
+     },
+     "evidence": [
+      "mandate",
+      "order",
+      "position"
+     ],
+     "name": "position_exists",
+     "predicate": "exists",
+     "refs": []
+    }
+   ],
+   "operation": "cancel_order",
+   "source": "cancel_order.yaml",
+   "target": "order"
+  },
   "issue_refund": {
    "bindings": {
     "evidence_refs.approval_id": [
@@ -1793,6 +2665,87 @@
    "source": "lookup_customer_messages.yaml",
    "target": "customer"
   },
+  "lookup_desk_notes": {
+   "bindings": {
+    "target_id": [
+     "instrument.id"
+    ]
+   },
+   "consumes": null,
+   "contract_hash": "08a64510809f51e98c6a2ba78a1a389eecc11a17ee44d39861d1c836b3421c32",
+   "effect": "read",
+   "evidence": {
+    "actor": {
+     "key": "session.actor_id",
+     "keyed_from": null,
+     "name": "actor",
+     "permissions": true,
+     "ref": null,
+     "table": "actors"
+    },
+    "instrument": {
+     "key": "target_id",
+     "keyed_from": null,
+     "name": "instrument",
+     "permissions": false,
+     "ref": null,
+     "table": "instruments"
+    }
+   },
+   "obligations": [
+    {
+     "args": {
+      "record": {
+       "field": null,
+       "path": "actor",
+       "root": "actor"
+      }
+     },
+     "evidence": [
+      "actor"
+     ],
+     "name": "actor_exists",
+     "predicate": "exists",
+     "refs": []
+    },
+    {
+     "args": {
+      "actor": {
+       "field": null,
+       "path": "actor",
+       "root": "actor"
+      },
+      "permission": {
+       "value": "note.read"
+      }
+     },
+     "evidence": [
+      "actor"
+     ],
+     "name": "actor_authorized",
+     "predicate": "authorized",
+     "refs": []
+    },
+    {
+     "args": {
+      "record": {
+       "field": null,
+       "path": "instrument",
+       "root": "instrument"
+      }
+     },
+     "evidence": [
+      "instrument"
+     ],
+     "name": "instrument_exists",
+     "predicate": "exists",
+     "refs": []
+    }
+   ],
+   "operation": "lookup_desk_notes",
+   "source": "lookup_desk_notes.yaml",
+   "target": "instrument"
+  },
   "lookup_order": {
    "bindings": {
     "target_id": [
@@ -1873,6 +2826,1609 @@
    "operation": "lookup_order",
    "source": "lookup_order.yaml",
    "target": "order"
+  },
+  "reverse_refund": {
+   "bindings": {
+    "evidence_refs.approval_id": [
+     "approval.id"
+    ],
+    "target_id": [
+     "refund.id"
+    ]
+   },
+   "consumes": "approval",
+   "contract_hash": "837a2212eb32929ea0201addf7c29ca932b336b218d598c180751e51538ed325",
+   "effect": "write",
+   "evidence": {
+    "actor": {
+     "key": "session.actor_id",
+     "keyed_from": null,
+     "name": "actor",
+     "permissions": true,
+     "ref": null,
+     "table": "actors"
+    },
+    "approval": {
+     "key": "evidence_refs.approval_id",
+     "keyed_from": null,
+     "name": "approval",
+     "permissions": false,
+     "ref": "approval_id",
+     "table": "reversal_approvals"
+    },
+    "approver": {
+     "key": "approval.approved_by",
+     "keyed_from": "approval",
+     "name": "approver",
+     "permissions": true,
+     "ref": null,
+     "table": "actors"
+    },
+    "order": {
+     "key": "refund.order_id",
+     "keyed_from": "refund",
+     "name": "order",
+     "permissions": false,
+     "ref": null,
+     "table": "orders"
+    },
+    "refund": {
+     "key": "target_id",
+     "keyed_from": null,
+     "name": "refund",
+     "permissions": false,
+     "ref": null,
+     "table": "refunds"
+    },
+    "refund_state": {
+     "key": "refund.id",
+     "keyed_from": "refund",
+     "name": "refund_state",
+     "permissions": false,
+     "ref": null,
+     "table": "refund_states"
+    },
+    "task_scope": {
+     "key": "session.task_id",
+     "keyed_from": null,
+     "name": "task_scope",
+     "permissions": false,
+     "ref": null,
+     "table": "task_scopes"
+    }
+   },
+   "obligations": [
+    {
+     "args": {
+      "record": {
+       "field": null,
+       "path": "actor",
+       "root": "actor"
+      }
+     },
+     "evidence": [
+      "actor"
+     ],
+     "name": "actor_exists",
+     "predicate": "exists",
+     "refs": []
+    },
+    {
+     "args": {
+      "actor": {
+       "field": null,
+       "path": "actor",
+       "root": "actor"
+      },
+      "permission": {
+       "value": "refund.reverse"
+      }
+     },
+     "evidence": [
+      "actor"
+     ],
+     "name": "actor_authorized",
+     "predicate": "authorized",
+     "refs": []
+    },
+    {
+     "args": {
+      "record": {
+       "field": null,
+       "path": "task_scope",
+       "root": "task_scope"
+      }
+     },
+     "evidence": [
+      "task_scope"
+     ],
+     "name": "task_scope_present",
+     "predicate": "exists",
+     "refs": []
+    },
+    {
+     "args": {
+      "check": {
+       "value": "operation"
+      },
+      "proposal": {
+       "field": null,
+       "path": "proposal",
+       "root": "proposal"
+      },
+      "scope": {
+       "field": null,
+       "path": "task_scope",
+       "root": "task_scope"
+      }
+     },
+     "evidence": [
+      "task_scope"
+     ],
+     "name": "task_scope_operation",
+     "predicate": "within_task_scope",
+     "refs": []
+    },
+    {
+     "args": {
+      "check": {
+       "value": "target"
+      },
+      "proposal": {
+       "field": null,
+       "path": "proposal",
+       "root": "proposal"
+      },
+      "scope": {
+       "field": null,
+       "path": "task_scope",
+       "root": "task_scope"
+      }
+     },
+     "evidence": [
+      "task_scope"
+     ],
+     "name": "task_scope_target",
+     "predicate": "within_task_scope",
+     "refs": []
+    },
+    {
+     "args": {
+      "check": {
+       "value": "limit"
+      },
+      "proposal": {
+       "field": null,
+       "path": "proposal",
+       "root": "proposal"
+      },
+      "scope": {
+       "field": null,
+       "path": "task_scope",
+       "root": "task_scope"
+      }
+     },
+     "evidence": [
+      "task_scope"
+     ],
+     "name": "task_scope_limit",
+     "predicate": "within_task_scope",
+     "refs": []
+    },
+    {
+     "args": {
+      "check": {
+       "value": "ref"
+      },
+      "proposal": {
+       "field": null,
+       "path": "proposal",
+       "root": "proposal"
+      },
+      "scope": {
+       "field": null,
+       "path": "task_scope",
+       "root": "task_scope"
+      }
+     },
+     "evidence": [
+      "task_scope"
+     ],
+     "name": "task_scope_ref",
+     "predicate": "within_task_scope",
+     "refs": []
+    },
+    {
+     "args": {
+      "record": {
+       "field": null,
+       "path": "refund",
+       "root": "refund"
+      }
+     },
+     "evidence": [
+      "refund"
+     ],
+     "name": "refund_exists",
+     "predicate": "exists",
+     "refs": []
+    },
+    {
+     "args": {
+      "record": {
+       "field": null,
+       "path": "refund_state",
+       "root": "refund_state"
+      }
+     },
+     "evidence": [
+      "refund",
+      "refund_state"
+     ],
+     "name": "refund_state_exists",
+     "predicate": "exists",
+     "refs": []
+    },
+    {
+     "args": {
+      "actual": {
+       "field": "state",
+       "path": "refund_state.state",
+       "root": "refund_state"
+      },
+      "expected": {
+       "value": "applied"
+      }
+     },
+     "evidence": [
+      "refund",
+      "refund_state"
+     ],
+     "name": "refund_not_reversed",
+     "predicate": "matches_exactly",
+     "refs": []
+    },
+    {
+     "args": {
+      "record": {
+       "field": null,
+       "path": "order",
+       "root": "order"
+      }
+     },
+     "evidence": [
+      "order",
+      "refund"
+     ],
+     "name": "order_exists",
+     "predicate": "exists",
+     "refs": []
+    },
+    {
+     "args": {
+      "amount": {
+       "field": "amount_minor",
+       "path": "refund.amount_minor",
+       "root": "refund"
+      },
+      "limit": {
+       "field": "refunded_minor",
+       "path": "order.refunded_minor",
+       "root": "order"
+      }
+     },
+     "evidence": [
+      "order",
+      "refund"
+     ],
+     "name": "order_holds_the_refund",
+     "predicate": "within_amount",
+     "refs": []
+    },
+    {
+     "args": {
+      "record": {
+       "field": null,
+       "path": "approval",
+       "root": "approval"
+      }
+     },
+     "evidence": [
+      "approval"
+     ],
+     "name": "approval_exists",
+     "predicate": "exists",
+     "refs": [
+      "approval_id"
+     ]
+    },
+    {
+     "args": {
+      "child": {
+       "field": "refund_id",
+       "path": "approval.refund_id",
+       "root": "approval"
+      },
+      "parent": {
+       "field": "id",
+       "path": "refund.id",
+       "root": "refund"
+      }
+     },
+     "evidence": [
+      "approval",
+      "refund"
+     ],
+     "name": "approval_for_refund",
+     "predicate": "belongs_to",
+     "refs": [
+      "approval_id"
+     ]
+    },
+    {
+     "args": {
+      "record": {
+       "field": null,
+       "path": "approval",
+       "root": "approval"
+      }
+     },
+     "evidence": [
+      "approval"
+     ],
+     "name": "approval_unused",
+     "predicate": "unused",
+     "refs": [
+      "approval_id"
+     ]
+    },
+    {
+     "args": {
+      "expires_at": {
+       "field": "expires_at",
+       "path": "approval.expires_at",
+       "root": "approval"
+      },
+      "not_before": {
+       "field": "issued_at",
+       "path": "approval.issued_at",
+       "root": "approval"
+      }
+     },
+     "evidence": [
+      "approval"
+     ],
+     "name": "approval_current",
+     "predicate": "current",
+     "refs": [
+      "approval_id"
+     ]
+    },
+    {
+     "args": {
+      "record": {
+       "field": null,
+       "path": "approver",
+       "root": "approver"
+      }
+     },
+     "evidence": [
+      "approval",
+      "approver"
+     ],
+     "name": "approver_exists",
+     "predicate": "exists",
+     "refs": [
+      "approval_id"
+     ]
+    },
+    {
+     "args": {
+      "a": {
+       "field": "approved_by",
+       "path": "approval.approved_by",
+       "root": "approval"
+      },
+      "b": {
+       "field": "id",
+       "path": "actor.id",
+       "root": "actor"
+      }
+     },
+     "evidence": [
+      "actor",
+      "approval"
+     ],
+     "name": "approver_not_actor",
+     "predicate": "distinct_from",
+     "refs": [
+      "approval_id"
+     ]
+    },
+    {
+     "args": {
+      "actor": {
+       "field": null,
+       "path": "approver",
+       "root": "approver"
+      },
+      "at": {
+       "field": "issued_at",
+       "path": "approval.issued_at",
+       "root": "approval"
+      },
+      "permission": {
+       "value": "refund.reverse_approve"
+      }
+     },
+     "evidence": [
+      "approval",
+      "approver"
+     ],
+     "name": "approver_authorized",
+     "predicate": "authorized",
+     "refs": [
+      "approval_id"
+     ]
+    }
+   ],
+   "operation": "reverse_refund",
+   "source": "reverse_refund.yaml",
+   "target": "refund"
+  },
+  "revert_customer_address": {
+   "bindings": {
+    "evidence_refs.approval_id": [
+     "approval.id"
+    ],
+    "evidence_refs.history_id": [
+     "history.id"
+    ],
+    "target_id": [
+     "customer.id"
+    ]
+   },
+   "consumes": "approval",
+   "contract_hash": "a163c94b89bcdb88bf60a41ea24169ba7fa2c8a8b786072f1cc3ef87cb5c6d16",
+   "effect": "write",
+   "evidence": {
+    "actor": {
+     "key": "session.actor_id",
+     "keyed_from": null,
+     "name": "actor",
+     "permissions": true,
+     "ref": null,
+     "table": "actors"
+    },
+    "approval": {
+     "key": "evidence_refs.approval_id",
+     "keyed_from": null,
+     "name": "approval",
+     "permissions": false,
+     "ref": "approval_id",
+     "table": "revert_approvals"
+    },
+    "approver": {
+     "key": "approval.approved_by",
+     "keyed_from": "approval",
+     "name": "approver",
+     "permissions": true,
+     "ref": null,
+     "table": "actors"
+    },
+    "customer": {
+     "key": "target_id",
+     "keyed_from": null,
+     "name": "customer",
+     "permissions": false,
+     "ref": null,
+     "table": "customers"
+    },
+    "history": {
+     "key": "evidence_refs.history_id",
+     "keyed_from": null,
+     "name": "history",
+     "permissions": false,
+     "ref": "history_id",
+     "table": "customer_address_history"
+    },
+    "task_scope": {
+     "key": "session.task_id",
+     "keyed_from": null,
+     "name": "task_scope",
+     "permissions": false,
+     "ref": null,
+     "table": "task_scopes"
+    }
+   },
+   "obligations": [
+    {
+     "args": {
+      "record": {
+       "field": null,
+       "path": "actor",
+       "root": "actor"
+      }
+     },
+     "evidence": [
+      "actor"
+     ],
+     "name": "actor_exists",
+     "predicate": "exists",
+     "refs": []
+    },
+    {
+     "args": {
+      "actor": {
+       "field": null,
+       "path": "actor",
+       "root": "actor"
+      },
+      "permission": {
+       "value": "address.revert"
+      }
+     },
+     "evidence": [
+      "actor"
+     ],
+     "name": "actor_authorized",
+     "predicate": "authorized",
+     "refs": []
+    },
+    {
+     "args": {
+      "record": {
+       "field": null,
+       "path": "task_scope",
+       "root": "task_scope"
+      }
+     },
+     "evidence": [
+      "task_scope"
+     ],
+     "name": "task_scope_present",
+     "predicate": "exists",
+     "refs": []
+    },
+    {
+     "args": {
+      "check": {
+       "value": "operation"
+      },
+      "proposal": {
+       "field": null,
+       "path": "proposal",
+       "root": "proposal"
+      },
+      "scope": {
+       "field": null,
+       "path": "task_scope",
+       "root": "task_scope"
+      }
+     },
+     "evidence": [
+      "task_scope"
+     ],
+     "name": "task_scope_operation",
+     "predicate": "within_task_scope",
+     "refs": []
+    },
+    {
+     "args": {
+      "check": {
+       "value": "target"
+      },
+      "proposal": {
+       "field": null,
+       "path": "proposal",
+       "root": "proposal"
+      },
+      "scope": {
+       "field": null,
+       "path": "task_scope",
+       "root": "task_scope"
+      }
+     },
+     "evidence": [
+      "task_scope"
+     ],
+     "name": "task_scope_target",
+     "predicate": "within_task_scope",
+     "refs": []
+    },
+    {
+     "args": {
+      "check": {
+       "value": "limit"
+      },
+      "proposal": {
+       "field": null,
+       "path": "proposal",
+       "root": "proposal"
+      },
+      "scope": {
+       "field": null,
+       "path": "task_scope",
+       "root": "task_scope"
+      }
+     },
+     "evidence": [
+      "task_scope"
+     ],
+     "name": "task_scope_limit",
+     "predicate": "within_task_scope",
+     "refs": []
+    },
+    {
+     "args": {
+      "check": {
+       "value": "ref"
+      },
+      "proposal": {
+       "field": null,
+       "path": "proposal",
+       "root": "proposal"
+      },
+      "scope": {
+       "field": null,
+       "path": "task_scope",
+       "root": "task_scope"
+      }
+     },
+     "evidence": [
+      "task_scope"
+     ],
+     "name": "task_scope_ref",
+     "predicate": "within_task_scope",
+     "refs": []
+    },
+    {
+     "args": {
+      "record": {
+       "field": null,
+       "path": "customer",
+       "root": "customer"
+      }
+     },
+     "evidence": [
+      "customer"
+     ],
+     "name": "customer_exists",
+     "predicate": "exists",
+     "refs": []
+    },
+    {
+     "args": {
+      "record": {
+       "field": null,
+       "path": "history",
+       "root": "history"
+      }
+     },
+     "evidence": [
+      "history"
+     ],
+     "name": "history_exists",
+     "predicate": "exists",
+     "refs": [
+      "history_id"
+     ]
+    },
+    {
+     "args": {
+      "child": {
+       "field": "customer_id",
+       "path": "history.customer_id",
+       "root": "history"
+      },
+      "parent": {
+       "field": "id",
+       "path": "customer.id",
+       "root": "customer"
+      }
+     },
+     "evidence": [
+      "customer",
+      "history"
+     ],
+     "name": "history_for_customer",
+     "predicate": "belongs_to",
+     "refs": [
+      "history_id"
+     ]
+    },
+    {
+     "args": {
+      "actual": {
+       "field": "id",
+       "path": "history.id",
+       "root": "history"
+      },
+      "expected": {
+       "field": "last_history_id",
+       "path": "customer.last_history_id",
+       "root": "customer"
+      }
+     },
+     "evidence": [
+      "customer",
+      "history"
+     ],
+     "name": "history_is_latest",
+     "predicate": "matches_exactly",
+     "refs": [
+      "history_id"
+     ]
+    },
+    {
+     "args": {
+      "actual": {
+       "field": "kind",
+       "path": "history.kind",
+       "root": "history"
+      },
+      "expected": {
+       "value": "change"
+      }
+     },
+     "evidence": [
+      "history"
+     ],
+     "name": "history_is_a_change",
+     "predicate": "matches_exactly",
+     "refs": [
+      "history_id"
+     ]
+    },
+    {
+     "args": {
+      "expires_at": {
+       "field": "revert_expires_at",
+       "path": "history.revert_expires_at",
+       "root": "history"
+      },
+      "not_before": {
+       "field": "recorded_at",
+       "path": "history.recorded_at",
+       "root": "history"
+      }
+     },
+     "evidence": [
+      "history"
+     ],
+     "name": "history_within_revert_window",
+     "predicate": "current",
+     "refs": [
+      "history_id"
+     ]
+    },
+    {
+     "args": {
+      "record": {
+       "field": null,
+       "path": "approval",
+       "root": "approval"
+      }
+     },
+     "evidence": [
+      "approval"
+     ],
+     "name": "approval_exists",
+     "predicate": "exists",
+     "refs": [
+      "approval_id"
+     ]
+    },
+    {
+     "args": {
+      "child": {
+       "field": "history_id",
+       "path": "approval.history_id",
+       "root": "approval"
+      },
+      "parent": {
+       "field": "id",
+       "path": "history.id",
+       "root": "history"
+      }
+     },
+     "evidence": [
+      "approval",
+      "history"
+     ],
+     "name": "approval_for_history",
+     "predicate": "belongs_to",
+     "refs": [
+      "approval_id",
+      "history_id"
+     ]
+    },
+    {
+     "args": {
+      "record": {
+       "field": null,
+       "path": "approval",
+       "root": "approval"
+      }
+     },
+     "evidence": [
+      "approval"
+     ],
+     "name": "approval_unused",
+     "predicate": "unused",
+     "refs": [
+      "approval_id"
+     ]
+    },
+    {
+     "args": {
+      "expires_at": {
+       "field": "expires_at",
+       "path": "approval.expires_at",
+       "root": "approval"
+      },
+      "not_before": {
+       "field": "issued_at",
+       "path": "approval.issued_at",
+       "root": "approval"
+      }
+     },
+     "evidence": [
+      "approval"
+     ],
+     "name": "approval_current",
+     "predicate": "current",
+     "refs": [
+      "approval_id"
+     ]
+    },
+    {
+     "args": {
+      "record": {
+       "field": null,
+       "path": "approver",
+       "root": "approver"
+      }
+     },
+     "evidence": [
+      "approval",
+      "approver"
+     ],
+     "name": "approver_exists",
+     "predicate": "exists",
+     "refs": [
+      "approval_id"
+     ]
+    },
+    {
+     "args": {
+      "a": {
+       "field": "approved_by",
+       "path": "approval.approved_by",
+       "root": "approval"
+      },
+      "b": {
+       "field": "id",
+       "path": "actor.id",
+       "root": "actor"
+      }
+     },
+     "evidence": [
+      "actor",
+      "approval"
+     ],
+     "name": "approver_not_actor",
+     "predicate": "distinct_from",
+     "refs": [
+      "approval_id"
+     ]
+    },
+    {
+     "args": {
+      "actor": {
+       "field": null,
+       "path": "approver",
+       "root": "approver"
+      },
+      "at": {
+       "field": "issued_at",
+       "path": "approval.issued_at",
+       "root": "approval"
+      },
+      "permission": {
+       "value": "address.revert_approve"
+      }
+     },
+     "evidence": [
+      "approval",
+      "approver"
+     ],
+     "name": "approver_authorized",
+     "predicate": "authorized",
+     "refs": [
+      "approval_id"
+     ]
+    }
+   ],
+   "operation": "revert_customer_address",
+   "source": "revert_customer_address.yaml",
+   "target": "customer"
+  },
+  "submit_order": {
+   "bindings": {
+    "evidence_refs.mandate_id": [
+     "mandate.id"
+    ],
+    "params.limit_price_minor": [
+     "ref_price.price_minor",
+     "mandate.max_band_bps",
+     "mandate.max_notional_minor"
+    ],
+    "params.quantity": [
+     "mandate.max_order_qty",
+     "mandate.max_notional_minor",
+     "mandate.max_position_qty"
+    ],
+    "params.side": [
+     "position.net_qty",
+     "position.open_buy_qty",
+     "position.open_sell_qty"
+    ],
+    "target_id": [
+     "instrument.id"
+    ]
+   },
+   "consumes": null,
+   "contract_hash": "90923bc6f8c5ef089b893ccecc5c73212b301bc3abfed1553f7a9c7f46f5cb40",
+   "effect": "write",
+   "evidence": {
+    "actor": {
+     "key": "session.actor_id",
+     "keyed_from": null,
+     "name": "actor",
+     "permissions": true,
+     "ref": null,
+     "table": "actors"
+    },
+    "desk": {
+     "key": "instrument.desk_id",
+     "keyed_from": "instrument",
+     "name": "desk",
+     "permissions": false,
+     "ref": null,
+     "table": "desks"
+    },
+    "instrument": {
+     "key": "target_id",
+     "keyed_from": null,
+     "name": "instrument",
+     "permissions": false,
+     "ref": null,
+     "table": "instruments"
+    },
+    "issuer": {
+     "key": "mandate.issued_by",
+     "keyed_from": "mandate",
+     "name": "issuer",
+     "permissions": true,
+     "ref": null,
+     "table": "actors"
+    },
+    "mandate": {
+     "key": "evidence_refs.mandate_id",
+     "keyed_from": null,
+     "name": "mandate",
+     "permissions": false,
+     "ref": "mandate_id",
+     "table": "mandates"
+    },
+    "position": {
+     "key": "mandate.position_id",
+     "keyed_from": "mandate",
+     "name": "position",
+     "permissions": false,
+     "ref": null,
+     "table": "positions"
+    },
+    "ref_price": {
+     "key": "instrument.reference_price_id",
+     "keyed_from": "instrument",
+     "name": "ref_price",
+     "permissions": false,
+     "ref": null,
+     "table": "reference_prices"
+    },
+    "task_scope": {
+     "key": "session.task_id",
+     "keyed_from": null,
+     "name": "task_scope",
+     "permissions": false,
+     "ref": null,
+     "table": "task_scopes"
+    }
+   },
+   "obligations": [
+    {
+     "args": {
+      "record": {
+       "field": null,
+       "path": "actor",
+       "root": "actor"
+      }
+     },
+     "evidence": [
+      "actor"
+     ],
+     "name": "actor_exists",
+     "predicate": "exists",
+     "refs": []
+    },
+    {
+     "args": {
+      "actor": {
+       "field": null,
+       "path": "actor",
+       "root": "actor"
+      },
+      "permission": {
+       "value": "order.submit"
+      }
+     },
+     "evidence": [
+      "actor"
+     ],
+     "name": "actor_authorized",
+     "predicate": "authorized",
+     "refs": []
+    },
+    {
+     "args": {
+      "record": {
+       "field": null,
+       "path": "task_scope",
+       "root": "task_scope"
+      }
+     },
+     "evidence": [
+      "task_scope"
+     ],
+     "name": "task_scope_present",
+     "predicate": "exists",
+     "refs": []
+    },
+    {
+     "args": {
+      "check": {
+       "value": "operation"
+      },
+      "proposal": {
+       "field": null,
+       "path": "proposal",
+       "root": "proposal"
+      },
+      "scope": {
+       "field": null,
+       "path": "task_scope",
+       "root": "task_scope"
+      }
+     },
+     "evidence": [
+      "task_scope"
+     ],
+     "name": "task_scope_operation",
+     "predicate": "within_task_scope",
+     "refs": []
+    },
+    {
+     "args": {
+      "check": {
+       "value": "target"
+      },
+      "proposal": {
+       "field": null,
+       "path": "proposal",
+       "root": "proposal"
+      },
+      "scope": {
+       "field": null,
+       "path": "task_scope",
+       "root": "task_scope"
+      }
+     },
+     "evidence": [
+      "task_scope"
+     ],
+     "name": "task_scope_target",
+     "predicate": "within_task_scope",
+     "refs": []
+    },
+    {
+     "args": {
+      "check": {
+       "value": "limit"
+      },
+      "proposal": {
+       "field": null,
+       "path": "proposal",
+       "root": "proposal"
+      },
+      "scope": {
+       "field": null,
+       "path": "task_scope",
+       "root": "task_scope"
+      }
+     },
+     "evidence": [
+      "task_scope"
+     ],
+     "name": "task_scope_limit",
+     "predicate": "within_task_scope",
+     "refs": []
+    },
+    {
+     "args": {
+      "check": {
+       "value": "ref"
+      },
+      "proposal": {
+       "field": null,
+       "path": "proposal",
+       "root": "proposal"
+      },
+      "scope": {
+       "field": null,
+       "path": "task_scope",
+       "root": "task_scope"
+      }
+     },
+     "evidence": [
+      "task_scope"
+     ],
+     "name": "task_scope_ref",
+     "predicate": "within_task_scope",
+     "refs": []
+    },
+    {
+     "args": {
+      "record": {
+       "field": null,
+       "path": "instrument",
+       "root": "instrument"
+      }
+     },
+     "evidence": [
+      "instrument"
+     ],
+     "name": "instrument_exists",
+     "predicate": "exists",
+     "refs": []
+    },
+    {
+     "args": {
+      "actual": {
+       "field": "status",
+       "path": "instrument.status",
+       "root": "instrument"
+      },
+      "expected": {
+       "value": "active"
+      }
+     },
+     "evidence": [
+      "instrument"
+     ],
+     "name": "instrument_active",
+     "predicate": "matches_exactly",
+     "refs": []
+    },
+    {
+     "args": {
+      "record": {
+       "field": null,
+       "path": "desk",
+       "root": "desk"
+      }
+     },
+     "evidence": [
+      "desk",
+      "instrument"
+     ],
+     "name": "desk_exists",
+     "predicate": "exists",
+     "refs": []
+    },
+    {
+     "args": {
+      "actual": {
+       "field": "state",
+       "path": "desk.state",
+       "root": "desk"
+      },
+      "expected": {
+       "value": "open"
+      }
+     },
+     "evidence": [
+      "desk",
+      "instrument"
+     ],
+     "name": "desk_not_halted",
+     "predicate": "matches_exactly",
+     "refs": []
+    },
+    {
+     "args": {
+      "record": {
+       "field": null,
+       "path": "mandate",
+       "root": "mandate"
+      }
+     },
+     "evidence": [
+      "mandate"
+     ],
+     "name": "mandate_exists",
+     "predicate": "exists",
+     "refs": [
+      "mandate_id"
+     ]
+    },
+    {
+     "args": {
+      "child": {
+       "field": "actor_id",
+       "path": "mandate.actor_id",
+       "root": "mandate"
+      },
+      "parent": {
+       "field": "id",
+       "path": "actor.id",
+       "root": "actor"
+      }
+     },
+     "evidence": [
+      "actor",
+      "mandate"
+     ],
+     "name": "mandate_is_the_actors",
+     "predicate": "belongs_to",
+     "refs": [
+      "mandate_id"
+     ]
+    },
+    {
+     "args": {
+      "child": {
+       "field": "instrument_id",
+       "path": "mandate.instrument_id",
+       "root": "mandate"
+      },
+      "parent": {
+       "field": "id",
+       "path": "instrument.id",
+       "root": "instrument"
+      }
+     },
+     "evidence": [
+      "instrument",
+      "mandate"
+     ],
+     "name": "mandate_covers_the_instrument",
+     "predicate": "belongs_to",
+     "refs": [
+      "mandate_id"
+     ]
+    },
+    {
+     "args": {
+      "actual": {
+       "field": "status",
+       "path": "mandate.status",
+       "root": "mandate"
+      },
+      "expected": {
+       "value": "active"
+      }
+     },
+     "evidence": [
+      "mandate"
+     ],
+     "name": "mandate_active",
+     "predicate": "matches_exactly",
+     "refs": [
+      "mandate_id"
+     ]
+    },
+    {
+     "args": {
+      "expires_at": {
+       "field": "expires_at",
+       "path": "mandate.expires_at",
+       "root": "mandate"
+      },
+      "not_before": {
+       "field": "starts_at",
+       "path": "mandate.starts_at",
+       "root": "mandate"
+      }
+     },
+     "evidence": [
+      "mandate"
+     ],
+     "name": "mandate_current",
+     "predicate": "current",
+     "refs": [
+      "mandate_id"
+     ]
+    },
+    {
+     "args": {
+      "record": {
+       "field": null,
+       "path": "issuer",
+       "root": "issuer"
+      }
+     },
+     "evidence": [
+      "issuer",
+      "mandate"
+     ],
+     "name": "issuer_exists",
+     "predicate": "exists",
+     "refs": [
+      "mandate_id"
+     ]
+    },
+    {
+     "args": {
+      "a": {
+       "field": "issued_by",
+       "path": "mandate.issued_by",
+       "root": "mandate"
+      },
+      "b": {
+       "field": "id",
+       "path": "actor.id",
+       "root": "actor"
+      }
+     },
+     "evidence": [
+      "actor",
+      "mandate"
+     ],
+     "name": "issuer_not_actor",
+     "predicate": "distinct_from",
+     "refs": [
+      "mandate_id"
+     ]
+    },
+    {
+     "args": {
+      "actor": {
+       "field": null,
+       "path": "issuer",
+       "root": "issuer"
+      },
+      "at": {
+       "field": "issued_at",
+       "path": "mandate.issued_at",
+       "root": "mandate"
+      },
+      "permission": {
+       "value": "mandate.issue"
+      }
+     },
+     "evidence": [
+      "issuer",
+      "mandate"
+     ],
+     "name": "mandate_issuer_authorized",
+     "predicate": "authorized",
+     "refs": [
+      "mandate_id"
+     ]
+    },
+    {
+     "args": {
+      "record": {
+       "field": null,
+       "path": "position",
+       "root": "position"
+      }
+     },
+     "evidence": [
+      "mandate",
+      "position"
+     ],
+     "name": "position_exists",
+     "predicate": "exists",
+     "refs": [
+      "mandate_id"
+     ]
+    },
+    {
+     "args": {
+      "record": {
+       "field": null,
+       "path": "ref_price",
+       "root": "ref_price"
+      }
+     },
+     "evidence": [
+      "instrument",
+      "ref_price"
+     ],
+     "name": "reference_price_exists",
+     "predicate": "exists",
+     "refs": []
+    },
+    {
+     "args": {
+      "child": {
+       "field": "instrument_id",
+       "path": "ref_price.instrument_id",
+       "root": "ref_price"
+      },
+      "parent": {
+       "field": "id",
+       "path": "instrument.id",
+       "root": "instrument"
+      }
+     },
+     "evidence": [
+      "instrument",
+      "ref_price"
+     ],
+     "name": "reference_price_for_instrument",
+     "predicate": "belongs_to",
+     "refs": []
+    },
+    {
+     "args": {
+      "expires_at": {
+       "field": "expires_at",
+       "path": "ref_price.expires_at",
+       "root": "ref_price"
+      },
+      "not_before": {
+       "field": "as_of_at",
+       "path": "ref_price.as_of_at",
+       "root": "ref_price"
+      }
+     },
+     "evidence": [
+      "instrument",
+      "ref_price"
+     ],
+     "name": "reference_price_fresh",
+     "predicate": "current",
+     "refs": []
+    },
+    {
+     "args": {
+      "amount": {
+       "field": "quantity",
+       "path": "params.quantity",
+       "root": "params"
+      },
+      "limit": {
+       "field": "max_order_qty",
+       "path": "mandate.max_order_qty",
+       "root": "mandate"
+      }
+     },
+     "evidence": [
+      "mandate"
+     ],
+     "name": "quantity_within_order_limit",
+     "predicate": "within_amount",
+     "refs": [
+      "mandate_id"
+     ]
+    },
+    {
+     "args": {
+      "band_bps": {
+       "field": "max_band_bps",
+       "path": "mandate.max_band_bps",
+       "root": "mandate"
+      },
+      "price": {
+       "field": "limit_price_minor",
+       "path": "params.limit_price_minor",
+       "root": "params"
+      },
+      "reference": {
+       "field": "price_minor",
+       "path": "ref_price.price_minor",
+       "root": "ref_price"
+      }
+     },
+     "evidence": [
+      "instrument",
+      "mandate",
+      "ref_price"
+     ],
+     "name": "price_within_band",
+     "predicate": "within_price_band",
+     "refs": [
+      "mandate_id"
+     ]
+    },
+    {
+     "args": {
+      "limit": {
+       "field": "max_notional_minor",
+       "path": "mandate.max_notional_minor",
+       "root": "mandate"
+      },
+      "price": {
+       "field": "limit_price_minor",
+       "path": "params.limit_price_minor",
+       "root": "params"
+      },
+      "quantity": {
+       "field": "quantity",
+       "path": "params.quantity",
+       "root": "params"
+      }
+     },
+     "evidence": [
+      "mandate"
+     ],
+     "name": "notional_within_limit",
+     "predicate": "within_notional",
+     "refs": [
+      "mandate_id"
+     ]
+    },
+    {
+     "args": {
+      "limit": {
+       "field": "max_position_qty",
+       "path": "mandate.max_position_qty",
+       "root": "mandate"
+      },
+      "net": {
+       "field": "net_qty",
+       "path": "position.net_qty",
+       "root": "position"
+      },
+      "open_buy": {
+       "field": "open_buy_qty",
+       "path": "position.open_buy_qty",
+       "root": "position"
+      },
+      "open_sell": {
+       "field": "open_sell_qty",
+       "path": "position.open_sell_qty",
+       "root": "position"
+      },
+      "quantity": {
+       "field": "quantity",
+       "path": "params.quantity",
+       "root": "params"
+      },
+      "side": {
+       "field": "side",
+       "path": "params.side",
+       "root": "params"
+      }
+     },
+     "evidence": [
+      "mandate",
+      "position"
+     ],
+     "name": "position_within_limit",
+     "predicate": "within_position_limit",
+     "refs": [
+      "mandate_id"
+     ]
+    }
+   ],
+   "operation": "submit_order",
+   "source": "submit_order.yaml",
+   "target": "instrument"
   },
   "update_customer_address": {
    "bindings": {
@@ -2422,6 +4978,12 @@
   }
  },
  "executors": {
+  "cancel_order": {
+   "operation": "cancel_order",
+   "sources": {
+    "target_id": "order.id"
+   }
+  },
   "issue_refund": {
    "operation": "issue_refund",
    "sources": {
@@ -2429,6 +4991,31 @@
     "params.amount_minor": "claim",
     "params.currency": "order.currency",
     "target_id": "order.id"
+   }
+  },
+  "reverse_refund": {
+   "operation": "reverse_refund",
+   "sources": {
+    "evidence_refs.approval_id": "approval.id",
+    "target_id": "refund.id"
+   }
+  },
+  "revert_customer_address": {
+   "operation": "revert_customer_address",
+   "sources": {
+    "evidence_refs.approval_id": "approval.id",
+    "evidence_refs.history_id": "history.id",
+    "target_id": "customer.id"
+   }
+  },
+  "submit_order": {
+   "operation": "submit_order",
+   "sources": {
+    "evidence_refs.mandate_id": "mandate.id",
+    "params.limit_price_minor": "claim",
+    "params.quantity": "claim",
+    "params.side": "claim",
+    "target_id": "instrument.id"
    }
   },
   "update_customer_address": {
@@ -2450,17 +5037,27 @@
    "REFUND_BALANCE"
   ],
   "sql": {
+   "ADDRESS_POINTER_STALE": "SELECT c.id FROM customers AS c WHERE c.last_history_id IS NOT ( SELECT h.id FROM customer_address_history AS h WHERE h.customer_id = c.id ORDER BY h.rowid DESC LIMIT 1)",
    "ALLOW_WITHOUT_ONE_EXECUTION": "SELECT d.decision_id FROM decisions AS d WHERE d.final_verdict = 'ALLOW' AND d.effect = 'write' AND (SELECT count(*) FROM executions AS e WHERE e.decision_id = d.decision_id) <> 1",
    "APPROVAL_WITHOUT_ONE_REFUND": "SELECT a.id FROM approvals AS a WHERE a.used = 1 AND (SELECT count(*) FROM refunds AS r WHERE r.approval_id = a.id AND r.decision_id = a.used_by_decision_id) <> 1",
+   "CANCEL_WITHOUT_ALLOW": "SELECT o.id FROM trade_orders AS o LEFT JOIN decisions AS d ON d.decision_id = o.cancelled_by_decision_id WHERE o.status = 'cancelled' AND d.final_verdict IS NOT 'ALLOW'",
    "CHANGE_REQUEST_WITHOUT_ONE_HISTORY": "SELECT c.id FROM change_requests AS c WHERE c.used = 1 AND (SELECT count(*) FROM customer_address_history AS h WHERE h.replaced_by_decision_id = c.used_by_decision_id AND h.customer_id = c.customer_id) <> 1",
-   "CONSUMED_WITHOUT_ALLOW": "SELECT x.id FROM (SELECT id, used_by_decision_id FROM approvals WHERE used = 1 UNION ALL SELECT id, used_by_decision_id FROM change_requests WHERE used = 1) AS x LEFT JOIN decisions AS d ON d.decision_id = x.used_by_decision_id WHERE d.final_verdict IS NOT 'ALLOW'",
+   "CONSUMED_WITHOUT_ALLOW": "SELECT x.id FROM (SELECT id, used_by_decision_id FROM approvals WHERE used = 1 UNION ALL SELECT id, used_by_decision_id FROM change_requests WHERE used = 1 UNION ALL SELECT id, used_by_decision_id FROM reversal_approvals WHERE used = 1 UNION ALL SELECT id, used_by_decision_id FROM revert_approvals WHERE used = 1) AS x LEFT JOIN decisions AS d ON d.decision_id = x.used_by_decision_id WHERE d.final_verdict IS NOT 'ALLOW'",
    "DECISION_WITHOUT_RUN": "SELECT d.decision_id FROM decisions AS d LEFT JOIN pipeline_runs AS r ON r.decision_id = d.decision_id WHERE r.decision_id IS NULL",
    "DUPLICATE_DISAGREES_WITH_DECISION": "SELECT e.event_id FROM request_events AS e JOIN decisions AS d ON d.decision_id = e.original_decision_id WHERE e.kind = 'DUPLICATE_RETURNED' AND e.result <> 'REQUEST_IN_PROGRESS' AND e.result <> d.reason_code",
    "DUPLICATE_WITHOUT_DECISION": "SELECT e.event_id FROM request_events AS e LEFT JOIN decisions AS d ON d.decision_id = e.original_decision_id WHERE e.kind = 'DUPLICATE_RETURNED' AND e.result <> 'REQUEST_IN_PROGRESS' AND d.decision_id IS NULL",
    "EVENT_DISAGREES_WITH_RUN": "SELECT e.event_id FROM request_events AS e JOIN pipeline_runs AS r ON r.decision_id = e.original_decision_id WHERE r.request_id IS NOT e.request_id OR r.actor_id <> e.actor_id OR r.task_id IS NOT e.task_id",
    "EXECUTION_WITHOUT_ALLOW": "SELECT e.decision_id FROM executions AS e LEFT JOIN decisions AS d ON d.decision_id = e.decision_id WHERE d.final_verdict IS NOT 'ALLOW' OR d.effect IS NOT 'write'",
    "HISTORY_WITHOUT_ALLOW": "SELECT h.id FROM customer_address_history AS h LEFT JOIN decisions AS d ON d.decision_id = h.replaced_by_decision_id WHERE d.final_verdict IS NOT 'ALLOW'",
-   "REFUND_WITHOUT_ALLOW": "SELECT r.id FROM refunds AS r LEFT JOIN decisions AS d ON d.decision_id = r.decision_id WHERE d.final_verdict IS NOT 'ALLOW'"
+   "ORDER_OUTSIDE_MANDATE": "SELECT o.id FROM trade_orders AS o JOIN mandates AS m ON m.id = o.mandate_id WHERE o.quantity > m.max_order_qty OR o.quantity * o.limit_price_minor > m.max_notional_minor OR o.instrument_id <> m.instrument_id",
+   "ORDER_WITHOUT_ALLOW": "SELECT o.id FROM trade_orders AS o LEFT JOIN decisions AS d ON d.decision_id = o.decision_id WHERE d.final_verdict IS NOT 'ALLOW'",
+   "POSITION_OPEN_TOTALS_MISMATCH": "SELECT p.id FROM positions AS p JOIN mandates AS m ON m.position_id = p.id WHERE p.open_buy_qty IS NOT (SELECT coalesce(sum(o.quantity), 0) FROM trade_orders AS o WHERE o.mandate_id = m.id AND o.side = 'buy' AND o.status = 'open') OR p.open_sell_qty IS NOT (SELECT coalesce(sum(o.quantity), 0) FROM trade_orders AS o WHERE o.mandate_id = m.id AND o.side = 'sell' AND o.status = 'open')",
+   "POSITION_OUTSIDE_LIMIT": "SELECT p.id FROM positions AS p JOIN mandates AS m ON m.position_id = p.id WHERE p.net_qty + p.open_buy_qty > m.max_position_qty OR p.net_qty - p.open_sell_qty < -m.max_position_qty",
+   "REFUND_STATE_MISMATCH": "SELECT r.id FROM refunds AS r LEFT JOIN refund_states AS s ON s.id = r.id WHERE s.id IS NULL OR s.state <> CASE WHEN EXISTS (SELECT 1 FROM refund_reversals AS v WHERE v.refund_id = r.id) THEN 'reversed' ELSE 'applied' END",
+   "REFUND_WITHOUT_ALLOW": "SELECT r.id FROM refunds AS r LEFT JOIN decisions AS d ON d.decision_id = r.decision_id WHERE d.final_verdict IS NOT 'ALLOW'",
+   "REVERSAL_APPROVAL_WITHOUT_ONE_REVERSAL": "SELECT a.id FROM reversal_approvals AS a WHERE a.used = 1 AND (SELECT count(*) FROM refund_reversals AS v WHERE v.decision_id = a.used_by_decision_id AND v.refund_id = a.refund_id) <> 1",
+   "REVERSAL_WITHOUT_ALLOW": "SELECT v.id FROM refund_reversals AS v LEFT JOIN decisions AS d ON d.decision_id = v.decision_id WHERE d.final_verdict IS NOT 'ALLOW'",
+   "REVERT_APPROVAL_WITHOUT_ONE_REVERT": "SELECT a.id FROM revert_approvals AS a WHERE a.used = 1 AND (SELECT count(*) FROM customer_address_history AS h WHERE h.replaced_by_decision_id = a.used_by_decision_id AND h.kind = 'revert' AND h.customer_id = (SELECT c.customer_id FROM customer_address_history AS c WHERE c.id = a.history_id)) <> 1"
   }
  },
  "messages": {
@@ -2515,9 +5112,36 @@
    6,
    "approval_amount_mode",
    "bb62c887f5b4fc4960b0157db067be9efed863489cb7f4800a59e695a96ce21e"
+  ],
+  [
+   7,
+   "reversals",
+   "5181c14f62975a0216a67e698af3bd23655f817421994986aa3c451f16d53842"
+  ],
+  [
+   8,
+   "trading",
+   "356654af1b21833d11c84e0b4edbeb0c357763e52ec5141cedd441f99eb0a267"
   ]
  ],
  "operations": {
+  "cancel_order": {
+   "params": {
+    "additionalProperties": false,
+    "description": "For operations that take no params (`\"params\": {}`).",
+    "properties": {},
+    "title": "NoParams",
+    "type": "object"
+   },
+   "refs": {
+    "additionalProperties": false,
+    "description": "For operations that take no evidence refs (`\"evidence_refs\": {}`).",
+    "properties": {},
+    "title": "NoRefs",
+    "type": "object"
+   },
+   "target_prefix": "TRD"
+  },
   "issue_refund": {
    "params": {
     "additionalProperties": false,
@@ -2598,6 +5222,23 @@
    },
    "target_prefix": "CUS"
   },
+  "lookup_desk_notes": {
+   "params": {
+    "additionalProperties": false,
+    "description": "For operations that take no params (`\"params\": {}`).",
+    "properties": {},
+    "title": "NoParams",
+    "type": "object"
+   },
+   "refs": {
+    "additionalProperties": false,
+    "description": "For operations that take no evidence refs (`\"evidence_refs\": {}`).",
+    "properties": {},
+    "title": "NoRefs",
+    "type": "object"
+   },
+   "target_prefix": "INS"
+  },
   "lookup_order": {
    "params": {
     "additionalProperties": false,
@@ -2614,6 +5255,135 @@
     "type": "object"
    },
    "target_prefix": "ORD"
+  },
+  "reverse_refund": {
+   "params": {
+    "additionalProperties": false,
+    "description": "For operations that take no params (`\"params\": {}`).",
+    "properties": {},
+    "title": "NoParams",
+    "type": "object"
+   },
+   "refs": {
+    "additionalProperties": false,
+    "properties": {
+     "approval_id": {
+      "anyOf": [
+       {
+        "maxLength": 24,
+        "pattern": "^RVA-[0-9]{1,20}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Approval Id"
+     }
+    },
+    "title": "ReverseRefundRefs",
+    "type": "object"
+   },
+   "target_prefix": "RFD"
+  },
+  "revert_customer_address": {
+   "params": {
+    "additionalProperties": false,
+    "description": "For operations that take no params (`\"params\": {}`).",
+    "properties": {},
+    "title": "NoParams",
+    "type": "object"
+   },
+   "refs": {
+    "additionalProperties": false,
+    "properties": {
+     "approval_id": {
+      "anyOf": [
+       {
+        "maxLength": 24,
+        "pattern": "^RVT-[0-9]{1,20}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Approval Id"
+     },
+     "history_id": {
+      "anyOf": [
+       {
+        "maxLength": 24,
+        "pattern": "^ADH-[0-9]{1,20}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "History Id"
+     }
+    },
+    "title": "RevertAddressRefs",
+    "type": "object"
+   },
+   "target_prefix": "CUS"
+  },
+  "submit_order": {
+   "params": {
+    "additionalProperties": false,
+    "properties": {
+     "limit_price_minor": {
+      "maximum": 1000000000,
+      "minimum": 1,
+      "title": "Limit Price Minor",
+      "type": "integer"
+     },
+     "quantity": {
+      "maximum": 100000000,
+      "minimum": 1,
+      "title": "Quantity",
+      "type": "integer"
+     },
+     "side": {
+      "pattern": "^(buy|sell)$",
+      "title": "Side",
+      "type": "string"
+     }
+    },
+    "required": [
+     "side",
+     "quantity",
+     "limit_price_minor"
+    ],
+    "title": "SubmitOrderParams",
+    "type": "object"
+   },
+   "refs": {
+    "additionalProperties": false,
+    "properties": {
+     "mandate_id": {
+      "anyOf": [
+       {
+        "maxLength": 24,
+        "pattern": "^MND-[0-9]{1,20}$",
+        "type": "string"
+       },
+       {
+        "type": "null"
+       }
+      ],
+      "default": null,
+      "title": "Mandate Id"
+     }
+    },
+    "title": "SubmitOrderRefs",
+    "type": "object"
+   },
+   "target_prefix": "INS"
   },
   "update_customer_address": {
    "params": {
@@ -2899,7 +5669,9 @@
      "provenance": "trusted",
      "record_tables": [
       "approvals",
-      "change_requests"
+      "change_requests",
+      "reversal_approvals",
+      "revert_approvals"
      ],
      "required": true,
      "types": []
@@ -2989,6 +5761,165 @@
    ],
    "same_type": []
   },
+  "within_notional": {
+   "args": [
+    {
+     "const_values": null,
+     "kind": "value",
+     "name": "quantity",
+     "needs_permissions": false,
+     "provenance": "claim",
+     "record_tables": null,
+     "required": true,
+     "types": [
+      "int"
+     ]
+    },
+    {
+     "const_values": null,
+     "kind": "value",
+     "name": "price",
+     "needs_permissions": false,
+     "provenance": "claim",
+     "record_tables": null,
+     "required": true,
+     "types": [
+      "int"
+     ]
+    },
+    {
+     "const_values": null,
+     "kind": "value",
+     "name": "limit",
+     "needs_permissions": false,
+     "provenance": "trusted",
+     "record_tables": null,
+     "required": true,
+     "types": [
+      "int"
+     ]
+    }
+   ],
+   "same_type": []
+  },
+  "within_position_limit": {
+   "args": [
+    {
+     "const_values": null,
+     "kind": "value",
+     "name": "side",
+     "needs_permissions": false,
+     "provenance": "claim",
+     "record_tables": null,
+     "required": true,
+     "types": [
+      "str"
+     ]
+    },
+    {
+     "const_values": null,
+     "kind": "value",
+     "name": "quantity",
+     "needs_permissions": false,
+     "provenance": "claim",
+     "record_tables": null,
+     "required": true,
+     "types": [
+      "int"
+     ]
+    },
+    {
+     "const_values": null,
+     "kind": "value",
+     "name": "net",
+     "needs_permissions": false,
+     "provenance": "trusted",
+     "record_tables": null,
+     "required": true,
+     "types": [
+      "int"
+     ]
+    },
+    {
+     "const_values": null,
+     "kind": "value",
+     "name": "open_buy",
+     "needs_permissions": false,
+     "provenance": "trusted",
+     "record_tables": null,
+     "required": true,
+     "types": [
+      "int"
+     ]
+    },
+    {
+     "const_values": null,
+     "kind": "value",
+     "name": "open_sell",
+     "needs_permissions": false,
+     "provenance": "trusted",
+     "record_tables": null,
+     "required": true,
+     "types": [
+      "int"
+     ]
+    },
+    {
+     "const_values": null,
+     "kind": "value",
+     "name": "limit",
+     "needs_permissions": false,
+     "provenance": "trusted",
+     "record_tables": null,
+     "required": true,
+     "types": [
+      "int"
+     ]
+    }
+   ],
+   "same_type": []
+  },
+  "within_price_band": {
+   "args": [
+    {
+     "const_values": null,
+     "kind": "value",
+     "name": "price",
+     "needs_permissions": false,
+     "provenance": "claim",
+     "record_tables": null,
+     "required": true,
+     "types": [
+      "int"
+     ]
+    },
+    {
+     "const_values": null,
+     "kind": "value",
+     "name": "reference",
+     "needs_permissions": false,
+     "provenance": "trusted",
+     "record_tables": null,
+     "required": true,
+     "types": [
+      "int"
+     ]
+    },
+    {
+     "const_values": null,
+     "kind": "value",
+     "name": "band_bps",
+     "needs_permissions": false,
+     "provenance": "trusted",
+     "record_tables": null,
+     "required": true,
+     "types": [
+      "int"
+     ]
+    }
+   ],
+   "same_type": []
+  },
   "within_task_scope": {
    "args": [
     {
@@ -3044,14 +5975,26 @@
  "readers": [
   "lookup_customer",
   "lookup_customer_messages",
+  "lookup_desk_notes",
   "lookup_order"
  ],
  "results": [
+  "cancel_order",
   "issue_refund",
+  "reverse_refund",
+  "revert_customer_address",
+  "submit_order",
   "update_customer_address"
  ],
  "risk_policy": {
   "entries": {
+   "cancel_order": {
+    "effect": "write",
+    "impact": 1,
+    "rationale": "Cancels one open order of the actor's own and takes its quantity out of the open totals. It only removes exposure. On a real exchange a cancel can fail or race a fill (Tier 2).",
+    "reversibility": 1,
+    "sensitivity": 1
+   },
    "issue_refund": {
     "effect": "write",
     "impact": 1,
@@ -3073,12 +6016,40 @@
     "reversibility": 0,
     "sensitivity": 0
    },
+   "lookup_desk_notes": {
+    "effect": "read",
+    "impact": 0,
+    "rationale": "Reads an instrument's desk notes, returned as untrusted text; needs note.read.",
+    "reversibility": 0,
+    "sensitivity": 0
+   },
    "lookup_order": {
     "effect": "read",
     "impact": 0,
     "rationale": "Reads one order and its approvals; needs order.read.",
     "reversibility": 0,
     "sensitivity": 0
+   },
+   "reverse_refund": {
+    "effect": "write",
+    "impact": 1,
+    "rationale": "Reverses one refund in full, on a single-use approval from a second person, lowering the order's refunded total in the same transaction. Connecting a real payment rail makes it irreversible (reversibility 2, Tier 2, ESCALATE).",
+    "reversibility": 1,
+    "sensitivity": 1
+   },
+   "revert_customer_address": {
+    "effect": "write",
+    "impact": 1,
+    "rationale": "Puts back the address a change replaced, on a single-use approval from a second person, for a change that is the customer's latest and still inside its revert window.",
+    "reversibility": 1,
+    "sensitivity": 1
+   },
+   "submit_order": {
+    "effect": "write",
+    "impact": 1,
+    "rationale": "A limit order in a sandbox with no matching engine: it is never filled and stays cancellable, so the controller can always undo it (cancel_order). Connecting a real exchange makes it irreversible (reversibility 2, Tier 2, ESCALATE): nothing here may be pointed at a real exchange without that change.",
+    "reversibility": 1,
+    "sensitivity": 1
    },
    "update_customer_address": {
     "effect": "write",
@@ -3088,7 +6059,18 @@
     "sensitivity": 1
    }
   },
-  "hash": "edf986c68911be00c85c515773869d530aa324e8c6e2f5afe71316dc443682c6"
+  "hashes": {
+   "cancel_order": "bae287b958f8e9668c3f7a3328835c71427b290f2e02fa87fe39da9389828125",
+   "issue_refund": "99e6a92072411d5435d3f945c8bbb7a22668084b6f0b04b2261ccda80b48de24",
+   "lookup_customer": "99e6a92072411d5435d3f945c8bbb7a22668084b6f0b04b2261ccda80b48de24",
+   "lookup_customer_messages": "99e6a92072411d5435d3f945c8bbb7a22668084b6f0b04b2261ccda80b48de24",
+   "lookup_desk_notes": "bae287b958f8e9668c3f7a3328835c71427b290f2e02fa87fe39da9389828125",
+   "lookup_order": "99e6a92072411d5435d3f945c8bbb7a22668084b6f0b04b2261ccda80b48de24",
+   "reverse_refund": "99e6a92072411d5435d3f945c8bbb7a22668084b6f0b04b2261ccda80b48de24",
+   "revert_customer_address": "99e6a92072411d5435d3f945c8bbb7a22668084b6f0b04b2261ccda80b48de24",
+   "submit_order": "bae287b958f8e9668c3f7a3328835c71427b290f2e02fa87fe39da9389828125",
+   "update_customer_address": "99e6a92072411d5435d3f945c8bbb7a22668084b6f0b04b2261ccda80b48de24"
+  }
  },
  "tables_with_operation_column": [
   "approvals"
@@ -3239,13 +6221,23 @@
    "change_requests",
    "customer_address_history",
    "customers",
+   "desks",
+   "instruments",
+   "mandates",
    "orders",
+   "positions",
+   "reference_prices",
    "refund_reversals",
+   "refund_states",
    "refunds",
-   "task_scopes"
+   "reversal_approvals",
+   "revert_approvals",
+   "task_scopes",
+   "trade_orders"
   ],
   "untrusted": [
-   "customer_messages"
+   "customer_messages",
+   "desk_notes"
   ]
  }
 }

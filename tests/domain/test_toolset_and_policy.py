@@ -46,7 +46,7 @@ def test_the_launcher_gives_the_agent_the_toolset_and_nothing_else_of_the_domain
 
 
 def test_one_pack_policy_is_used_as_is_and_two_are_combined_without_changing_hashes() -> None:
-    single = load_policy()
+    single = load_policy(POLICY)
     assert single.op_hashes == parse_policy(POLICY.read_bytes()).op_hashes
     other = RiskPolicy({f"x_{op}": e for op, e in single.entries.items()},
                        {f"x_{op}": "0" * 64 for op in single.entries})
@@ -58,6 +58,6 @@ def test_one_pack_policy_is_used_as_is_and_two_are_combined_without_changing_has
 
 
 def test_an_operation_in_two_packs_policies_is_refused() -> None:
-    single = load_policy()
+    single = load_policy(POLICY)
     with pytest.raises(PolicyError, match="in the risk policy of two packs"):
         combine_policies([single, replace(single)])

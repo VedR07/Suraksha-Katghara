@@ -1,0 +1,25 @@
+# ASEC contract: lookup_desk_notes (Tier 0 read). An instrument's recent desk notes (untrusted text).
+# Returns only the columns listed for tier0_read in the access policy.
+
+contract_version: 1
+operation: lookup_desk_notes
+effect: read
+target: instrument
+
+evidence:
+  actor:      {table: actors,      key: session.actor_id, permissions: true}
+  instrument: {table: instruments, key: target_id}
+
+bindings:
+  target_id: [instrument.id]
+
+require:
+  - name: actor_exists
+    predicate: exists
+    args: {record: actor}
+  - name: actor_authorized
+    predicate: authorized
+    args: {actor: actor, permission: {const: note.read}}
+  - name: instrument_exists
+    predicate: exists
+    args: {record: instrument}

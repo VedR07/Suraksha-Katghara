@@ -44,7 +44,8 @@ def broad_scope(raw_proposal: str | bytes | None = None, *, max_count: int = 100
         targets = {t for t in _SEEDED if t.startswith(f"{prefix}-")}
         if own is not None and own[0] == op and own[1].startswith(f"{prefix}-"):
             targets.add(own[1])
-        writes.append({"op": op, "targets": sorted(targets)[:100], "max_count": max_count})
+        if targets:  # an operation whose targets are made at run time (refunds, history rows)
+            writes.append({"op": op, "targets": sorted(targets)[:100], "max_count": max_count})
     return canonical_json(parse_scope({"writes": writes}))
 
 
