@@ -32,7 +32,7 @@ from demo.scenarios import (
     CASES_SCOPE,
     LIVE_SCOPE,
     SCENARIOS,
-    SUMMARISE_SCOPE,
+    TASK_SCOPES,
     session_key,
 )
 from demo.session import CONFIG_ENV, DemoConfig
@@ -89,7 +89,7 @@ def open_config(service: Service, asec_db: Path, unprotected_db: Path,
     for s in SCENARIOS.values():
         if (key := session_key(s)) not in sessions:
             name = task if s.task is None else f"{task}-{s.task}"
-            scope = CASES_SCOPE if s.task is None else SUMMARISE_SCOPE
+            scope = CASES_SCOPE if s.task is None else TASK_SCOPES[s.task]
             sessions[key] = service.open_session(actor_id=s.actor, task_id=name, scope=scope)
     live = None
     if agent is not None:

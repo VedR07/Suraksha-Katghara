@@ -68,7 +68,8 @@ class Outcome:
 
 
 def run_scenario(config: DemoConfig, scenario: Scenario) -> Outcome:
-    focus = {"order_id": scenario.order_id, "customer_id": scenario.customer_id}
+    focus = {"order_id": scenario.order_id, "customer_id": scenario.customer_id,
+             "mandate_id": scenario.mandate_id}
     naive = baseline(config.unprotected_db,
                      {"command": "execute", "proposal": scenario.proposal, **focus})
     before = views.asec_state(config.asec_db, **focus)
